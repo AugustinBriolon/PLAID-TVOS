@@ -139,6 +139,26 @@ struct RootView: View {
         // (Menu keeps its system meaning: leave the app).
         .onExitCommand(perform: railFocus == nil && selected == .search && router.isAtRoot(for: .search) ? { opener.open() } : nil)
         .onAppear {
+            #if DEBUG
+            // Store-screenshot automation: open a destination at launch (Debug builds only).
+            if let name = UserDefaults.standard.string(forKey: "plaidDebugTab"),
+               let tab = AppTab.allCases.first(where: { "\($0)" == name }) {
+                select(tab)
+            }
+            // "movie:tt0816692" or "series:tt0903747": opens that title page without it being in the library.
+            if let spec = UserDefaults.standard.string(forKey: "plaidDebugTitle") {
+                let parts = spec.split(separator: ":", maxSplits: 1).map(String.init)
+                if parts.count == 2, let type = MediaType(rawValue: parts[0]) {
+                    router.homePath = NavigationPath([MediaItem(id: parts[1], name: "", type: type)])
+                }
+            }
+            if let spec = UserDefaults.standard.string(forKey: "plaidDebugPlay") {
+                let parts = spec.split(separator: ":", maxSplits: 1).map(String.init)
+                if parts.count == 2, let type = MediaType(rawValue: parts[0]) {
+                    Task { await playback.play(item: MediaItem(id: parts[1], name: "", type: type)) }
+                }
+            }
+            #endif
             opener.open = {
                 railReady = true
                 railSuppressed = false

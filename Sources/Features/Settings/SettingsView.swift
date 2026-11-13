@@ -43,6 +43,17 @@ struct SettingsView: View {
         }
         .padding(.horizontal, Theme.Spacing.gutter)
         .background(Theme.Palette.canvas.ignoresSafeArea())
+        #if DEBUG
+        .onAppear {
+            // Store-screenshot automation: open a section or the offers screen at launch (Debug builds only).
+            let defaults = UserDefaults.standard
+            if let name = defaults.string(forKey: "plaidDebugSection"),
+               let target = SettingsSection.allCases.first(where: { "\($0)" == name }) {
+                section = target
+            }
+            if defaults.bool(forKey: "plaidDebugPaywall") { showsPaywall = true }
+        }
+        #endif
         .onChange(of: isActive, initial: true) { _, active in
             if !active { railBlocker.detailBlocksRail = false }
         }

@@ -140,6 +140,13 @@ public final class AuthService {
         self.welcomeDismissed = UserDefaults.standard.bool(forKey: Self.welcomeDismissedKey)
         self.token = loadFromKeychain(key: "jwt-token")
         self.accountEmail = loadFromKeychain(key: "account-email")
+        #if DEBUG
+        // Store-screenshot automation: a signed-in session can be injected at launch (Debug builds only).
+        if let token = UserDefaults.standard.string(forKey: "plaidDebugToken"),
+           let email = UserDefaults.standard.string(forKey: "plaidDebugEmail") {
+            setAuthenticated(token: token, email: email)
+        }
+        #endif
     }
 
     private static let welcomeDismissedKey = "plaid.welcomeDismissed"

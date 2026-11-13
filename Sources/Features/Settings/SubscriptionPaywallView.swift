@@ -93,7 +93,7 @@ struct SubscriptionPaywallView: View {
                     .font(Theme.Typography.pageTitle)
                     .tracking(Theme.Typography.displayTracking)
                     .foregroundStyle(Theme.Palette.textPrimary)
-                Text("Une offre pour le foyer entier — profils, extensions et sync suivent le compte, pas seulement cette Apple TV.")
+                Text("Une offre pour le foyer entier — profils et sync suivent le compte, pas seulement cette Apple TV.")
                     .font(Theme.Typography.body)
                     .foregroundStyle(Theme.Palette.textSecondary)
                     .frame(maxWidth: 980, alignment: .leading)
