@@ -9,5 +9,5 @@ workers_dev = false
 [[d1_databases]]
 binding = "DB"
 database_name = "plaid-db"
-# Filled with the id printed by `npx wrangler d1 create plaid-db`.
-database_id = "TO_FILL_AFTER_D1_CREATE"
+# Created with `npx wrangler d1 create plaid-db`.
+database_id = "f3872b04-6221-474e-b552-6481b6944a65"
