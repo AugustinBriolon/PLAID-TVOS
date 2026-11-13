@@ -37,38 +37,39 @@ func drawBackground(_ c: CGContext, _ size: CGSize) {
     c.fill(CGRect(origin: .zero, size: size))
 }
 
-/// The mark is a square of tartan: rounded tile, two woven white bands each way. `height` is the tile's side.
-func tile(center: CGPoint, height: CGFloat) -> CGRect {
-    CGRect(x: center.x - height / 2, y: center.y - height / 2, width: height, height: height)
+/// The mark is a television crossed by one red thread (ADR 0029). Coordinates below come from a 100x100
+/// design (y down); `point` maps them around `center`, with `height` as the size of that 100-unit square.
+func point(_ x: CGFloat, _ y: CGFloat, center: CGPoint, height: CGFloat) -> CGPoint {
+    let k = height / 100
+    return CGPoint(x: center.x + (x - 50) * k, y: center.y - (y - 50) * k)
 }
 
-/// Middle layer: rounded white outline and the woven white bands of the plaid.
+func roundedRect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, radius: CGFloat, center: CGPoint, height: CGFloat) -> CGPath {
+    let k = height / 100
+    let origin = point(x, y + h, center: center, height: height)
+    return CGPath(roundedRect: CGRect(x: origin.x, y: origin.y, width: w * k, height: h * k),
+                  cornerWidth: radius * k, cornerHeight: radius * k, transform: nil)
+}
+
+/// Middle layer: the screen frame and its stand, in white.
 func drawMark(_ c: CGContext, center: CGPoint, height: CGFloat) {
-    let rect = tile(center: center, height: height)
-    let shape = CGPath(roundedRect: rect, cornerWidth: height * 0.22, cornerHeight: height * 0.22, transform: nil)
-    c.saveGState()
-    c.addPath(shape)
-    c.clip()
-    let band = height * 0.15
-    for offset in [-0.2, 0.2] {
-        c.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.55))
-        c.fill(CGRect(x: rect.minX, y: center.y + height * offset - band / 2, width: height, height: band))
-        c.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.9))
-        c.fill(CGRect(x: center.x + height * offset - band / 2, y: rect.minY, width: band, height: height))
-    }
-    c.restoreGState()
+    let k = height / 100
     c.setStrokeColor(white)
-    c.setLineWidth(height * 0.07)
-    c.addPath(shape)
+    c.setLineWidth(4 * k)
+    c.addPath(roundedRect(24, 30, 52, 36, radius: 9, center: center, height: height))
     c.strokePath()
+    c.setFillColor(white)
+    c.addPath(roundedRect(38, 74, 24, 4, radius: 2, center: center, height: height))
+    c.fillPath()
 }
 
-/// Front layer: one red thread across the middle of the tile, floating over the weave in the parallax.
+/// Front layer: the red thread that leaves the frame on both sides, floating over it in the parallax.
 func drawDot(_ c: CGContext, center: CGPoint, height: CGFloat) {
-    let thread = height * 0.08
+    c.setFillColor(ink)
+    c.addPath(roundedRect(13, 44.5, 74, 8, radius: 4, center: center, height: height))
+    c.fillPath()
     c.setFillColor(accent)
-    let rect = CGRect(x: center.x - height * 0.32, y: center.y - thread / 2, width: height * 0.64, height: thread)
-    c.addPath(CGPath(roundedRect: rect, cornerWidth: thread / 2, cornerHeight: thread / 2, transform: nil))
+    c.addPath(roundedRect(14, 46, 72, 5, radius: 2.5, center: center, height: height))
     c.fillPath()
 }
 
@@ -127,8 +128,8 @@ func writeStack(_ url: URL, width: Int, height: Int, scales: [Int], layers: [(na
 let iconCenter = CGPoint(x: 640, y: 384)
 let iconLayers: [(name: String, opaque: Bool, draw: (CGContext, CGSize) -> Void)] = [
     ("Back", true, { c, s in drawBackground(c, s) }),
-    ("Middle", false, { c, _ in drawMark(c, center: iconCenter, height: 340) }),
-    ("Front", false, { c, _ in drawDot(c, center: iconCenter, height: 340) }),
+    ("Middle", false, { c, _ in drawMark(c, center: iconCenter, height: 820) }),
+    ("Front", false, { c, _ in drawDot(c, center: iconCenter, height: 820) }),
 ]
 
 // Only the generated brand assets: the catalog can hold hand-made images the script does not generate.
@@ -149,8 +150,8 @@ func drawTopShelf(_ c: CGContext, _ size: CGSize) {
     let groupWidth = ringRadius * 2 + gap + textWidth
     let startX = (size.width - groupWidth) / 2
     let center = CGPoint(x: startX + ringRadius, y: size.height / 2)
-    drawMark(c, center: center, height: ringRadius * 2)
-    drawDot(c, center: center, height: ringRadius * 2)
+    drawMark(c, center: center, height: ringRadius * 2.9)
+    drawDot(c, center: center, height: ringRadius * 2.9)
     let textX = center.x + ringRadius + gap
     drawText(c, wordmark, at: CGPoint(x: textX, y: size.height / 2 - size.height * 0.02), size: size.height * 0.2, weight: .semibold,
              color: .white, kern: -2)

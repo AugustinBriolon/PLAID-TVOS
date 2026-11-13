@@ -25,7 +25,8 @@ The owner wanted a clean restart under a new name, as the only user, with no dat
 - **Backend:** Worker `plaid-api` with `workers_dev = false`, reachable only through the Pages project `plaid-tv`
   (`https://plaid-tv.pages.dev`); new empty D1 database `plaid-db`. Passwords are stored as PBKDF2-SHA256 with a
   random salt per password (`pbkdf2$<iterations>$<salt>$<hash>`), checked in constant time.
-- **Brand:** a tartan tile (rounded square, two woven white bands each way) with one red thread on the front layer.
+- **Brand:** a television outline and stand in white, crossed by one red thread that leaves the frame on both sides
+  (back: flat near-black, middle: screen, front: thread, so the thread floats in the tvOS parallax).
 - **Guard:** `scripts/check-user-facing-terms.sh` fails if any binary in the app bundle contains a former name.
 - **App Store:** a new app record. Its review notes name the earlier rejected submission and what changed.
 
