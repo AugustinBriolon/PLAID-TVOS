@@ -38,7 +38,7 @@ const styles = String.raw`
 }
 .pair-code input,
 .pair-code input:focus {
-  flex: 1; min-width: 0; min-height: 0; width: auto; padding: 0; margin: 0;
+  flex: 1 1 0; min-width: 0; min-height: 0; width: 0; padding: 0; margin: 0;
   border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none;
   transition: none; font: 600 15px/1.2 ui-monospace, "SF Mono", Menlo, monospace;
   letter-spacing: 0.18em; font-variant-numeric: tabular-nums; color: var(--text);
@@ -53,6 +53,7 @@ const styles = String.raw`
 }
 .shell { max-width: 1040px; margin: 0 auto; padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
 .content { min-width: 0; max-width: 680px; }
+.content .card { min-width: 0; }
 .view-head { display: grid; gap: 6px; margin: 8px 0 24px; }
 
 .nav {
@@ -78,7 +79,9 @@ const styles = String.raw`
 }
 @media (hover: hover) and (pointer: fine) { .nav a:hover { color: var(--text); } }
 
-.pair-card { display: grid; gap: 14px; }
+.pair-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.pair-card .inline-form .btn { flex: none; }
+@media (max-width: 440px) { .pair-card .inline-form { flex-direction: column; align-items: stretch; } }
 .pair-card.is-highlighted { box-shadow: 0 0 0 1px rgb(229 9 20 / 0.5); }
 .pair-card input { text-transform: uppercase; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
 
@@ -323,8 +326,14 @@ function parseAvatar(profile) {
     symbol: AVATAR_SYMBOLS[avatar.symbol] ? avatar.symbol : 'face.smiling'
   };
 }
+// Offsets that put each symbol's bounding box at the centre of the 24x24 viewBox (measured with getBBox).
+var AVATAR_OFFSETS = {
+  'star.fill': [0, 1.67], 'gamecontroller.fill': [0, -1.3], 'popcorn.fill': [0, -0.45], 'moon.stars.fill': [-1.27, 1.11],
+  'heart.fill': [2.5, -0.79], 'pawprint.fill': [0.22, -0.55], 'flame.fill': [0, 1.5], 'leaf.fill': [-0.59, -0.82]
+};
 function avatarHtml(avatar, extraClass) {
-  return '<span class="avatar ' + (extraClass || '') + '" style="background:' + colorHex(avatar.color) + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + AVATAR_SYMBOLS[avatar.symbol] + '</svg></span>';
+  var o = AVATAR_OFFSETS[avatar.symbol] || [0, 0];
+  return '<span class="avatar ' + (extraClass || '') + '" style="background:' + colorHex(avatar.color) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="translate(' + o[0] + ' ' + o[1] + ')">' + AVATAR_SYMBOLS[avatar.symbol] + '</g></svg></span>';
 }
 function suggestedAvatar(profiles) {
   var used = profiles.map(parseAvatar);
@@ -461,6 +470,16 @@ function loadDevices() {
     renderMeters();
   });
 }
+
+// The TV buys plans and the portal adds extensions: pick up changes made elsewhere without a manual reload.
+var REFRESH_MS = 30000;
+function refreshInBackground() {
+  var field = document.activeElement && document.activeElement.tagName;
+  if (!state.token || document.hidden || $('#app-screen').hidden || field === 'INPUT' || field === 'TEXTAREA') return;
+  loadAccount().then(function (ok) { if (ok) loadDevices(); });
+}
+document.addEventListener('visibilitychange', refreshInBackground);
+setInterval(refreshInBackground, REFRESH_MS);
 
 function enterApp() {
   $('#auth-screen').hidden = true;

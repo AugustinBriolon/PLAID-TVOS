@@ -82,6 +82,18 @@ public final class CloudSyncEngine {
         isSyncing = false
     }
 
+    // MARK: - Light refresh
+
+    /// Picks up what changed elsewhere (a plan bought on another screen, extensions edited on the portal)
+    /// without the full pull/push of `sync()`. Called on foreground and on a timer.
+    public func refreshAccount() async {
+        guard auth.isAuthenticated, !isSyncing, let token = auth.token else { return }
+        await auth.refreshDevices()
+        profiles.plan = auth.plan
+        extensions.plan = auth.plan
+        try? await refreshExtensions(token: auth.token ?? token)
+    }
+
     // MARK: - Extensions (read-only on the Apple TV, ADR 0027)
 
     /// Mirrors the account's extension list; adding and removing happen on the web portal.

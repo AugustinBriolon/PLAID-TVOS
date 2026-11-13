@@ -9,6 +9,7 @@ struct PlaidApp: App {
     @State private var auth: AuthService
     @State private var syncEngine: CloudSyncEngine
     @State private var entitlements: EntitlementStore
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         // Enregistrement de la locale et des langues pour la dictée et le clavier système tvOS
@@ -52,6 +53,14 @@ struct PlaidApp: App {
                         await syncEngine.sync()
                     }
                     await entitlements.loadProducts()
+                }
+                // Plan and extensions change elsewhere (portal, another Apple TV): refresh on foreground and every minute.
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    while !Task.isCancelled {
+                        await syncEngine.refreshAccount()
+                        try? await Task.sleep(for: .seconds(60))
+                    }
                 }
         }
     }
