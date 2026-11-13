@@ -1,0 +1,32 @@
+# Xcode
+.DS_Store
+*/.DS_Store
+build/
+DerivedData/
+*.xcuserstate
+project.xcworkspace/xcuserdata/
+*.xcuserdatad/
+*.moved-aside
+*.ipa
+*.dSYM.zip
+*.dSYM
+xcuserdata/
+
+# Build-time secrets (copy from Secrets.xcconfig.example)
+Config/Secrets.xcconfig
+
+# XcodeGen
+# Uncomment if you prefer generating the xcodeproj on demand:
+# *.xcodeproj
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
+
+# Third-party binaries fetched by scripts/fetch-vlckit.sh
+Vendor/
+
+# Node / Backend
+node_modules/
+.wrangler/
+.asc/
+.dev.vars

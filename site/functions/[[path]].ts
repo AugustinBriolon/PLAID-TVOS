@@ -1,0 +1,6 @@
+/** Single public origin: the Worker serves the portal, support, privacy and the API. */
+interface Env {
+  API: { fetch: (request: Request) => Promise<Response> };
+}
+
+export const onRequest = ({ request, env }: { request: Request; env: Env }) => env.API.fetch(request);

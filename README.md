@@ -1,0 +1,143 @@
+# Plaid
+
+Native Apple TV (tvOS) media library written in SwiftUI with a Netflix-like 10-foot interface: browse its own TMDB catalog, keep a personal list, resume where you stopped and play the best stream from your own extensions in one click.
+
+## Scope and responsibilities
+
+**What the app does:**
+
+- Browses its own TMDB catalog (movies and series): billboard, Top 10, trending and genre rows, search, full title pages with every season (ADR 0026).
+- List pages (Accueil, Films, Séries, Ma liste, Recherche) cross-fade their full-screen background to the backdrop of the focused title.
+- Shows title pages with cast, seasons, episodes (with progress) and similar titles; "Bande-annonce" opens the trailer in the YouTube app (ADR 0028).
+- Queries every enabled extension in parallel, ranks the results (codec the device decodes, instant, best quality the TV can display) and plays the best one directly; a manual source picker remains available.
+- Picks French audio and subtitles automatically from the file's embedded tracks (forced subtitles with French audio, full subtitles otherwise); both can be changed from the player.
+- Tracks watch progress: "Reprendre la lecture" row, resume position, episode watched at 90 %, "Épisode suivant" action in the player.
+- Keeps "Ma liste" and the watch progress locally, per **profile** (create, edit, delete, switch from the Profils destination; up to 6 profiles; extensions are shared, each profile can turn them on or off).
+- Shows the active profile's "Reprendre la lecture" and "Ma liste" on the Apple TV home screen (Top Shelf extension; the app must be on the top row). Selecting an item opens its page, the Play button plays it.
+- Lists the household's extensions, managed on the web account portal (`https://plaid-tv.pages.dev`); the TV cannot add or remove them (ADR 0027).
+
+**What it does not do:**
+
+- No peer-to-peer engine: sources without a direct link are listed but not playable; use an extension that returns direct links.
+- No transcoding: playback uses libVLC (TVVLCKit), which plays MKV, DTS/TrueHD and embedded SRT/PGS subtitles, but 4K HEVC cannot be decoded in real time on an Apple TV HD; such sources are tried last. Direct play falls back to the next candidate (up to 3) on error or when no picture appears.
+
+**Main dependencies:**
+
+- **TMDB** (`api.themoviedb.org`, `image.tmdb.org`) — catalog, search, title pages, episodes, artwork, cast, watch providers.
+- **metahub** (`images.metahub.space`) — artwork fallback for library entries saved with IMDb ids before ADR 0026.
+- **User-configured extensions** (stream extension protocol, called "extensions" in the UI) — stream sources (`/stream/{type}/{id}.json`).
+
+## Architecture
+
+```text
+Sources/
+├── App/            # Entry point, dependency wiring, image cache sizing
+├── Design/         # Theme tokens + pure components (cards, rows, buttons, states)
+├── Shared/         # Code compiled into the app and the Top Shelf extension (AppGroup, TopShelf entries)
+├── Assets.xcassets/ # Generated icon + Top Shelf images (scripts/generate-brand-assets.swift)
+├── Models/         # stream extension protocol models, stream parsing, load state
+├── Services/       # MediaService (network), ImagePipeline (decoded, cached artwork), LibraryStore, ExtensionStore (Keychain),
+│                   # StreamRanker, PlaybackSourcePolicy, Sync/ (account, CloudSyncEngine)
+└── Features/       # Profiles, Root (icon rail), Home, Detail, Streams, Player, Search, MyList, Settings
+TopShelf/           # Top Shelf extension (ADR 0015)
+Config/             # Generated entitlements and Info.plists (from project.yml)
+Tests/PlaidTests/  # Swift Testing unit tests
+```
+
+- Views render only; loading and rules live in `@Observable @MainActor` view models and services.
+- `MediaProviding` abstracts the network so view models and the playback coordinator are tested with stubs.
+- `PlaybackCoordinator` turns "Lecture" into a `PlaybackSession` (ranked candidates, resume point, next episode); `PlayerController` drives the libVLC engine (`VLCPlayerEngine`) with candidate fallback, "no picture" detection and default track selection (`TrackSelector`); `PlayerView` is the SwiftUI overlay.
+- Player remote: click = play/pause (or confirm a seek), left/right = seek preview that accelerates (10 → 60 s per press), drawing a circle on the clickpad ring (about a quarter turn at the edge, a straight swipe never counts) = fast seek, down = Audio / Sous-titres buttons that open a track panel (both columns, click to choose, Menu to close), Menu = cancel the seek, else hide the controls, else close the player. Seeking pauses on a preview frame with its timestamp; frames come from a background grid generated during playback (`ThumbnailProvider`), since addons provide no trickplay images.
+- Long press on a "Reprendre la lecture" card: remove it from the row (watched marks are kept) or toggle Ma liste. Focus returns to the card or button that started playback when the player closes.
+- Design tokens and the visual language are described in [DESIGN.md](DESIGN.md). Decisions are recorded in [docs/adr](docs/adr).
+
+## Getting Started
+
+### Prerequisites
+
+- macOS with Xcode 26 or later (tvOS 18+ SDK), `curl` and `shasum` (preinstalled)
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
+- An Apple TV on tvOS 18+ paired with Xcode (Developer Mode enabled), or a tvOS simulator runtime (`xcodebuild -downloadPlatform tvOS`)
+- An Apple developer team set in `project.yml` (`DEVELOPMENT_TEAM`)
+
+### Fetch the playback engine and generate the project
+
+TVVLCKit (official VideoLAN build, ~120 MB, checksum-verified) is downloaded into the git-ignored `Vendor/` folder:
+
+```bash
+./scripts/fetch-vlckit.sh
+```
+
+```bash
+xcodegen generate
+```
+
+### Build, install and run on an Apple TV
+
+```bash
+xcrun devicectl list devices
+```
+
+```bash
+xcodebuild -project Plaid.xcodeproj -scheme Plaid -destination "id=<APPLE_TV_UDID>" -derivedDataPath build -allowProvisioningUpdates build
+```
+
+```bash
+xcrun devicectl device install app --device <APPLE_TV_UDID> build/Build/Products/Debug-appletvos/Plaid.app
+```
+
+```bash
+xcrun devicectl device process launch --device <APPLE_TV_UDID> com.h6245.plaid
+```
+
+### Configure extensions
+
+Pair the Apple TV with an account (Réglages → Compte), then add extension manifest URLs on the account portal at `https://plaid-tv.pages.dev`. The TV reads the list on every sync; each profile can turn an extension on or off in Réglages → Extensions. URLs are stored in the Keychain and only their host is ever displayed.
+
+### Backend and public domain
+
+| Task | Command |
+|---|---|
+| Worker tests | `cd backend && npm test` |
+| Create the database (once), then put its id in `backend/wrangler.toml` | `cd backend && npx wrangler d1 create plaid-db && npm run d1:init:prod` |
+| Set the Worker secrets (once) | `cd backend && npx wrangler secret put JWT_SECRET && npx wrangler secret put ADMIN_PASSWORD` |
+| Deploy the API Worker (first; no workers.dev host) | `cd backend && npx wrangler deploy` |
+| Deploy the public domain proxy (`site/`, Pages project `plaid-tv`) | `cd site && ../backend/node_modules/.bin/wrangler pages deploy` |
+
+## Tests
+
+Unit tests (Swift Testing) cover stream parsing and ranking (including HEVC on Apple TV HD), default audio/subtitle selection on real track names, seek preview/acceleration and clickpad ring rotation math, the preview grid plan, the extension list mirror, Keychain storage, library/progress rules, episode navigation, playback resolution and view models.
+
+```bash
+xcodebuild -project Plaid.xcodeproj -scheme Plaid -destination "id=<APPLE_TV_UDID>" -allowProvisioningUpdates test
+```
+
+Use `-destination "platform=tvOS Simulator,name=Apple TV 4K (3rd generation)"` instead when a tvOS simulator runtime is installed.
+
+There are no automated UI tests (see [ADR 0002](docs/adr/0002-unit-testing-with-swift-testing.md)). Before a release, check on the device: icon rail navigation (move left from any card or press Menu on a page, Menu on the Search keyboard too; Menu inside the rail closes it; Menu on a title page goes back; leave the app with the Home button), billboard and rows, Ma liste add/remove, direct play of an MKV source with picture and subtitles, audio/subtitle menus during playback, seek preview with arrows and with a circular gesture on the clickpad ring (cannot be automated), long-press removal from Reprendre la lecture, resume, "Épisode suivant" near the end of an episode, search, Réglages PIN flow.
+
+## Development
+
+| Task | Command |
+|---|---|
+| Regenerate the Xcode project after adding/removing files | `xcodegen generate` |
+| Regenerate the icon and Top Shelf images (ADR 0013) | `swift scripts/generate-brand-assets.swift` |
+| Compile app and tests without a device | `xcodebuild -project Plaid.xcodeproj -scheme Plaid -destination "generic/platform=tvOS Simulator" build-for-testing` |
+
+Conventions (also in [.claude/CLAUDE.md](.claude/CLAUDE.md)):
+
+- UI strings are French; code, comments and docs are English.
+- Use `Theme` tokens, never hardcoded colors or sizes in features.
+- New logic goes into a service or view model with a unit test; views stay pure.
+- `project.yml` is the source of truth; do not edit `Plaid.xcodeproj` by hand.
+
+## Security model
+
+- The Apple TV opens no local port: extensions are added on the authenticated account portal, and the server enforces the plan cap. See [ADR 0027](docs/adr/0027-web-managed-extensions-and-public-domain.md).
+- Addon URLs (which embed instant API keys) are stored in the Keychain, migrated once from the pre-2.0 `UserDefaults` keys. See [ADR 0004](docs/adr/0004-local-persistence-userdefaults-and-keychain.md).
+
+## Related documentation
+
+- [DESIGN.md](DESIGN.md) — design system and tvOS interaction rules
+- [docs/adr](docs/adr) — architecture decision records ([ADR 0007](docs/adr/0007-libvlc-playback-engine.md): why libVLC instead of AVPlayer)
+- stream extension protocol

@@ -1,0 +1,58 @@
+import SwiftUI
+
+@main
+struct PlaidApp: App {
+    @State private var profiles: ProfileStore
+    @State private var library: LibraryStore
+    @State private var extensions: ExtensionStore
+    @State private var playback: PlaybackCoordinator
+    @State private var auth: AuthService
+    @State private var syncEngine: CloudSyncEngine
+    @State private var entitlements: EntitlementStore
+
+    init() {
+        // Enregistrement de la locale et des langues pour la dictée et le clavier système tvOS
+        UserDefaults.standard.register(defaults: [
+            "AppleLanguages": ["fr", "en"],
+            "AppleLocale": "fr_FR"
+        ])
+
+        // Posters and backdrops are re-shown constantly while browsing rows; keep them on disk.
+        URLCache.shared = URLCache(memoryCapacity: 50 * 1024 * 1024, diskCapacity: 300 * 1024 * 1024)
+        let profiles = ProfileStore()
+        let library = LibraryStore(profileID: profiles.activeID)
+        _profiles = State(initialValue: profiles)
+        let extensions = ExtensionStore(profileID: profiles.activeID)
+        _library = State(initialValue: library)
+        _extensions = State(initialValue: extensions)
+        _playback = State(initialValue: PlaybackCoordinator(service: MediaService(), extensions: extensions, library: library))
+
+        let auth = AuthService.shared
+        _auth = State(initialValue: auth)
+        let sync = CloudSyncEngine(auth: auth, profiles: profiles, library: library, extensions: extensions)
+        _syncEngine = State(initialValue: sync)
+        _entitlements = State(initialValue: EntitlementStore(auth: auth))
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(profiles)
+                .environment(library)
+                .environment(extensions)
+                .environment(playback)
+                .environment(auth)
+                .environment(syncEngine)
+                .environment(entitlements)
+                .preferredColorScheme(.dark)
+                .tint(Theme.Palette.accent)
+                .task {
+                    // Synchronisation silencieuse au lancement si un compte est connecté
+                    if auth.isAuthenticated {
+                        await syncEngine.sync()
+                    }
+                    await entitlements.loadProducts()
+                }
+        }
+    }
+}

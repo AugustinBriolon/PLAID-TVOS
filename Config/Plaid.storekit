@@ -1,0 +1,163 @@
+{
+  "identifier" : "PlaidStore",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "99.99",
+      "familyShareable" : true,
+      "internalID" : "PLAIDULTRALIFE",
+      "localizations" : [
+        {
+          "description" : "Ultra à vie : 6 profils, 20 addons, 4 Apple TV, sync cloud.",
+          "displayName" : "Plaid Ultra Lifetime",
+          "locale" : "fr_FR"
+        }
+      ],
+      "productID" : "plaid.ultra.lifetime",
+      "referenceName" : "Ultra Lifetime",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_storeKitErrors" : [
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Load Products"
+      }
+    ]
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "PLAIDPREMIUM",
+      "localizations" : [
+        {
+          "locale" : "fr_FR",
+          "name" : "Plaid"
+        }
+      ],
+      "name" : "Plaid",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "3.99",
+          "familyShareable" : true,
+          "groupNumber" : 1,
+          "internalID" : "PLAIDPROMONTH",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "3 profils, 5 addons, 2 Apple TV, sync.",
+              "displayName" : "Plaid Pro mensuel",
+              "locale" : "fr_FR"
+            }
+          ],
+          "productID" : "plaid.pro.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Pro Monthly",
+          "subscriptionGroupID" : "PLAIDPREMIUM",
+          "type" : "RecurringSubscription",
+          "winBackOffers" : [
+
+          ]
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "29.99",
+          "familyShareable" : true,
+          "groupNumber" : 1,
+          "internalID" : "PLAIDPROYEAR",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Pro à l’année.",
+              "displayName" : "Plaid Pro annuel",
+              "locale" : "fr_FR"
+            }
+          ],
+          "productID" : "plaid.pro.yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Pro Yearly",
+          "subscriptionGroupID" : "PLAIDPREMIUM",
+          "type" : "RecurringSubscription",
+          "winBackOffers" : [
+
+          ]
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "7.99",
+          "familyShareable" : true,
+          "groupNumber" : 2,
+          "internalID" : "PLAIDULTRAMONTH",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "6 profils, 20 addons, 4 Apple TV.",
+              "displayName" : "Plaid Ultra mensuel",
+              "locale" : "fr_FR"
+            }
+          ],
+          "productID" : "plaid.ultra.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Ultra Monthly",
+          "subscriptionGroupID" : "PLAIDPREMIUM",
+          "type" : "RecurringSubscription",
+          "winBackOffers" : [
+
+          ]
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "59.99",
+          "familyShareable" : true,
+          "groupNumber" : 2,
+          "internalID" : "PLAIDULTRAYEAR",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Ultra à l’année.",
+              "displayName" : "Plaid Ultra annuel",
+              "locale" : "fr_FR"
+            }
+          ],
+          "productID" : "plaid.ultra.yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Ultra Yearly",
+          "subscriptionGroupID" : "PLAIDPREMIUM",
+          "type" : "RecurringSubscription",
+          "winBackOffers" : [
+
+          ]
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

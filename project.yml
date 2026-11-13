@@ -1,0 +1,97 @@
+name: Plaid
+options:
+  bundleIdPrefix: com.h6245
+configFiles:
+  Debug: Config/Build.xcconfig
+  Release: Config/Build.xcconfig
+settings:
+  base:
+    DEVELOPMENT_TEAM: 6X5CP5SFAG
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    # One build number for the app and its extension; release-testflight.sh overrides it (ADR 0022).
+    CURRENT_PROJECT_VERSION: 1
+    DEVELOPMENT_LANGUAGE: fr
+targets:
+  Plaid:
+    type: application
+    platform: tvOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Sources
+    dependencies:
+      # Fetched by scripts/fetch-vlckit.sh (ADR 0007).
+      - framework: Vendor/TVVLCKit.xcframework
+        embed: true
+      - target: PlaidTopShelf
+        embed: true
+    entitlements:
+      path: Config/Plaid.entitlements
+      properties:
+        # Locked to the existing App Store Connect app / profiles (com.h6245.plaid).
+        com.apple.security.application-groups: [group.com.h6245.plaid]
+    info:
+      path: Config/Plaid-Info.plist
+      properties:
+        UIRequiredDeviceCapabilities: [arm64]
+        # plaid://play?id=... opens the app from the Top Shelf (ADR 0015).
+        CFBundleDisplayName: Plaid
+        TMDBApiKey: $(TMDB_API_KEY)
+        # HTTPS only (exempt): answers export compliance so builds reach TestFlight without a manual step.
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: com.h6245.plaid.link
+            CFBundleURLSchemes: [plaid]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.h6245.plaid
+      GENERATE_INFOPLIST_FILE: YES
+      MARKETING_VERSION: 1.0
+      ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+      ENABLE_BITCODE: NO
+  PlaidTopShelf:
+    type: app-extension
+    platform: tvOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: TopShelf
+      # Compiled into the extension too: it reads the shared library data (ADR 0015).
+      - path: Sources/Shared
+      - path: Sources/Models
+    entitlements:
+      path: Config/TopShelf.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.h6245.plaid]
+    info:
+      path: Config/TopShelf-Info.plist
+      properties:
+        CFBundleDisplayName: Plaid Top Shelf
+        UIRequiredDeviceCapabilities: [arm64]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.tv-top-shelf
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.h6245.plaid.topshelf
+      GENERATE_INFOPLIST_FILE: YES
+      MARKETING_VERSION: 1.0
+  PlaidTests:
+    type: bundle.unit-test
+    platform: tvOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Tests
+    dependencies:
+      - target: Plaid
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.h6245.plaid.tests
+      GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Plaid:
+    build:
+      targets:
+        Plaid: all
+        PlaidTests: [test]
+    test:
+      targets:
+        - PlaidTests

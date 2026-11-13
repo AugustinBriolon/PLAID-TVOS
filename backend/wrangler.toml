@@ -1,0 +1,13 @@
+name = "plaid-api"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+# No *.workers.dev host: the Worker is reachable only through the plaid-tv Pages project (service binding).
+workers_dev = false
+
+# JWT_SECRET and ADMIN_PASSWORD are set with `wrangler secret put` (not in vars).
+
+[[d1_databases]]
+binding = "DB"
+database_name = "plaid-db"
+# Filled with the id printed by `npx wrangler d1 create plaid-db`.
+database_id = "TO_FILL_AFTER_D1_CREATE"
