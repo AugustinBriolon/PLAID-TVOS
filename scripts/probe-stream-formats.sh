@@ -19,13 +19,14 @@ classify() {
   jq -r '
     def has_any($l): any(.[]; . as $x | $l | index($x));
     (.format.format_name // "?") as $fmt
-    | ([.streams[] | select(.codec_type == "video" and (.disposition.attached_pic // 0) == 0)][0] // {}) as $v
-    | [.streams[] | select(.codec_type == "audio") | .codec_name] as $a
-    | [.streams[] | select(.codec_type == "subtitle") | .codec_name] as $s
+    | (.streams // []) as $all
+    | ([$all[] | select(.codec_type == "video" and (.disposition.attached_pic // 0) == 0)][0] // {}) as $v
+    | [$all[] | select(.codec_type == "audio") | .codec_name] | unique as $a
+    | [$all[] | select(.codec_type == "subtitle") | .codec_name] | unique as $s
     | (if ($v.color_transfer // "") == "smpte2084" then "HDR10"
        elif ($v.color_transfer // "") == "arib-std-b67" then "HLG" else "SDR" end) as $hdr0
     | (if any($v.side_data_list[]?; .side_data_type == "DOVI configuration record") then "DV" else $hdr0 end) as $hdr
-    | (($fmt | test("matroska|mp4|mov|mpegts")) and (["h264","hevc","av1","vp9"] | index($v.codec_name // "")) != null) as $video_ok
+    | (($fmt | test("matroska|mp4|mov|mpegts")) and (["h264","hevc","av1","vp9","vc1"] | index($v.codec_name // "")) != null) as $video_ok
     | ($a | has_any(["aac","ac3","eac3","opus","mp3","vorbis"])) as $audio_ok
     | (if ($s | length) == 0 then "none" elif ($s | has_any(["hdmv_pgs_subtitle","dvd_subtitle"])) then "unknown" else "text" end) as $subs
     | [ $fmt, ($v.codec_name // "?"), ($v.profile // "?"), (($v.width // 0) | tostring) + "x" + (($v.height // 0) | tostring),
@@ -38,6 +39,7 @@ self_test() {
   local dts='{"format":{"format_name":"matroska,webm"},"streams":[{"codec_type":"video","codec_name":"h264","width":1920,"height":1080},{"codec_type":"audio","codec_name":"dts"},{"codec_type":"subtitle","codec_name":"hdmv_pgs_subtitle"}]}'
   [[ "$(echo "$ok" | classify)" == $'matroska,webm\thevc\tMain 10\t3840x2160\tHDR10\teac3\tsubrip\tyes\ttext' ]] || { echo "self-test: playable case failed" >&2; exit 1; }
   [[ "$(echo "$dts" | classify | cut -f8,9)" == $'no\tunknown' ]] || { echo "self-test: DTS case failed" >&2; exit 1; }
+  [[ "$(echo '{}' | classify | cut -f8)" == "no" ]] || { echo "self-test: empty probe failed" >&2; exit 1; }
   echo "self-test ok"
 }
 
@@ -56,8 +58,9 @@ for entry in $TITLES; do
   while IFS= read -r url; do
     [[ -z "$url" ]] && continue
     rank=$((rank + 1))
+    echo "probing $id #$rank" >&2
     probe=$(ffprobe -v error -rw_timeout 20000000 -show_format -show_streams -of json "$url" 2>/dev/null || true)
-    if [[ -z "$probe" ]]; then
+    if [[ "$(jq '(.streams // []) | length' <<< "${probe:-null}" 2>/dev/null || echo 0)" == "0" ]]; then
       printf '%s\t%s\tunreachable\n' "$id" "$rank"
     else
       printf '%s\t%s\t%s\n' "$id" "$rank" "$(echo "$probe" | classify)"
