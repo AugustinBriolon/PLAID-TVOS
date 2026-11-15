@@ -122,6 +122,7 @@ There are no automated UI tests (see [ADR 0002](docs/adr/0002-unit-testing-with-
 |---|---|
 | Regenerate the Xcode project after adding/removing files | `xcodegen generate` |
 | Regenerate the icon and Top Shelf images (ADR 0013) | `swift scripts/generate-brand-assets.swift` |
+| Probe the formats an extension returns and whether a 2023+ Samsung TV plays them (asks for the URL, hidden) | `scripts/probe-stream-formats.sh > stream-formats.tsv` |
 | Compile app and tests without a device | `xcodebuild -project Plaid.xcodeproj -scheme Plaid -destination "generic/platform=tvOS Simulator" build-for-testing` |
 
 Conventions (also in [.claude/CLAUDE.md](.claude/CLAUDE.md)):
