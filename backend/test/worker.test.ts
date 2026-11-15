@@ -149,6 +149,40 @@ test('admin grants a plan that the account then sees, and refuses a past expiry'
   assert.equal(past.data.planExpiresAtMs, null);
 });
 
+test('an Apple refund or expiry never clears a plan granted by the admin', async () => {
+  const user = await register();
+  const admin = await adminToken();
+  await call('/api/admin/account/plan', { token: admin, body: { id: user.accountId, plan: 'ultra' } });
+
+  const jws = (payload: object) => `e30.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.sig`;
+  const refund = await call('/api/billing/apple', {
+    token: user.token,
+    body: { signedTransaction: jws({ productId: 'plaid.pro.monthly', revocationDate: Date.now() }) },
+  });
+  assert.equal(refund.data.plan, 'ultra');
+
+  await call('/api/billing/apple', {
+    token: user.token,
+    body: { signedTransaction: jws({ productId: 'plaid.ultra.monthly', expiresDate: Date.now() - 1000 }) },
+  });
+  const account = await call('/api/account', { token: user.token });
+  assert.equal(account.data.plan, 'ultra');
+});
+
+test('an Apple refund clears the plan bought with that product', async () => {
+  const user = await register();
+  const jws = (payload: object) => `e30.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.sig`;
+  await call('/api/billing/apple', {
+    token: user.token,
+    body: { signedTransaction: jws({ productId: 'plaid.pro.monthly', expiresDate: Date.now() + 86_400_000 }) },
+  });
+  const refund = await call('/api/billing/apple', {
+    token: user.token,
+    body: { signedTransaction: jws({ productId: 'plaid.pro.monthly', revocationDate: Date.now() }) },
+  });
+  assert.equal(refund.data.plan, 'free');
+});
+
 test('admin password reset changes the password and signs every device out', async () => {
   const user = await register('ana@example.com', 'old-password');
   const admin = await adminToken();

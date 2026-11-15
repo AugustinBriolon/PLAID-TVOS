@@ -1041,10 +1041,12 @@ export default {
         return json({ error: `Produit inconnu: ${productId || '?'}` }, 400);
       }
       if (payload.revocationDate) {
+        // Only the refunded product loses its plan: an admin grant or another purchase stays.
         await env.DB.prepare(
-          `UPDATE accounts SET plan = 'free', plan_expires_at_ms = NULL, plan_product_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
-        ).bind(session.accountId).run();
-        return json({ success: true, plan: 'free', limits: limitsFor('free') });
+          `UPDATE accounts SET plan = 'free', plan_expires_at_ms = NULL, plan_product_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND plan_product_id = ?`
+        ).bind(session.accountId, productId).run();
+        const after = await accountPlan(env, session.accountId);
+        return json({ success: true, plan: after.plan, limits: after.limits, planExpiresAtMs: after.expiresAtMs });
       }
       const expiresAtMs = productId.endsWith('.lifetime')
         ? null
