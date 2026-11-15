@@ -101,6 +101,8 @@ Pair the Apple TV with an account (Réglages → Compte), then add extension man
 | Worker tests | `cd backend && npm test` |
 | Create the database (once), then put its id in `backend/wrangler.toml` | `cd backend && npx wrangler d1 create plaid-db && npm run d1:init:prod` |
 | Set the Worker secrets (once) | `cd backend && npx wrangler secret put JWT_SECRET && npx wrangler secret put ADMIN_PASSWORD` |
+| Open web subscriptions (ADR 0030): Stripe prices with lookup keys `plaid.pro.monthly`, `plaid.pro.yearly`, `plaid.ultra.monthly`, `plaid.ultra.yearly`, `plaid.ultra.lifetime`, customer portal on, webhook to `/api/billing/stripe/webhook` | `cd backend && npx wrangler secret put STRIPE_SECRET_KEY && npx wrangler secret put STRIPE_WEBHOOK_SECRET` |
+| Apply a database migration to production (back up first with `npx wrangler d1 export plaid-db --remote --output <file>`) | `cd backend && npx wrangler d1 execute plaid-db --remote --file=./migrations/<file>.sql` |
 | Deploy the API Worker (first; no workers.dev host) | `cd backend && npx wrangler deploy` |
 | Deploy the public domain proxy (`site/`, Pages project `plaid-tv`) | `cd site && ../backend/node_modules/.bin/wrangler pages deploy` |
 
@@ -135,6 +137,7 @@ Conventions (also in [.claude/CLAUDE.md](.claude/CLAUDE.md)):
 ## Security model
 
 - The Apple TV opens no local port: extensions are added on the authenticated account portal, and the server enforces the plan cap. See [ADR 0027](docs/adr/0027-web-managed-extensions-and-public-domain.md).
+- Plans come from per-source entitlements (Apple, Stripe, admin); the Stripe webhook is accepted only with a valid `Stripe-Signature`, and no card data reaches Plaid. See [ADR 0030](docs/adr/0030-entitlements-and-stripe-web-checkout.md).
 - Addon URLs (which embed instant API keys) are stored in the Keychain, migrated once from the pre-2.0 `UserDefaults` keys. See [ADR 0004](docs/adr/0004-local-persistence-userdefaults-and-keychain.md).
 
 ## Related documentation
