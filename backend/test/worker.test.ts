@@ -347,14 +347,14 @@ const WEBHOOK_SECRET = 'whsec_test';
 /** Replaces global fetch with a Stripe stand-in for the duration of `run`; returns every call made. */
 async function withStripe(
   respond: (url: string, init: any) => { status?: number; body: any },
-  run: (calls: { url: string; method: string; form: URLSearchParams }[]) => Promise<void>
+  run: (calls: { url: string; method: string; form: URLSearchParams; headers: Record<string, string> }[]) => Promise<void>
 ) {
-  const calls: { url: string; method: string; form: URLSearchParams }[] = [];
+  const calls: { url: string; method: string; form: URLSearchParams; headers: Record<string, string> }[] = [];
   const original = globalThis.fetch;
   globalThis.fetch = (async (input: any, init: any = {}) => {
     const url = String(input);
     const form = new URLSearchParams(init.body ? String(init.body) : url.split('?')[1] || '');
-    calls.push({ url, method: init.method || 'GET', form });
+    calls.push({ url, method: init.method || 'GET', form, headers: init.headers || {} });
     const { status = 200, body } = respond(url, init);
     return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   }) as any;
@@ -468,29 +468,121 @@ test('a lifetime purchase survives the end of an older subscription', async () =
   assert.equal(account.data.planExpiresAtMs, null);
 });
 
-test('checkout opens a Stripe session for the product, and refuses a second web subscription', async () => {
+function stripeStub(url: string) {
+  if (url.includes('/prices')) return { body: { data: [{ id: 'price_1' }] } };
+  if (url.endsWith('/customers')) return { body: { id: 'cus_new' } };
+  return { body: { url: 'https://checkout.stripe.test/s' } };
+}
+
+test('checkout creates one Stripe customer, opens a pinned session, and refuses a second web subscription', async () => {
   const user = await register();
+  await withStripe(stripeStub, async (calls) => {
+    const unknown = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.free' } });
+    assert.equal(unknown.status, 400);
+
+    const res = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.pro.yearly' } });
+    assert.equal(res.data.url, 'https://checkout.stripe.test/s');
+    assert.equal(calls[0].form.get('lookup_keys[]'), 'plaid.pro.yearly');
+    assert.equal(calls[1].form.get('email'), 'ana@example.com');
+    const session = calls[2].form;
+    assert.equal(session.get('mode'), 'subscription');
+    assert.equal(session.get('customer'), 'cus_new');
+    assert.equal(session.get('line_items[0][price]'), 'price_1');
+    assert.equal(session.get('payment_method_types[]'), null);
+    assert.match(session.get('integration_identifier') || '', /^plaid-web-portal-[a-z]{8}$/);
+    assert.equal(session.get('success_url'), 'https://plaid.test/?billing=success#compte');
+    assert.ok(calls.every((c) => c.headers['Stripe-Version'] === '2026-08-26.dahlia'));
+
+    // A second checkout reuses the stored customer.
+    await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.pro.monthly' } });
+    assert.equal(calls.filter((c) => c.url.endsWith('/customers')).length, 1);
+
+    // The event carries no metadata: the account is found through its Stripe customer.
+    await sendWebhook(subscriptionEvent('customer.subscription.created', user.accountId, {
+      customer: 'cus_new', metadata: {},
+      items: { data: [{ current_period_end: Math.floor(Date.now() / 1000) + 30 * 86400, price: { lookup_key: 'plaid.ultra.monthly' } }] },
+    }));
+    assert.equal((await call('/api/account', { token: user.token })).data.plan, 'ultra');
+    const again = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.ultra.yearly' } });
+    assert.equal(again.status, 409);
+  });
+});
+
+test('a plan change in the Stripe portal follows the price, not the checkout metadata', async () => {
+  const user = await register();
+  const items = (lookupKey: string) => ({ data: [{ current_period_end: Math.floor(Date.now() / 1000) + 30 * 86400, price: { lookup_key: lookupKey } }] });
+  await sendWebhook(subscriptionEvent('customer.subscription.created', user.accountId, {
+    metadata: { account_id: user.accountId, product_id: 'plaid.pro.monthly' }, items: items('plaid.pro.monthly'),
+  }));
+  assert.equal((await call('/api/account', { token: user.token })).data.plan, 'pro');
+  await sendWebhook(subscriptionEvent('customer.subscription.updated', user.accountId, {
+    metadata: { account_id: user.accountId, product_id: 'plaid.pro.monthly' }, items: items('plaid.ultra.monthly'),
+  }));
+  assert.equal((await call('/api/account', { token: user.token })).data.plan, 'ultra');
+});
+
+test('a delayed payment unlocks the lifetime plan only once it succeeds', async () => {
+  const user = await register();
+  const session = (paymentStatus: string) => ({
+    mode: 'payment', payment_status: paymentStatus, customer: 'cus_1', payment_intent: 'pi_1',
+    metadata: { account_id: user.accountId, product_id: 'plaid.ultra.lifetime' },
+  });
+  await sendWebhook({ type: 'checkout.session.completed', created: Math.floor(Date.now() / 1000), data: { object: session('unpaid') } });
+  assert.equal((await call('/api/account', { token: user.token })).data.plan, 'free');
+  await sendWebhook({ type: 'checkout.session.async_payment_succeeded', created: Math.floor(Date.now() / 1000), data: { object: session('paid') } });
+  assert.equal((await call('/api/account', { token: user.token })).data.plan, 'ultra');
+});
+
+test('a paid invoice re-reads the subscription and extends the plan', async () => {
+  const user = await register();
+  await sendWebhook(subscriptionEvent('customer.subscription.created', user.accountId));
+  const renewedEnd = Math.floor(Date.now() / 1000) + 60 * 86400;
   await withStripe(
-    (url) => url.includes('/prices') ? { body: { data: [{ id: 'price_1' }] } } : { body: { url: 'https://checkout.stripe.test/s' } },
+    (url) => ({ body: url.includes('/subscriptions/sub_1') ? {
+      id: 'sub_1', customer: 'cus_1', status: 'active', metadata: { account_id: user.accountId },
+      items: { data: [{ current_period_end: renewedEnd, price: { lookup_key: 'plaid.ultra.monthly' } }] },
+    } : {} }),
     async (calls) => {
-      const unknown = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.free' } });
-      assert.equal(unknown.status, 400);
-
-      const res = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.pro.yearly' } });
-      assert.equal(res.data.url, 'https://checkout.stripe.test/s');
-      assert.equal(calls[0].form.get('lookup_keys[]'), 'plaid.pro.yearly');
-      const session = calls[1].form;
-      assert.equal(session.get('mode'), 'subscription');
-      assert.equal(session.get('line_items[0][price]'), 'price_1');
-      assert.equal(session.get('subscription_data[metadata][account_id]'), user.accountId);
-      assert.equal(session.get('customer_email'), 'ana@example.com');
-      assert.equal(session.get('success_url'), 'https://plaid.test/?billing=success#compte');
-
-      await sendWebhook(subscriptionEvent('customer.subscription.created', user.accountId));
-      const again = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.ultra.yearly' } });
-      assert.equal(again.status, 409);
+      const status = await sendWebhook({
+        type: 'invoice.paid', created: Math.floor(Date.now() / 1000) + 1,
+        data: { object: { id: 'in_1', customer: 'cus_1', parent: { subscription_details: { subscription: 'sub_1' } } } },
+      });
+      assert.equal(status, 200);
+      assert.equal(calls[0].method, 'GET');
+      const account = await call('/api/account', { token: user.token });
+      assert.equal(account.data.planExpiresAtMs, renewedEnd * 1000 + 24 * 60 * 60 * 1000);
     }
   );
+});
+
+test('a failed Stripe call during a webhook answers 500 so Stripe retries', async () => {
+  const user = await register();
+  await withStripe(() => ({ status: 500, body: { error: { message: 'down' } } }), async () => {
+    const status = await sendWebhook({
+      type: 'invoice.paid', created: Math.floor(Date.now() / 1000),
+      data: { object: { id: 'in_1', customer: 'cus_1', parent: { subscription_details: { subscription: 'sub_1' } } } },
+    });
+    assert.equal(status, 500);
+  });
+  assert.equal((await call('/api/account', { token: user.token })).data.plan, 'free');
+});
+
+test('a full refund or a dispute withdraws the lifetime plan, a partial refund keeps it', async () => {
+  for (const [type, object] of [
+    ['charge.refunded', { refunded: true, payment_intent: 'pi_refund' }],
+    ['charge.dispute.created', { payment_intent: 'pi_dispute' }],
+  ] as const) {
+    const user = await register(`${type}@example.com`);
+    const now = Math.floor(Date.now() / 1000);
+    await sendWebhook({
+      type: 'checkout.session.completed', created: now - 10,
+      data: { object: { mode: 'payment', payment_status: 'paid', customer: `cus_${type}`, payment_intent: object.payment_intent, metadata: { account_id: user.accountId, product_id: 'plaid.ultra.lifetime' } } },
+    });
+    await sendWebhook({ type: 'charge.refunded', created: now - 5, data: { object: { refunded: false, payment_intent: object.payment_intent } } });
+    assert.equal((await call('/api/account', { token: user.token })).data.plan, 'ultra');
+    await sendWebhook({ type, created: now, data: { object } });
+    assert.equal((await call('/api/account', { token: user.token })).data.plan, 'free', type);
+  }
 });
 
 test('checkout is closed while Stripe is not configured', async () => {

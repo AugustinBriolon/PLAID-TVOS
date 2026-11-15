@@ -2,6 +2,7 @@
  * Web subscriptions with Stripe (ADR 0030): Checkout to buy, the customer portal to manage, and a signed
  * webhook that writes the `stripe` entitlement. Plain `fetch` + WebCrypto: no SDK in the Worker.
  * Stripe prices carry lookup keys equal to the Apple product ids (`plaid.pro.monthly`, …).
+ * Events resolve the account through its Stripe Customer (`accounts.stripe_customer_id`); metadata is a fallback.
  */
 
 import { json } from './shared.ts';
@@ -9,6 +10,10 @@ import type { Env } from './shared.ts';
 import { getEntitlement, setEntitlement, recomputePlan, planForProductId, isActive } from './entitlements.ts';
 
 const STRIPE_API = 'https://api.stripe.com/v1';
+/** Pinned so event and object shapes do not change with the account's default version. */
+export const STRIPE_VERSION = '2026-08-26.dahlia';
+/** Tags portal checkouts in the Stripe Dashboard. */
+const INTEGRATION_IDENTIFIER = 'plaid-web-portal-qhzkmwtr';
 const SIGNATURE_TOLERANCE_S = 5 * 60;
 /** Renewals land a little after the period ends: keep the plan open meanwhile. */
 const RENEWAL_GRACE_MS = 24 * 60 * 60 * 1000;
@@ -21,6 +26,7 @@ async function stripe(env: Env, method: 'GET' | 'POST' | 'DELETE', path: string,
     method,
     headers: {
       Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+      'Stripe-Version': STRIPE_VERSION,
       ...(method === 'GET' ? {} : { 'Content-Type': 'application/x-www-form-urlencoded' }),
     },
     body: method === 'GET' ? undefined : body,
@@ -51,6 +57,38 @@ export async function verifyStripeSignature(payload: string, header: string, sec
   });
 }
 
+function idOf(value: any): string | null {
+  return typeof value === 'string' ? value : typeof value?.id === 'string' ? value.id : null;
+}
+
+/** Resolves the account from the Stripe Customer, falling back to metadata and remembering the customer then. */
+async function accountFor(env: Env, customerId: string | null, metadataAccountId: unknown): Promise<string | null> {
+  if (customerId) {
+    const byCustomer: any = await env.DB.prepare('SELECT id FROM accounts WHERE stripe_customer_id = ?').bind(customerId).first();
+    if (byCustomer) return byCustomer.id;
+  }
+  if (typeof metadataAccountId !== 'string' || !metadataAccountId) return null;
+  const byMetadata: any = await env.DB.prepare('SELECT id FROM accounts WHERE id = ?').bind(metadataAccountId).first();
+  if (!byMetadata) return null;
+  if (customerId) {
+    await env.DB.prepare('UPDATE accounts SET stripe_customer_id = ? WHERE id = ? AND stripe_customer_id IS NULL')
+      .bind(customerId, byMetadata.id).run();
+  }
+  return byMetadata.id;
+}
+
+/** One Stripe Customer per account, created before the first checkout. */
+async function ensureCustomer(env: Env, accountId: string): Promise<string> {
+  const account: any = await env.DB.prepare('SELECT email, stripe_customer_id FROM accounts WHERE id = ?').bind(accountId).first();
+  if (account?.stripe_customer_id) return account.stripe_customer_id;
+  const customer = await stripe(env, 'POST', '/customers', { email: account?.email || '', 'metadata[account_id]': accountId });
+  await env.DB.prepare('UPDATE accounts SET stripe_customer_id = ? WHERE id = ? AND stripe_customer_id IS NULL')
+    .bind(customer.id, accountId).run();
+  // A concurrent checkout may have stored its customer first: keep the stored one.
+  const stored: any = await env.DB.prepare('SELECT stripe_customer_id FROM accounts WHERE id = ?').bind(accountId).first();
+  return stored?.stripe_customer_id || customer.id;
+}
+
 /**
  * Stops billing before an account is deleted. Returns false when an active subscription could not be
  * cancelled: the caller must then keep the account, or the household would keep paying for nothing.
@@ -73,7 +111,8 @@ export async function stripeBillingState(env: Env, accountId: string): Promise<{
   const row = await getEntitlement(env, accountId, 'stripe');
   return {
     webCheckout: Boolean(env.STRIPE_SECRET_KEY),
-    manageable: Boolean(env.STRIPE_SECRET_KEY && row?.stripe_customer_id),
+    // Only after a purchase: an abandoned checkout leaves a customer with nothing to manage.
+    manageable: Boolean(env.STRIPE_SECRET_KEY && row),
     active: Boolean(row && isActive(row.expires_at_ms)),
   };
 }
@@ -86,14 +125,15 @@ async function createCheckout(request: Request, env: Env, url: URL, accountId: s
   if (existing && isActive(existing.expires_at_ms)) {
     return json({ error: 'Un abonnement web est déjà actif : changez-le depuis « Gérer l’abonnement ».', code: 'already_subscribed' }, 409);
   }
-  const account: any = await env.DB.prepare('SELECT email FROM accounts WHERE id = ?').bind(accountId).first();
   const prices = await stripe(env, 'GET', '/prices', { 'lookup_keys[]': productId, active: 'true', limit: '1' });
   const price = prices?.data?.[0];
   if (!price?.id) return json({ error: 'Offre indisponible pour le moment.' }, 503);
+  const customer = await ensureCustomer(env, accountId);
 
   const lifetime = productId.endsWith('.lifetime');
   const params: Record<string, string> = {
     mode: lifetime ? 'payment' : 'subscription',
+    customer,
     'line_items[0][price]': price.id,
     'line_items[0][quantity]': '1',
     success_url: `${url.origin}/?billing=success#compte`,
@@ -101,13 +141,10 @@ async function createCheckout(request: Request, env: Env, url: URL, accountId: s
     client_reference_id: accountId,
     'metadata[account_id]': accountId,
     'metadata[product_id]': productId,
+    integration_identifier: INTEGRATION_IDENTIFIER,
     locale: 'fr',
   };
-  if (existing?.stripe_customer_id) params.customer = existing.stripe_customer_id;
-  else if (account?.email) params.customer_email = account.email;
-  if (lifetime) {
-    if (!params.customer) params.customer_creation = 'always';
-  } else {
+  if (!lifetime) {
     params['subscription_data[metadata][account_id]'] = accountId;
     params['subscription_data[metadata][product_id]'] = productId;
   }
@@ -116,39 +153,35 @@ async function createCheckout(request: Request, env: Env, url: URL, accountId: s
 }
 
 async function createPortal(env: Env, url: URL, accountId: string): Promise<Response> {
-  const row = await getEntitlement(env, accountId, 'stripe');
-  if (!row?.stripe_customer_id) return json({ error: 'Aucun abonnement web sur ce compte.' }, 404);
-  const session = await stripe(env, 'POST', '/billing_portal/sessions', {
-    customer: row.stripe_customer_id,
-    return_url: `${url.origin}/#compte`,
-  });
+  const account: any = await env.DB.prepare('SELECT stripe_customer_id FROM accounts WHERE id = ?').bind(accountId).first();
+  const customer = account?.stripe_customer_id || (await getEntitlement(env, accountId, 'stripe'))?.stripe_customer_id;
+  if (!customer) return json({ error: 'Aucun abonnement web sur ce compte.' }, 404);
+  const session = await stripe(env, 'POST', '/billing_portal/sessions', { customer, return_url: `${url.origin}/#compte` });
   return json({ url: session.url });
 }
 
-/** The account named by Stripe metadata, or null when it no longer exists (deleted after purchase). */
-async function existingAccountId(env: Env, accountId: unknown): Promise<string | null> {
-  if (typeof accountId !== 'string' || !accountId) return null;
-  const row = await env.DB.prepare('SELECT id FROM accounts WHERE id = ?').bind(accountId).first();
-  return row ? accountId : null;
-}
-
+/** Lifetime purchase: `checkout.session.completed` or, for delayed methods (SEPA…), `async_payment_succeeded`. */
 async function applyLifetimePurchase(env: Env, session: any, eventMs: number): Promise<void> {
-  if (session.mode !== 'payment' || session.payment_status !== 'paid') return;
-  const accountId = await existingAccountId(env, session.metadata?.account_id || session.client_reference_id);
+  // A delayed-notification payment completes the session while still unpaid: wait for async_payment_succeeded.
+  if (session.mode !== 'payment' || session.payment_status === 'unpaid') return;
+  const customerId = idOf(session.customer);
+  const accountId = await accountFor(env, customerId, session.metadata?.account_id || session.client_reference_id);
   const productId = session.metadata?.product_id || '';
   const plan = planForProductId(productId);
   if (!plan || !accountId) return;
-  // shortcut: a refunded lifetime purchase is not withdrawn automatically (no charge.refunded handling); revoke it from the admin console until refunds happen often.
   await setEntitlement(env, accountId, {
     source: 'stripe', productId, plan, expiresAtMs: null,
-    stripeCustomerId: session.customer || null, stripeSubscriptionId: null, updatedAtMs: eventMs,
+    stripeCustomerId: customerId, stripeSubscriptionId: null,
+    stripePaymentIntentId: idOf(session.payment_intent), updatedAtMs: eventMs,
   });
   await recomputePlan(env, accountId);
 }
 
-async function applySubscription(env: Env, sub: any, eventType: string, eventMs: number): Promise<void> {
-  const accountId = await existingAccountId(env, sub.metadata?.account_id);
-  const productId = sub.metadata?.product_id || sub.items?.data?.[0]?.price?.lookup_key || '';
+async function applySubscription(env: Env, sub: any, ended: boolean, eventMs: number): Promise<void> {
+  const customerId = idOf(sub.customer);
+  const accountId = await accountFor(env, customerId, sub.metadata?.account_id);
+  // The price wins over metadata: a plan change in the customer portal keeps the checkout's metadata.
+  const productId = sub.items?.data?.[0]?.price?.lookup_key || sub.metadata?.product_id || '';
   const plan = planForProductId(productId);
   if (!plan || !accountId) return;
 
@@ -156,18 +189,40 @@ async function applySubscription(env: Env, sub: any, eventType: string, eventMs:
   // Another live Stripe purchase (a lifetime, or a newer subscription) owns the row: this event is about an old one.
   if (existing && isActive(existing.expires_at_ms) && existing.stripe_subscription_id !== sub.id) return;
 
-  const live = eventType !== 'customer.subscription.deleted' && LIVE_STATUSES.has(sub.status);
-  // Newer Stripe API versions moved the period end onto the subscription item.
+  const live = !ended && LIVE_STATUSES.has(sub.status);
+  // On current API versions the period end lives on the subscription item.
   const periodEndS = sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end;
   const expiresAtMs = live
     ? (typeof periodEndS === 'number' ? periodEndS * 1000 + RENEWAL_GRACE_MS : null)
     : Math.min(Date.now(), ((sub.ended_at ?? sub.canceled_at ?? eventMs / 1000) as number) * 1000);
   await setEntitlement(env, accountId, {
     source: 'stripe', productId, plan, expiresAtMs,
-    stripeCustomerId: typeof sub.customer === 'string' ? sub.customer : sub.customer?.id ?? null,
-    stripeSubscriptionId: sub.id, updatedAtMs: eventMs,
+    stripeCustomerId: customerId, stripeSubscriptionId: sub.id, updatedAtMs: eventMs,
   });
   await recomputePlan(env, accountId);
+}
+
+/** Renewals and failed payments: re-read the subscription so the stored period end follows Stripe. */
+async function applyInvoice(env: Env, invoice: any, eventMs: number): Promise<void> {
+  const subscriptionId = idOf(invoice.parent?.subscription_details?.subscription) ?? idOf(invoice.subscription);
+  if (!subscriptionId) return;
+  const sub = await stripe(env, 'GET', `/subscriptions/${encodeURIComponent(subscriptionId)}`);
+  await applySubscription(env, sub, false, eventMs);
+}
+
+/** A refunded or disputed lifetime payment withdraws the plan; the row stays for the customer id. */
+async function withdrawLifetime(env: Env, paymentIntentId: string | null, eventMs: number): Promise<void> {
+  if (!paymentIntentId) return;
+  const row: any = await env.DB.prepare(
+    "SELECT account_id, product_id, plan, stripe_customer_id FROM entitlements WHERE source = 'stripe' AND stripe_payment_intent_id = ?"
+  ).bind(paymentIntentId).first();
+  if (!row) return;
+  await setEntitlement(env, row.account_id, {
+    source: 'stripe', productId: row.product_id, plan: row.plan, expiresAtMs: Math.min(Date.now(), eventMs),
+    stripeCustomerId: row.stripe_customer_id, stripeSubscriptionId: null,
+    stripePaymentIntentId: paymentIntentId, updatedAtMs: eventMs,
+  });
+  await recomputePlan(env, row.account_id);
 }
 
 async function handleWebhook(request: Request, env: Env): Promise<Response> {
@@ -178,17 +233,36 @@ async function handleWebhook(request: Request, env: Env): Promise<Response> {
   const event = JSON.parse(payload);
   const eventMs = (typeof event.created === 'number' ? event.created : Math.floor(Date.now() / 1000)) * 1000;
   const object = event.data?.object ?? {};
-  switch (event.type) {
-    case 'checkout.session.completed':
-      await applyLifetimePurchase(env, object, eventMs);
-      break;
-    case 'customer.subscription.created':
-    case 'customer.subscription.updated':
-    case 'customer.subscription.deleted':
-      await applySubscription(env, object, event.type, eventMs);
-      break;
-    default:
-      break;
+  try {
+    switch (event.type) {
+      case 'checkout.session.completed':
+      case 'checkout.session.async_payment_succeeded':
+        await applyLifetimePurchase(env, object, eventMs);
+        break;
+      case 'customer.subscription.created':
+      case 'customer.subscription.updated':
+      case 'customer.subscription.deleted':
+        await applySubscription(env, object, event.type === 'customer.subscription.deleted', eventMs);
+        break;
+      case 'invoice.paid':
+      case 'invoice.payment_failed':
+        await applyInvoice(env, object, eventMs);
+        break;
+      case 'charge.refunded':
+        // A partial refund (a goodwill gesture) keeps the plan.
+        if (object.refunded === true) await withdrawLifetime(env, idOf(object.payment_intent), eventMs);
+        break;
+      case 'charge.dispute.created':
+        await withdrawLifetime(env, idOf(object.payment_intent), eventMs);
+        break;
+      default:
+        // checkout.session.async_payment_failed lands here on purpose: nothing was granted for an unpaid session.
+        break;
+    }
+  } catch (error) {
+    // 500 makes Stripe retry the event later.
+    console.error(JSON.stringify({ stripe: 'webhook_failed', type: event.type, id: event.id, error: String(error) }));
+    return json({ error: 'Traitement impossible, Stripe réessaiera.' }, 500);
   }
   return json({ received: true });
 }

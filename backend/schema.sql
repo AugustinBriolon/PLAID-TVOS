@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     plan TEXT NOT NULL DEFAULT 'free', -- free | pro | ultra
     plan_expires_at_ms INTEGER,
     plan_product_id TEXT,
+    stripe_customer_id TEXT, -- ADR 0030: Stripe events resolve the account through it
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -107,7 +108,10 @@ CREATE TABLE IF NOT EXISTS entitlements (
     expires_at_ms INTEGER, -- NULL = no end (lifetime, open admin grant)
     stripe_customer_id TEXT,
     stripe_subscription_id TEXT,
+    stripe_payment_intent_id TEXT, -- lifetime purchase, withdrawn on refund or dispute
     updated_at_ms INTEGER NOT NULL,
     PRIMARY KEY (account_id, source),
     FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_by_stripe_customer ON accounts (stripe_customer_id);
