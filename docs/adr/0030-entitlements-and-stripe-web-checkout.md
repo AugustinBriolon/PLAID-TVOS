@@ -26,7 +26,10 @@ Accepted. Amends [ADR 0024](0024-plaid-tiers.md) (source of truth for the plan).
 - **One catalogue:** Stripe prices carry lookup keys equal to the Apple product ids (`plaid.pro.monthly`, …).
   Prices live in Stripe; no price id is configured in the Worker.
 - **Stripe API version pinned** (`Stripe-Version: 2026-08-26.dahlia` on every call); the webhook endpoint uses the
-  same version. Checkout sessions carry `integration_identifier` and never `payment_method_types`.
+  same version. Checkout sessions carry `integration_identifier` and never `payment_method_types`; subscriptions
+  use the `flexible` billing mode. Prices are tax-inclusive (`tax_behavior: inclusive`) so a later Stripe Tax
+  activation keeps the displayed price. The customer portal cancels at period end and schedules downgrades for
+  the end of the period.
 - **One Stripe Customer per account**, created before the first checkout and stored in
   `accounts.stripe_customer_id` (migration `0004_stripe_customer.sql`). Events resolve the account through it;
   `metadata.account_id` is only a fallback, as Stripe recommends.
