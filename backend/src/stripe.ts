@@ -145,6 +145,8 @@ async function createCheckout(request: Request, env: Env, url: URL, accountId: s
     locale: 'fr',
   };
   if (!lifetime) {
+    // Stripe's recommended billing mode: predictable prorations on portal plan changes.
+    params['subscription_data[billing_mode][type]'] = 'flexible';
     params['subscription_data[metadata][account_id]'] = accountId;
     params['subscription_data[metadata][product_id]'] = productId;
   }

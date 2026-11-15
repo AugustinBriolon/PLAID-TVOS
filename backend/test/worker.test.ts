@@ -489,6 +489,7 @@ test('checkout creates one Stripe customer, opens a pinned session, and refuses 
     assert.equal(session.get('customer'), 'cus_new');
     assert.equal(session.get('line_items[0][price]'), 'price_1');
     assert.equal(session.get('payment_method_types[]'), null);
+    assert.equal(session.get('subscription_data[billing_mode][type]'), 'flexible');
     assert.match(session.get('integration_identifier') || '', /^plaid-web-portal-[a-z]{8}$/);
     assert.equal(session.get('success_url'), 'https://plaid.test/?billing=success#compte');
     assert.ok(calls.every((c) => c.headers['Stripe-Version'] === '2026-08-26.dahlia'));
