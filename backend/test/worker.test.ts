@@ -305,7 +305,7 @@ test('demo extension serves Creative Commons films and nothing else', async () =
 
 test('privacy policy names the third parties the app talks to', async () => {
   const html = await (await worker.fetch(new Request('https://plaid.test/privacy/'), env)).text();
-  for (const name of ['TMDB', 'Extensions que vous configurez', 'YouTube', 'Apple']) assert.match(html, new RegExp(name));
+  for (const name of ['TMDB', 'Extensions que vous configurez', 'YouTube', 'Apple', 'Stripe']) assert.match(html, new RegExp(name));
 });
 
 test('passwords are stored as salted PBKDF2 and verified in constant time', async () => {
@@ -338,4 +338,182 @@ test('cleanLabel repairs UTF-8 device headers mangled as Latin-1', () => {
   assert.equal(cleanLabel('Apple TV 4K (3e g%C3%A9n%C3%A9ration)'), 'Apple TV 4K (3e génération)');
   assert.equal(cleanLabel('S%C3%A9jour'), 'Séjour');
   assert.equal(cleanLabel('Apple TV 4K (3e g\uFFFDn\uFFFDration)'), 'Apple TV 4K (3e génération)');
+});
+
+// MARK: - Entitlements and Stripe (ADR 0030)
+
+const WEBHOOK_SECRET = 'whsec_test';
+
+/** Replaces global fetch with a Stripe stand-in for the duration of `run`; returns every call made. */
+async function withStripe(
+  respond: (url: string, init: any) => { status?: number; body: any },
+  run: (calls: { url: string; method: string; form: URLSearchParams }[]) => Promise<void>
+) {
+  const calls: { url: string; method: string; form: URLSearchParams }[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init: any = {}) => {
+    const url = String(input);
+    const form = new URLSearchParams(init.body ? String(init.body) : url.split('?')[1] || '');
+    calls.push({ url, method: init.method || 'GET', form });
+    const { status = 200, body } = respond(url, init);
+    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  }) as any;
+  env.STRIPE_SECRET_KEY = 'sk_test_x';
+  env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
+  try {
+    await run(calls);
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+async function sendWebhook(event: object, secret = WEBHOOK_SECRET) {
+  const payload = JSON.stringify(event);
+  const t = Math.floor(Date.now() / 1000);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = Buffer.from(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${t}.${payload}`))).toString('hex');
+  env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
+  const res = await worker.fetch(
+    new Request('https://plaid.test/api/billing/stripe/webhook', {
+      method: 'POST',
+      headers: { 'Stripe-Signature': `t=${t},v1=${mac}` },
+      body: payload,
+    }),
+    env
+  );
+  return res.status;
+}
+
+function subscriptionEvent(type: string, accountId: string, overrides: Record<string, unknown> = {}, created = Math.floor(Date.now() / 1000)) {
+  return {
+    type,
+    created,
+    data: {
+      object: {
+        id: 'sub_1',
+        customer: 'cus_1',
+        status: 'active',
+        metadata: { account_id: accountId, product_id: 'plaid.ultra.monthly' },
+        items: { data: [{ current_period_end: Math.floor(Date.now() / 1000) + 30 * 86400 }] },
+        ...overrides,
+      },
+    },
+  };
+}
+
+test('migration 0003 copies existing plans into entitlements and drops nothing', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(SCHEMA);
+  db.exec(`INSERT INTO accounts (id, email, password_hash, plan, plan_expires_at_ms, plan_product_id) VALUES
+    ('a', 'a@x', 'h', 'ultra', NULL, 'admin.grant'),
+    ('b', 'b@x', 'h', 'pro', 4102444800000, 'plaid.pro.yearly'),
+    ('c', 'c@x', 'h', 'free', NULL, NULL)`);
+  db.exec(readFileSync(new URL('../migrations/0003_entitlements.sql', import.meta.url), 'utf8'));
+  const rows = db.prepare('SELECT account_id, source, product_id, plan, expires_at_ms FROM entitlements ORDER BY account_id').all();
+  assert.deepEqual(rows.map((r: any) => ({ ...r })), [
+    { account_id: 'a', source: 'admin', product_id: 'admin.grant', plan: 'ultra', expires_at_ms: null },
+    { account_id: 'b', source: 'apple', product_id: 'plaid.pro.yearly', plan: 'pro', expires_at_ms: 4102444800000 },
+  ]);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM accounts').get() as any).n, 3);
+});
+
+test('a Stripe subscription unlocks the plan, and its end falls back to the admin grant', async () => {
+  const user = await register();
+  const admin = await adminToken();
+  await call('/api/admin/account/plan', { token: admin, body: { id: user.accountId, plan: 'pro' } });
+
+  assert.equal(await sendWebhook(subscriptionEvent('customer.subscription.created', user.accountId)), 200);
+  let account = await call('/api/account', { token: user.token });
+  assert.equal(account.data.plan, 'ultra');
+  assert.equal(account.data.billing.active, true);
+
+  assert.equal(await sendWebhook(subscriptionEvent('customer.subscription.deleted', user.accountId, { status: 'canceled' })), 200);
+  account = await call('/api/account', { token: user.token });
+  assert.equal(account.data.plan, 'pro');
+  assert.equal(account.data.billing.active, false);
+});
+
+test('admin "Free" withdraws the grant but keeps a plan paid on the web', async () => {
+  const user = await register();
+  const admin = await adminToken();
+  await sendWebhook(subscriptionEvent('customer.subscription.created', user.accountId, { metadata: { account_id: user.accountId, product_id: 'plaid.pro.monthly' } }));
+  await call('/api/admin/account/plan', { token: admin, body: { id: user.accountId, plan: 'ultra' } });
+  assert.equal((await call('/api/account', { token: user.token })).data.plan, 'ultra');
+
+  const reset = await call('/api/admin/account/plan', { token: admin, body: { id: user.accountId, plan: 'free' } });
+  assert.equal(reset.data.plan, 'pro');
+});
+
+test('a webhook with a wrong signature or an older event changes nothing', async () => {
+  const user = await register();
+  assert.equal(await sendWebhook(subscriptionEvent('customer.subscription.created', user.accountId), 'whsec_wrong'), 400);
+  assert.equal((await call('/api/account', { token: user.token })).data.plan, 'free');
+
+  const now = Math.floor(Date.now() / 1000);
+  await sendWebhook(subscriptionEvent('customer.subscription.deleted', user.accountId, { status: 'canceled' }, now));
+  await sendWebhook(subscriptionEvent('customer.subscription.updated', user.accountId, {}, now - 60));
+  assert.equal((await call('/api/account', { token: user.token })).data.plan, 'free');
+});
+
+test('a lifetime purchase survives the end of an older subscription', async () => {
+  const user = await register();
+  await sendWebhook({
+    type: 'checkout.session.completed',
+    created: Math.floor(Date.now() / 1000),
+    data: { object: { mode: 'payment', payment_status: 'paid', customer: 'cus_1', client_reference_id: user.accountId, metadata: { account_id: user.accountId, product_id: 'plaid.ultra.lifetime' } } },
+  });
+  await sendWebhook(subscriptionEvent('customer.subscription.deleted', user.accountId, { id: 'sub_old', status: 'canceled' }));
+  const account = await call('/api/account', { token: user.token });
+  assert.equal(account.data.plan, 'ultra');
+  assert.equal(account.data.planExpiresAtMs, null);
+});
+
+test('checkout opens a Stripe session for the product, and refuses a second web subscription', async () => {
+  const user = await register();
+  await withStripe(
+    (url) => url.includes('/prices') ? { body: { data: [{ id: 'price_1' }] } } : { body: { url: 'https://checkout.stripe.test/s' } },
+    async (calls) => {
+      const unknown = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.free' } });
+      assert.equal(unknown.status, 400);
+
+      const res = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.pro.yearly' } });
+      assert.equal(res.data.url, 'https://checkout.stripe.test/s');
+      assert.equal(calls[0].form.get('lookup_keys[]'), 'plaid.pro.yearly');
+      const session = calls[1].form;
+      assert.equal(session.get('mode'), 'subscription');
+      assert.equal(session.get('line_items[0][price]'), 'price_1');
+      assert.equal(session.get('subscription_data[metadata][account_id]'), user.accountId);
+      assert.equal(session.get('customer_email'), 'ana@example.com');
+      assert.equal(session.get('success_url'), 'https://plaid.test/?billing=success#compte');
+
+      await sendWebhook(subscriptionEvent('customer.subscription.created', user.accountId));
+      const again = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.ultra.yearly' } });
+      assert.equal(again.status, 409);
+    }
+  );
+});
+
+test('checkout is closed while Stripe is not configured', async () => {
+  const user = await register();
+  const res = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.pro.monthly' } });
+  assert.equal(res.status, 503);
+  assert.equal((await call('/api/account', { token: user.token })).data.billing.webCheckout, false);
+});
+
+test('deleting an account cancels its web subscription first, and keeps the account if Stripe fails', async () => {
+  const user = await register();
+  await sendWebhook(subscriptionEvent('customer.subscription.created', user.accountId));
+
+  await withStripe(() => ({ status: 500, body: { error: { message: 'down' } } }), async () => {
+    const failed = await call('/api/auth/delete-account', { token: user.token, body: {} });
+    assert.equal(failed.status, 502);
+    assert.equal((await call('/api/account', { token: user.token })).status, 200);
+  });
+
+  await withStripe(() => ({ body: { id: 'sub_1', status: 'canceled' } }), async (calls) => {
+    const ok = await call('/api/auth/delete-account', { token: user.token, body: {} });
+    assert.equal(ok.status, 200);
+    assert.equal(calls[0].method, 'DELETE');
+    assert.ok(calls[0].url.endsWith('/subscriptions/sub_1'));
+  });
 });

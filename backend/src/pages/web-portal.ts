@@ -115,7 +115,9 @@ const styles = String.raw`
 .tag { font-size: 12px; font-weight: 600; color: var(--ok); }
 
 .plans { display: grid; gap: 10px; }
-.plan-row { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line); }
+.plan-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line); }
+.plan-row .row-main { flex: 1 1 180px; min-width: 0; }
+.plan-row .row-actions { flex: 0 1 auto; flex-wrap: wrap; max-width: 100%; }
 .plan-row.is-current { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.4); }
 .plan-row ul { list-style: none; font-size: 13px; color: var(--text-3); }
 
@@ -218,7 +220,7 @@ const body = `
           <div class="inline-form"><label class="field"><span class="sr-only">Nom du foyer</span><input id="nickname" maxlength="40" placeholder="Foyer Plaid"></label><button class="btn" type="submit">Enregistrer</button></div>
         </form>
         <div class="card">
-          <div class="card-head"><div><h2 class="title-md">Abonnement</h2><p class="faint">L’abonnement s’achète et se gère depuis l’app Plaid sur Apple TV.</p></div></div>
+          <div class="card-head"><div><h2 class="title-md">Abonnement</h2><p class="faint" id="billing-caption">L’abonnement s’achète et se gère depuis l’app Plaid sur Apple TV.</p></div><div id="billing-actions"></div></div>
           <div class="plans" id="plan-list"></div>
         </div>
         <form id="password-form" class="card form-stack">
@@ -273,11 +275,17 @@ var AVATAR_SYMBOLS = {
   'leaf.fill': '<path fill="currentColor" d="M19.2 4.8c-4.8-.4-9.3 1.2-11.6 5.1-1.5 2.5-1.6 5.4-.4 7.7l-2 2.1 1.3 1.2 2-2.1c2.3 1 5.1.7 7.4-.9 3.7-2.6 5.1-7.3 3.3-13.1z"/>'
 };
 var SYMBOL_IDS = Object.keys(AVATAR_SYMBOLS);
+// Offer ids are the Apple product ids, also the Stripe price lookup keys (ADR 0030).
 var PLANS = [
-  { id: 'free', name: 'Free', price: 'Gratuit', features: '1 profil · 1 Apple TV' },
-  { id: 'pro', name: 'Pro', price: '3,99 € / mois', features: '3 profils · 2 Apple TV · sync cloud' },
-  { id: 'ultra', name: 'Ultra', price: '7,99 € / mois', features: '6 profils · 4 Apple TV · sync cloud' }
+  { id: 'free', rank: 0, name: 'Free', price: 'Gratuit', features: '1 profil · 1 Apple TV', offers: [] },
+  { id: 'pro', rank: 1, name: 'Pro', price: '3,99 € / mois', features: '3 profils · 2 Apple TV · sync cloud', offers: [
+    { id: 'plaid.pro.monthly', label: '3,99 € / mois' }, { id: 'plaid.pro.yearly', label: '30 € / an' }
+  ] },
+  { id: 'ultra', rank: 2, name: 'Ultra', price: '7,99 € / mois', features: '6 profils · 4 Apple TV · sync cloud', offers: [
+    { id: 'plaid.ultra.monthly', label: '7,99 € / mois' }, { id: 'plaid.ultra.yearly', label: '60 € / an' }, { id: 'plaid.ultra.lifetime', label: '99 € à vie' }
+  ] }
 ];
+function planRank(id) { var hit = PLANS.find(function (p) { return p.id === id; }); return hit ? hit.rank : 0; }
 var DEFAULT_LIMITS = { maxProfiles: 1, maxTVSessions: 1, maxBrowserSessions: 1, cloudSync: false, canRenameDevices: false };
 var CLIENT_HEADERS = { 'X-Device-Name': 'Navigateur web', 'X-Device-Model': browserLabel(), 'X-Client-Kind': 'browser' };
 
@@ -375,12 +383,49 @@ function renderAll() {
   renderMeters();
   renderProfiles();
   renderAddons();
+  renderBilling();
+}
+
+function renderBilling() {
+  var a = state.account;
+  var billing = a.billing || {};
+  // One web subscription at a time: an active one is changed from the Stripe portal, not bought twice.
+  var canBuy = billing.webCheckout && !billing.active;
+  $('#billing-caption').textContent = billing.webCheckout
+    ? 'Abonnez-vous ici ou depuis l’app Plaid sur Apple TV.'
+    : 'L’abonnement s’achète et se gère depuis l’app Plaid sur Apple TV.';
+  $('#billing-actions').innerHTML = billing.manageable ? '<button class="btn btn-sm" id="billing-manage">Gérer l’abonnement</button>' : '';
   $('#plan-list').innerHTML = PLANS.map(function (p) {
     var current = p.id === a.plan;
-    return '<div class="plan-row' + (current ? ' is-current' : '') + '"><div class="row-main"><div class="row-title">' + p.name + ' <span class="faint">· ' + p.price + '</span></div>' +
-      '<ul><li>' + p.features + '</li></ul></div>' + (current ? '<span class="badge badge-ok">Actuelle</span>' : '') + '</div>';
+    var offers = canBuy && p.rank > planRank(a.plan)
+      ? '<div class="row-actions">' + p.offers.map(function (o) {
+          return '<button class="btn btn-sm" data-checkout="' + o.id + '">' + o.label + '</button>';
+        }).join('') + '</div>'
+      : '';
+    // The offer buttons already carry the prices.
+    var price = offers ? '' : ' <span class="faint">· ' + p.price + '</span>';
+    return '<div class="plan-row' + (current ? ' is-current' : '') + '"><div class="row-main"><div class="row-title">' + p.name + price + '</div>' +
+      '<ul><li>' + p.features + '</li></ul></div>' + (current ? '<span class="badge badge-ok">Actuelle</span>' : '') + offers + '</div>';
   }).join('');
 }
+
+/** Checkout and the customer portal are Stripe pages: the API returns their URL and the browser goes there. */
+function openStripePage(path, body, button) {
+  return withBusy(button, function () {
+    return authed(path, { body: body || {} }).then(function (res) {
+      if (!res.ok || !res.data.url) { toast(res.data.error || 'Paiement en ligne indisponible.', 'error'); return; }
+      location.href = res.data.url;
+    });
+  });
+}
+$('#plan-list').addEventListener('click', function (e) {
+  var button = e.target.closest('[data-checkout]');
+  if (button) openStripePage('/api/billing/stripe/checkout', { productId: button.getAttribute('data-checkout') }, button);
+});
+$('#billing-actions').addEventListener('click', function (e) {
+  var button = e.target.closest('#billing-manage');
+  if (button) openStripePage('/api/billing/stripe/portal', {}, button);
+});
 
 function deviceCount(kind) { return state.devices.filter(function (d) { return d.kind === kind; }).length; }
 
@@ -738,6 +783,12 @@ function start() {
     if (!ok) return;
     enterApp();
     loadDevices();
+    // Back from Stripe Checkout: the webhook activates the plan a few seconds later.
+    if (/[?&]billing=success\b/.test(location.search)) {
+      toast('Paiement reçu. Votre offre s’active dans quelques secondes.', 'success');
+      if (history.replaceState) history.replaceState(null, '', '/' + location.hash);
+      setTimeout(loadAccount, 4000);
+    }
     // Signed in on this phone already: scanning the TV QR pairs without retyping anything.
     if (PAIR_CODE) {
       location.hash = '#apercu';

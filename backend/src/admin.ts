@@ -6,6 +6,8 @@
 
 import { json, sha256, hashPassword, signToken, readToken, parsePlan, effectivePlan, limitsFor, inferSessionKind, cleanLabel, MIN_PASSWORD_LENGTH } from './shared.ts';
 import type { Env } from './shared.ts';
+import { setEntitlement, removeEntitlement, recomputePlan, ADMIN_PRODUCT_ID } from './entitlements.ts';
+import { cancelStripeSubscription } from './stripe.ts';
 
 const ADMIN_TOKEN_TTL_S = 8 * 60 * 60;
 const ACCOUNT_LIST_LIMIT = 200;
@@ -223,13 +225,16 @@ async function revokeSessions(env: Env, accountId: string): Promise<number> {
 async function setPlan(env: Env, body: any): Promise<Response> {
   const account = await findAccount(env, body.id);
   if (!account) return json({ error: 'Compte introuvable.' }, 404);
-  const plan = parsePlan(body.plan);
-  const expiresAtMs = plan !== 'free' && typeof body.expiresAtMs === 'number' && body.expiresAtMs > Date.now() ? body.expiresAtMs : null;
-  // 'admin.grant' keeps an expired StoreKit report for another product from clearing a granted plan.
-  await env.DB.prepare(
-    'UPDATE accounts SET plan = ?, plan_expires_at_ms = ?, plan_product_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-  ).bind(plan, expiresAtMs, plan === 'free' ? null : 'admin.grant', account.id).run();
-  audit('set_plan', account.id, { from: account.plan, to: plan, expiresAtMs });
+  const granted = parsePlan(body.plan);
+  const grantExpiresAtMs = granted !== 'free' && typeof body.expiresAtMs === 'number' && body.expiresAtMs > Date.now() ? body.expiresAtMs : null;
+  // The grant is one source among others: "Free" withdraws the grant, never a plan the household paid for.
+  if (granted === 'free') {
+    await removeEntitlement(env, account.id, 'admin');
+  } else {
+    await setEntitlement(env, account.id, { source: 'admin', productId: ADMIN_PRODUCT_ID, plan: granted, expiresAtMs: grantExpiresAtMs });
+  }
+  const { plan, expiresAtMs } = await recomputePlan(env, account.id);
+  audit('set_plan', account.id, { from: account.plan, to: plan, granted, expiresAtMs: grantExpiresAtMs });
   return json({ success: true, plan, planExpiresAtMs: expiresAtMs });
 }
 
@@ -267,6 +272,9 @@ async function revokeDevice(env: Env, body: any): Promise<Response> {
 async function deleteAccount(env: Env, body: any): Promise<Response> {
   const account = await findAccount(env, body.id);
   if (!account) return json({ error: 'Compte introuvable.' }, 404);
+  if (!(await cancelStripeSubscription(env, account.id))) {
+    return json({ error: 'L’abonnement Stripe n’a pas pu être résilié : compte conservé.' }, 502);
+  }
   await env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(account.id).run();
   audit('delete_account', account.id, { email: account.email });
   return json({ success: true });

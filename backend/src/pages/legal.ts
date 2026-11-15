@@ -102,6 +102,7 @@ Services tiers
 • Extensions que vous configurez : elles reçoivent l’identifiant du titre demandé et l’adresse IP de l’appareil
 • YouTube : la bande-annonce s’ouvre dans l’app YouTube, soumise aux règles de Google
 • Apple : achats et abonnements ; Plaid ne reçoit aucune donnée de carte bancaire
+• Stripe : abonnements souscrits sur le site ; Stripe reçoit l’adresse e-mail du compte et les données de paiement, Plaid ne reçoit aucune donnée de carte bancaire
 
 Finalité
 • Fournir le compte foyer, l’appairage et la synchronisation multi-appareils

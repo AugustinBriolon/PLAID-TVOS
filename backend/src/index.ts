@@ -15,12 +15,23 @@ import {
   readToken,
   limitsFor,
   effectivePlan,
+  parsePlan,
   inferSessionKind,
   cleanLabel,
   MIN_PASSWORD_LENGTH,
   MAX_EXTENSIONS_PER_ACCOUNT,
 } from './shared.ts';
 import { handleDemoExtension } from './demo-extension.ts';
+import {
+  getEntitlement,
+  setEntitlement,
+  removeEntitlement,
+  recomputePlan,
+  rankPlan,
+  planForProductId,
+  isActive,
+} from './entitlements.ts';
+import { handleStripeApi, cancelStripeSubscription, stripeBillingState } from './stripe.ts';
 import type { Env, PlaidPlan, PlanLimits, SessionKind } from './shared.ts';
 
 export type { Env } from './shared.ts';
@@ -59,28 +70,6 @@ async function authenticate(token: string, env: Env): Promise<TokenClaims | null
     await env.DB.prepare('UPDATE sessions SET last_seen_at_ms = ? WHERE id = ?').bind(now, claims.sessionId).run();
   }
   return claims;
-}
-
-function rankPlan(plan: PlaidPlan): number {
-  switch (plan) {
-    case 'ultra': return 2;
-    case 'pro': return 1;
-    default: return 0;
-  }
-}
-
-function planForProductId(productId: string): PlaidPlan | null {
-  switch (productId) {
-    case 'plaid.pro.monthly':
-    case 'plaid.pro.yearly':
-      return 'pro';
-    case 'plaid.ultra.monthly':
-    case 'plaid.ultra.yearly':
-    case 'plaid.ultra.lifetime':
-      return 'ultra';
-    default:
-      return null;
-  }
 }
 
 /** shortcut: decode JWS payload only — Apple already verified on device; upgrade to App Store Server API sig check when ASN keys are configured. */
@@ -190,6 +179,11 @@ async function accountPlan(env: Env, accountId: string): Promise<{ plan: PlaidPl
   ).bind(accountId).first();
   const expiresAtMs = typeof row?.plan_expires_at_ms === 'number' ? row.plan_expires_at_ms : null;
   const plan = effectivePlan(row?.plan, expiresAtMs);
+  if (plan === 'free' && parsePlan(row?.plan) !== 'free') {
+    // The cached best entitlement just expired: another source (admin, Stripe) may still be active.
+    const fresh = await recomputePlan(env, accountId);
+    return { plan: fresh.plan, limits: limitsFor(fresh.plan), expiresAtMs: fresh.expiresAtMs };
+  }
   return { plan, limits: limitsFor(plan), expiresAtMs };
 }
 
@@ -549,6 +543,7 @@ export default {
         plan,
         planExpiresAtMs: expiresAtMs,
         limits,
+        billing: await stripeBillingState(env, accountId),
         profiles: dedupeProfilesById(profiles.results as any[]),
         addons: addonUrls,
         ...(upgraded ? { token: upgraded.token } : {}),
@@ -1017,11 +1012,21 @@ export default {
     if (url.pathname === '/api/auth/delete-account' && request.method === 'POST') {
       const session = await authenticate(token, env);
       if (!session) return json({ error: 'Non authentifié' }, 401);
+      // Stop billing before the rows that name the subscription disappear with the account.
+      if (!(await cancelStripeSubscription(env, session.accountId))) {
+        return json({ error: 'Impossible de résilier l’abonnement web pour le moment : le compte n’a pas été supprimé. Réessayez.' }, 502);
+      }
       await env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(session.accountId).run();
       return json({ success: true });
     }
 
-    // MARK: - POST /api/billing/apple (StoreKit 2 JWS → accounts.plan)
+    // MARK: - /api/billing/stripe/* (web checkout, customer portal, webhook — ADR 0030)
+    if (url.pathname.startsWith('/api/billing/stripe/')) {
+      const session = url.pathname.endsWith('/webhook') ? null : await authenticate(token, env);
+      return handleStripeApi(request, env, url, session?.accountId ?? null);
+    }
+
+    // MARK: - POST /api/billing/apple (StoreKit 2 JWS → entitlements)
     if (url.pathname === '/api/billing/apple' && request.method === 'POST') {
       const session = await authenticate(token, env);
       if (!session) return json({ error: 'Non authentifié' }, 401);
@@ -1040,14 +1045,6 @@ export default {
       if (!reportedPlan) {
         return json({ error: `Produit inconnu: ${productId || '?'}` }, 400);
       }
-      if (payload.revocationDate) {
-        // Only the refunded product loses its plan: an admin grant or another purchase stays.
-        await env.DB.prepare(
-          `UPDATE accounts SET plan = 'free', plan_expires_at_ms = NULL, plan_product_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND plan_product_id = ?`
-        ).bind(session.accountId, productId).run();
-        const after = await accountPlan(env, session.accountId);
-        return json({ success: true, plan: after.plan, limits: after.limits, planExpiresAtMs: after.expiresAtMs });
-      }
       const expiresAtMs = productId.endsWith('.lifetime')
         ? null
         : typeof payload.expiresDate === 'number'
@@ -1055,26 +1052,20 @@ export default {
           : typeof payload.expiresDate === 'string'
             ? Number(payload.expiresDate)
             : null;
-      if (expiresAtMs != null && !Number.isNaN(expiresAtMs) && expiresAtMs < Date.now()) {
-        // Expired sub report — only clear if this product is the one on the account.
-        const row: any = await env.DB.prepare('SELECT plan_product_id FROM accounts WHERE id = ?')
-          .bind(session.accountId).first();
-        if (row?.plan_product_id === productId) {
-          await env.DB.prepare(
-            `UPDATE accounts SET plan = 'free', plan_expires_at_ms = NULL, plan_product_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
-          ).bind(session.accountId).run();
+      const ended = payload.revocationDate || (expiresAtMs != null && !Number.isNaN(expiresAtMs) && expiresAtMs < Date.now());
+      if (ended) {
+        // Only the refunded or expired product loses its row: admin, Stripe and other Apple products stay.
+        await removeEntitlement(env, session.accountId, 'apple', productId);
+      } else {
+        const existing = await getEntitlement(env, session.accountId, 'apple');
+        // A stale Pro restore must not overwrite an active Apple Ultra.
+        const keepExisting = existing && isActive(existing.expires_at_ms)
+          && rankPlan(parsePlan(existing.plan)) > rankPlan(reportedPlan);
+        if (!keepExisting) {
+          await setEntitlement(env, session.accountId, { source: 'apple', productId, plan: reportedPlan, expiresAtMs });
         }
-        const after = await accountPlan(env, session.accountId);
-        return json({ success: true, plan: after.plan, limits: after.limits, planExpiresAtMs: after.expiresAtMs });
       }
-      const current = await accountPlan(env, session.accountId);
-      if (rankPlan(reportedPlan) < rankPlan(current.plan)) {
-        // Stale Pro restore must not overwrite active Ultra.
-        return json({ success: true, plan: current.plan, limits: current.limits, planExpiresAtMs: current.expiresAtMs });
-      }
-      await env.DB.prepare(
-        `UPDATE accounts SET plan = ?, plan_expires_at_ms = ?, plan_product_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
-      ).bind(reportedPlan, expiresAtMs, productId, session.accountId).run();
+      await recomputePlan(env, session.accountId);
       const updated = await accountPlan(env, session.accountId);
       return json({
         success: true,

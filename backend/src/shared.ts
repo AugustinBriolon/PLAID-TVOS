@@ -7,6 +7,10 @@ export interface Env {
   JWT_SECRET: string;
   /** Set with `wrangler secret put ADMIN_PASSWORD`. Unset disables the admin console. */
   ADMIN_PASSWORD?: string;
+  /** Stripe secret key (`sk_test_…` / `sk_live_…`). Unset disables web checkout. */
+  STRIPE_SECRET_KEY?: string;
+  /** Signing secret of the Stripe webhook endpoint (`whsec_…`). */
+  STRIPE_WEBHOOK_SECRET?: string;
 }
 
 export const MIN_PASSWORD_LENGTH = 6;

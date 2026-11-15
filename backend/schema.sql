@@ -97,3 +97,17 @@ CREATE TABLE IF NOT EXISTS addons (
     PRIMARY KEY (account_id, manifest_url),
     FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 );
+
+-- Purchases per source (ADR 0030); accounts.plan caches the best active row.
+CREATE TABLE IF NOT EXISTS entitlements (
+    account_id TEXT NOT NULL,
+    source TEXT NOT NULL, -- apple | stripe | admin
+    product_id TEXT NOT NULL,
+    plan TEXT NOT NULL, -- pro | ultra
+    expires_at_ms INTEGER, -- NULL = no end (lifetime, open admin grant)
+    stripe_customer_id TEXT,
+    stripe_subscription_id TEXT,
+    updated_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (account_id, source),
+    FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+);
