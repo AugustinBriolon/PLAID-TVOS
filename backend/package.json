@@ -9,7 +9,7 @@
     "deploy": "wrangler deploy",
     "d1:init": "wrangler d1 execute plaid-db --local --file=./schema.sql",
     "d1:init:prod": "wrangler d1 execute plaid-db --remote --file=./schema.sql",
-    "test": "node --test test/"
+    "test": "node --test test/*.test.ts"
   },
   "dependencies": {
     "hono": "^4.6.14"
