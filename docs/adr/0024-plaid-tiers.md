@@ -17,7 +17,7 @@ Ship three plans with the matrix in `docs/superpowers/specs/2026-11-12-plaid-tie
 - **Pools:** `tv` and `browser` sessions are independent; opening past the cap revokes the oldest session of that kind only.
 - **Source of truth:** `accounts.plan` on D1; tvOS caches via `AuthService.plan`.
 - **Sync:** Free is local-only (`402 plan_required` on sync routes); Pro/Ultra sync as today.
-- **StoreKit 2** products: `plaid.pro.monthly|yearly`, `plaid.ultra.monthly|yearly|lifetime`. tvOS posts the transaction JWS to `POST /api/billing/apple`. Worker decodes the payload (device already verified with Apple); full ASN signature check deferred until App Store Server API keys are configured.
+- **StoreKit 2** products: `plaid.pro.monthly|yearly`, `plaid.ultra.monthly|yearly|lifetime`. tvOS posts the transaction JWS to `POST /api/billing/apple`. The Worker verifies the transaction signature against Apple's root certificate ([ADR 0030](0030-entitlements-and-stripe-web-checkout.md)).
 - **Rename devices** on the portal requires Pro+.
 
 ## Consequences

@@ -98,7 +98,7 @@ Pair the Apple TV with an account (Réglages → Compte), then add extension man
 
 | Task | Command |
 |---|---|
-| Worker tests | `cd backend && npm test` |
+| Worker tests (needs the `openssl` CLI for the StoreKit certificate-chain tests) | `cd backend && npm test` |
 | Create the database (once), then put its id in `backend/wrangler.toml` | `cd backend && npx wrangler d1 create plaid-db && npm run d1:init:prod` |
 | Set the Worker secrets (once) | `cd backend && npx wrangler secret put JWT_SECRET && npx wrangler secret put ADMIN_PASSWORD` |
 | Open web subscriptions (ADR 0030): in a Stripe sandbox, one product per plan with prices whose lookup keys are `plaid.pro.monthly`, `plaid.pro.yearly`, `plaid.ultra.monthly`, `plaid.ultra.yearly`, `plaid.ultra.lifetime`; customer portal on; webhook to `/api/billing/stripe/webhook` on API version `2026-08-26.dahlia` with events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `charge.dispute.created`. `STRIPE_SECRET_KEY` is a restricted key (`rk_…`): Customers, Checkout Sessions, Subscriptions and Customer portal write, Prices read | `cd backend && npx wrangler secret put STRIPE_SECRET_KEY && npx wrangler secret put STRIPE_WEBHOOK_SECRET` |
@@ -137,7 +137,7 @@ Conventions (also in [.claude/CLAUDE.md](.claude/CLAUDE.md)):
 ## Security model
 
 - The Apple TV opens no local port: extensions are added on the authenticated account portal, and the server enforces the plan cap. See [ADR 0027](docs/adr/0027-web-managed-extensions-and-public-domain.md).
-- Plans come from per-source entitlements (Apple, Stripe, admin); the Stripe webhook is accepted only with a valid `Stripe-Signature`, and no card data reaches Plaid. See [ADR 0030](docs/adr/0030-entitlements-and-stripe-web-checkout.md).
+- Plans come from per-source entitlements (Apple, Stripe, admin); StoreKit transactions are accepted only with a valid Apple signature chain ending at the pinned Apple Root CA - G3, and one purchase unlocks one account; the Stripe webhook is accepted only with a valid `Stripe-Signature`, and no card data reaches Plaid. See [ADR 0030](docs/adr/0030-entitlements-and-stripe-web-checkout.md).
 - Addon URLs (which embed instant API keys) are stored in the Keychain, migrated once from the pre-2.0 `UserDefaults` keys. See [ADR 0004](docs/adr/0004-local-persistence-userdefaults-and-keychain.md).
 
 ## Related documentation

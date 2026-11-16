@@ -49,6 +49,16 @@ Accepted. Amends [ADR 0024](0024-plaid-tiers.md) (source of truth for the plan).
   through the Stripe customer portal.
 - **Account deletion cancels the Stripe subscription first** and refuses to delete (`502`) if Stripe cannot be
   reached, so nobody keeps paying for a deleted account.
+- **StoreKit transactions are verified** (`src/apple-jws.ts`, replacing the unverified decode of ADR 0024):
+  the `x5c` chain must end at Apple Root CA - G3, pinned by SHA-256; each certificate is signed by the next and
+  carries Apple's App Store marker OIDs (`1.2.840.113635.100.6.2.1` intermediate, `.11.1` leaf); the ES256
+  signature is checked with the leaf key; the certificates must have been valid at the signed date; the bundle id
+  must be `com.h6245.plaid`; the environment must be `Production` or `Sandbox` (TestFlight and App Review; local
+  Xcode testing is signed by a local CA and never accepted). WebCrypto and a small DER reader: no SDK, no network.
+  A rejection answers `400` and logs its reason (`wrangler tail`).
+- **One Apple purchase unlocks one account.** A signed transaction is not secret, so the entitlement stores Apple's
+  `originalTransactionId` (unique index, migration `0005_apple_original_transaction.sql`); posting it from another
+  account answers `409 purchase_claimed`. The owner can post it again (restore purchases).
 - The Apple TV app does not mention web purchase (App Review guideline 3.1.1(a) outside the US storefront).
 
 ## Consequences
@@ -66,4 +76,5 @@ Accepted. Amends [ADR 0024](0024-plaid-tiers.md) (source of truth for the plan).
   `customer.subscription.deleted` event then withdraws the plan).
 - VAT: prices are consumer prices in the EU. Stripe Tax (`automatic_tax`) stays off until a tax registration is
   declared in Stripe; without one, Stripe collects nothing and reports no error.
-- StoreKit transactions are still decoded without signature verification (ADR 0024 shortcut); to fix before launch.
+- A refund after purchase is only seen when the app reports the revoked transaction again; Apple's server
+  notifications (App Store Server API keys) would close that gap, notably for the lifetime product.
