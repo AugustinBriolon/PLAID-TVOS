@@ -230,6 +230,10 @@ public struct MediaDetail: Codable, Identifiable, Sendable, ArtworkProviding {
     public let videos: [VideoItem]?
     public let castMembers: [CastMember]?
     public let watchProviders: [WatchProvider]?
+    /// Directors (and series creators) as people the title page links to, like the cast.
+    public let directors: [CastMember]?
+    /// Titles TMDB recommends from this one.
+    public let recommendations: [MediaItem]?
 
     public init(
         id: String, name: String, type: MediaType,
@@ -238,7 +242,9 @@ public struct MediaDetail: Codable, Identifiable, Sendable, ArtworkProviding {
         imdbRating: String? = nil, genres: [String]? = nil,
         cast: [String]? = nil, director: [String]? = nil, videos: [VideoItem]? = nil,
         castMembers: [CastMember]? = nil,
-        watchProviders: [WatchProvider]? = nil
+        watchProviders: [WatchProvider]? = nil,
+        directors: [CastMember]? = nil,
+        recommendations: [MediaItem]? = nil
     ) {
         self.id = id
         self.name = name
@@ -256,6 +262,8 @@ public struct MediaDetail: Codable, Identifiable, Sendable, ArtworkProviding {
         self.videos = videos
         self.castMembers = castMembers
         self.watchProviders = watchProviders
+        self.directors = directors
+        self.recommendations = recommendations
     }
 
     /// Catalog-level summary, used for library persistence and navigation.

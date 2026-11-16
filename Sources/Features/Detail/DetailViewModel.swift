@@ -64,6 +64,13 @@ final class DetailViewModel {
         detail?.castMembers ?? []
     }
 
+    /// Directors first, then the cast; someone who directs and plays appears once, as director.
+    var people: [CastMember] {
+        let directors = detail?.directors ?? []
+        let directorIDs = Set(directors.map(\.id))
+        return directors + castMembers.filter { !directorIDs.contains($0.id) }
+    }
+
     var castLine: String? {
         guard let cast = detail?.cast, !cast.isEmpty else { return nil }
         return cast.prefix(4).joined(separator: ", ")
@@ -153,8 +160,12 @@ final class DetailViewModel {
         trailerKey.flatMap { URL(string: "youtube://watch/\($0)") }
     }
 
-    /// Same first genre, excluding this title.
+    /// TMDB's recommendations for this title; the genre's popular titles only when it has none.
     private func loadSimilar() async {
+        if let recommended = detail?.recommendations, !recommended.isEmpty {
+            similar = Array(recommended.filter { $0.id != item.id }.prefix(15))
+            return
+        }
         guard let genre = summary.genres?.first else { return }
         let items = (try? await service.fetchCatalog(type: item.type, genre: genre)) ?? []
         similar = Array(items.filter { $0.id != item.id }.prefix(15))

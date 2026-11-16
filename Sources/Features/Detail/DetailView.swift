@@ -38,8 +38,8 @@ struct DetailView: View {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
                         if !model.distinctions.isEmpty { awardsSection }
                         if model.item.type == .series { episodesSection }
-                        if !model.castMembers.isEmpty {
-                            ShelfRow("Distribution", items: model.castMembers) { member in
+                        if !model.people.isEmpty {
+                            ShelfRow("Réalisation et distribution", items: model.people) { member in
                                 NavigationLink(value: member) {
                                     CastCard(member: member)
                                 }

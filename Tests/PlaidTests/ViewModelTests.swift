@@ -53,6 +53,21 @@ struct DetailViewModelTests {
         #expect(DetailViewModel.seasonLabel(0) == "Spéciaux")
     }
 
+    @Test func listsDirectorsBeforeCastAndPrefersRecommendations() async {
+        var service = StubService()
+        let nolan = CastMember(id: "525", name: "Christopher Nolan", character: "Réalisation")
+        service.details["tt1"] = MediaDetail(
+            id: "tt1", name: "F", type: .movie, genres: ["Drama"],
+            castMembers: [CastMember(id: "1", name: "A"), CastMember(id: "525", name: "Christopher Nolan", character: "Cameo")],
+            directors: [nolan], recommendations: [show("tt1"), show("tt9")])
+        service.catalogs["movie/Drama"] = [show("tt2")]
+        let model = DetailViewModel(item: MediaItem(id: "tt1", name: "F", type: .movie), service: service)
+        await model.loadIfNeeded(resumeSeason: nil)
+        #expect(model.people.map(\.id) == ["525", "1"])
+        #expect(model.people.first?.character == "Réalisation")
+        #expect(model.similar.map(\.id) == ["tt9"])
+    }
+
     /// Trailers open in the YouTube app; Plaid never streams them itself.
     @Test func trailerOpensInTheYouTubeApp() async {
         var service = StubService()

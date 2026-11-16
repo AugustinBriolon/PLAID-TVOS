@@ -125,6 +125,33 @@ private struct TMDBCrewItem: Decodable {
     let id: Int
     let name: String
     let job: String?
+    let profile_path: String?
+}
+
+/// A recommended title: movies carry `title`/`release_date`, series `name`/`first_air_date`.
+private struct TMDBRecommendation: Decodable {
+    let id: Int
+    let title: String?
+    let name: String?
+    let original_title: String?
+    let original_name: String?
+    let overview: String?
+    let poster_path: String?
+    let backdrop_path: String?
+    let release_date: String?
+    let first_air_date: String?
+    let vote_average: Double?
+
+    func toMediaItem(type: MediaType) -> MediaItem {
+        switch type {
+        case .movie:
+            TMDBMovieItem(id: id, title: title, original_title: original_title, overview: overview, poster_path: poster_path,
+                          backdrop_path: backdrop_path, release_date: release_date, vote_average: vote_average).toMediaItem()
+        case .series:
+            TMDBTVItem(id: id, name: name, original_name: original_name, overview: overview, poster_path: poster_path,
+                       backdrop_path: backdrop_path, first_air_date: first_air_date, vote_average: vote_average).toMediaItem()
+        }
+    }
 }
 
 private struct TMDBSeasonDetail: Decodable {
@@ -147,11 +174,13 @@ private struct TMDBPersonResponse: Decodable {
     let profile_path: String?
     let birthday: String?
     let place_of_birth: String?
+    let known_for_department: String?
     let combined_credits: TMDBPersonCombinedCredits?
 }
 
 private struct TMDBPersonCombinedCredits: Decodable {
     let cast: [TMDBPersonCreditItem]?
+    let crew: [TMDBPersonCreditItem]?
 }
 
 private struct TMDBPersonCreditItem: Decodable {
@@ -160,6 +189,7 @@ private struct TMDBPersonCreditItem: Decodable {
     let name: String?
     let media_type: String?
     let character: String?
+    let job: String?
     let release_date: String?
     let first_air_date: String?
     let poster_path: String?
@@ -426,11 +456,14 @@ public struct TMDBService: Sendable {
             return nil
         }
 
-        let rawCast = person.combined_credits?.cast ?? []
+        let acted = person.combined_credits?.cast ?? []
+        let directed = (person.combined_credits?.crew ?? []).filter { Self.directorLabel(job: $0.job) != nil }
+        // A title someone both directed and played in is listed once, under their main trade.
+        let rawCredits = person.known_for_department == "Directing" ? directed + acted : acted + directed
         var seenIDs = Set<Int>()
         var credits: [PersonCredit] = []
 
-        for item in rawCast {
+        for item in rawCredits {
             guard !seenIDs.contains(item.id) else { continue }
             seenIDs.insert(item.id)
 
@@ -440,7 +473,7 @@ public struct TMDBService: Sendable {
             guard let title = displayTitle, !title.isEmpty else { continue }
 
             let releaseDate = isTV ? item.first_air_date : item.release_date
-            let cleanChar = item.character?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanChar = (item.character ?? Self.directorLabel(job: item.job))?.trimmingCharacters(in: .whitespacesAndNewlines)
 
             credits.append(
                 PersonCredit(
@@ -759,6 +792,10 @@ private struct TMDBTitleDetail: Decodable {
     let external_ids: ExternalIDs?
     let images: Images?
     let seasons: [Season]?
+    let created_by: [TMDBCrewItem]?
+    let recommendations: Recommendations?
+
+    struct Recommendations: Decodable { let results: [TMDBRecommendation] }
 }
 
 extension TMDBService {
@@ -804,7 +841,7 @@ extension TMDBService {
         guard let tmdbID = await resolveTMDBID(id: id, type: type, apiKey: apiKey) else { throw URLError(.fileDoesNotExist) }
         let lang2 = String(language.prefix(2)).lowercased()
         let detail: TMDBTitleDetail = try await getJSON("\(Self.path(for: type))/\(tmdbID)", query: [
-            "append_to_response": "credits,external_ids,images",
+            "append_to_response": "credits,external_ids,images,recommendations",
             "include_image_language": "\(lang2),en,null",
         ], language: language, apiKey: apiKey)
 
@@ -818,8 +855,8 @@ extension TMDBService {
             : []
         let cast = Self.castMembers(from: detail.credits)
         let runtime = detail.runtime ?? detail.episode_run_time?.first
-        let directorJobs: Set<String> = type == .movie ? ["director"] : ["director", "creator", "series director"]
-        let directors = detail.credits?.crew?.filter { directorJobs.contains($0.job?.lowercased() ?? "") }.map(\.name)
+        let directors = Self.directors(crew: detail.credits?.crew ?? [], creators: detail.created_by ?? [])
+        let recommendations = (detail.recommendations?.results ?? []).map { $0.toMediaItem(type: type) }
 
         return MediaDetail(
             id: id,
@@ -834,11 +871,32 @@ extension TMDBService {
             imdbRating: detail.vote_average.flatMap { $0 > 0 ? String(format: "%.1f", $0) : nil },
             genres: detail.genres?.map(\.name),
             cast: cast.map(\.name),
-            director: directors?.isEmpty == false ? directors : nil,
+            director: directors.isEmpty ? nil : directors.map(\.name),
             videos: videos,
             castMembers: cast.isEmpty ? nil : cast,
-            watchProviders: providers.isEmpty ? nil : providers
+            watchProviders: providers.isEmpty ? nil : providers,
+            directors: directors.isEmpty ? nil : directors,
+            recommendations: recommendations.isEmpty ? nil : recommendations
         )
+    }
+
+    /// French credit label for a directing job, nil for any other crew job.
+    static func directorLabel(job: String?) -> String? {
+        switch job?.lowercased() {
+        case "director", "series director": "Réalisation"
+        case "creator": "Création"
+        default: nil
+        }
+    }
+
+    /// Series creators first, then directors, each person once, as focusable people.
+    fileprivate static func directors(crew: [TMDBCrewItem], creators: [TMDBCrewItem]) -> [CastMember] {
+        var seen = Set<Int>()
+        let labelled = creators.map { ($0, "Création") } + crew.compactMap { item in directorLabel(job: item.job).map { (item, $0) } }
+        return labelled.filter { seen.insert($0.0.id).inserted }.map { item, label in
+            CastMember(id: "\(item.id)", name: item.name, character: label,
+                       photo: item.profile_path.map { "https://image.tmdb.org/t/p/w276_and_h350_face\($0)" })
+        }
     }
 
     fileprivate static func castMembers(from credits: TMDBCredits?) -> [CastMember] {

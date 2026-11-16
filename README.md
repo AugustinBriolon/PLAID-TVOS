@@ -8,7 +8,7 @@ Native Apple TV (tvOS) media library written in SwiftUI with a Netflix-like 10-f
 
 - Browses its own TMDB catalog (movies and series): billboard, Top 10, trending and genre rows, search, full title pages with every season (ADR 0026).
 - List pages (Accueil, Films, Séries, Ma liste, Recherche) cross-fade their full-screen background to the backdrop of the focused title.
-- Shows title pages with cast, seasons, episodes (with progress) and similar titles; "Bande-annonce" opens the trailer in the YouTube app (ADR 0028).
+- Shows title pages with directors and cast (each opens that person's filmography), seasons, episodes (with progress) and the titles TMDB recommends from this one; "Bande-annonce" opens the trailer in the YouTube app (ADR 0028).
 - Queries every enabled extension in parallel, ranks the results (codec the device decodes, instant, best quality the TV can display) and plays the best one directly; a manual source picker remains available.
 - Picks French audio and subtitles automatically from the file's embedded tracks (forced subtitles with French audio, full subtitles otherwise); both can be changed from the player.
 - Tracks watch progress: "Reprendre la lecture" row, resume position, episode watched at 90 %, "Épisode suivant" action in the player.
