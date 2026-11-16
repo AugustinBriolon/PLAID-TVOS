@@ -136,12 +136,6 @@ struct PersonDetailView: View {
         if let birthday = model.birthday, !birthday.isEmpty {
             badges.append(MetadataBadge(icon: "calendar", text: birthday))
         }
-        if let place = model.placeOfBirth, !place.isEmpty {
-            badges.append(MetadataBadge(icon: "mappin.and.ellipse", text: place))
-        }
-        if model.totalCount > 0 {
-            badges.append(MetadataBadge(icon: "film.stack", text: "\(model.totalCount) titres"))
-        }
         return badges.isEmpty ? nil : badges
     }
 

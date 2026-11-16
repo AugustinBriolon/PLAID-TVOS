@@ -151,6 +151,11 @@ struct HomeView: View {
             posterRow("Actuellement au cinéma", items: model.nowPlaying)
         }
 
+        let myList = scopedMyList
+        if !myList.isEmpty {
+            myListRow(items: myList)
+        }
+
         hubRow("Plateformes de streaming", hubs: model.moviePlatforms)
 
         if !model.trendingWeek.isEmpty {
@@ -169,11 +174,6 @@ struct HomeView: View {
 
         if !model.awardedMovies.isEmpty {
             awardedMediaRow("Films primés", entries: model.awardedMovies)
-        }
-
-        let myList = scopedMyList
-        if !myList.isEmpty {
-            myListRow(items: myList)
         }
 
         ForEach(model.shelves) { shelf in
@@ -225,6 +225,11 @@ struct HomeView: View {
             posterRow("Actuellement au cinéma", items: model.nowPlaying)
         }
 
+        let myList = scopedMyList
+        if !myList.isEmpty {
+            myListRow(items: myList)
+        }
+
         if !model.sagas.isEmpty {
             sagaRow("Sagas & Franchises", sagas: model.sagas)
         }
@@ -235,11 +240,6 @@ struct HomeView: View {
 
         if !model.awardedSeries.isEmpty {
             awardedMediaRow("Séries primées", entries: model.awardedSeries)
-        }
-
-        let myList = scopedMyList
-        if !myList.isEmpty {
-            myListRow(items: myList)
         }
 
         ForEach(model.shelves) { shelf in
@@ -349,15 +349,18 @@ struct HomeView: View {
     private func posterRow(_ title: String, items: [MediaItem]) -> some View {
         ShelfRow(title, items: items) { item in
             let sourceID = "\(title)-\(item.id)"
-            NavigationLink(value: item) { PosterCard(item: item) }
-                .buttonStyle(CardFocusStyle(onFocus: {
-                    backdrop.focus(item)
-                    zoomSource.id = sourceID
-                }))
-                // After CardFocusStyle: source morph must keep the poster radius (before scale it squares corners).
-                .matchedTransitionSource(id: sourceID, in: zoomNamespace) { source in
-                    source.clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                }
+            NavigationLink(value: item) {
+                PosterCard(item: item)
+                    // On the poster, inside the focus style: applied after it, the transition source clips the
+                    // focus scale to the resting frame, so the picture grew inside a card that did not.
+                    .matchedTransitionSource(id: sourceID, in: zoomNamespace) { source in
+                        source.clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                    }
+            }
+            .buttonStyle(CardFocusStyle(onFocus: {
+                backdrop.focus(item)
+                zoomSource.id = sourceID
+            }))
         }
     }
 }

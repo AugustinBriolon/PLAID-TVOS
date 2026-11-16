@@ -27,8 +27,7 @@ final class PersonDetailViewModel {
 
     var name: String { detail?.name ?? member.name }
     var biography: String? { detail?.biography }
-    var birthday: String? { detail?.birthday }
-    var placeOfBirth: String? { detail?.placeOfBirth }
+    var birthday: String? { detail?.birthday.flatMap(Self.longDate) }
     var photoURL: URL? { detail?.photoURL ?? member.photoURL }
 
     var allCredits: [PersonCredit] { detail?.credits ?? [] }
@@ -52,6 +51,13 @@ final class PersonDetailViewModel {
     var totalCount: Int { allCredits.count }
     var movieCount: Int { movies.count }
     var seriesCount: Int { series.count }
+
+    /// "1970-09-01" → "1 septembre 1970"; nil when TMDB sends something else.
+    static func longDate(_ isoDay: String) -> String? {
+        let style = Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day()
+        guard let date = try? Date(isoDay, strategy: style) else { return nil }
+        return date.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR"), timeZone: .gmt).day().month(.wide).year())
+    }
 
     func loadIfNeeded() async {
         if state == .idle || state.isFailure {

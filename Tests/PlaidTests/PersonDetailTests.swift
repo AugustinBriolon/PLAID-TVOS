@@ -30,6 +30,20 @@ final class PersonDetailTests: XCTestCase {
         XCTAssertEqual(media.imdbRating, "8.8")
     }
 
+    func testBirthdayIsWrittenOutInFrench() {
+        XCTAssertEqual(PersonDetailViewModel.longDate("1970-09-01"), "1 septembre 1970")
+        XCTAssertEqual(PersonDetailViewModel.longDate("1974-11-11"), "11 novembre 1974")
+        XCTAssertNil(PersonDetailViewModel.longDate("1970"))
+        XCTAssertNil(PersonDetailViewModel.longDate(""))
+    }
+
+    func testDirectorJobsAreLabelledAndOtherCrewIsIgnored() {
+        XCTAssertEqual(TMDBService.directorLabel(job: "Director"), "Réalisation")
+        XCTAssertEqual(TMDBService.directorLabel(job: "Creator"), "Création")
+        XCTAssertNil(TMDBService.directorLabel(job: "Producer"))
+        XCTAssertNil(TMDBService.directorLabel(job: nil))
+    }
+
     func testPersonDetailViewModelFiltering() async {
         let member = CastMember(id: "6193", name: "Leonardo DiCaprio")
         let movieCredit = PersonCredit(
