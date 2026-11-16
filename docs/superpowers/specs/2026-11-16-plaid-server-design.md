@@ -18,7 +18,7 @@ Read from the code on 2026-11-16:
 | Extensions answer `GET {base}/stream/{type}/{id}.json` | `MediaService.fetchStreams` | A relay can be "one more extension" |
 | Extension URLs must start with `https://` | `POST /api/account/addons` (`normalizeAddonUrl`) | A plain `http://192.168.x.x` home server is refused today |
 | No App Transport Security exception in `project.yml` | — | tvOS refuses plain HTTP, including on the local network |
-| The only recorded App Review rejection is 4.3(a) on version 2.0 | ADR 0026 | No written record of a P2P rejection: its exact text is needed (section 8) |
+| The only App Review rejection is 4.3(a) (spam: too similar to existing apps) on version 2.0; Apple never reviewed a peer-to-peer feature of this app (confirmed by the owner, 2026-11-16) | ADR 0026 | The app is already under scrutiny as a look-alike: a peer-to-peer engine in the binary would add a 5.2.3 risk on top |
 
 ## 3. Options considered
 
@@ -77,7 +77,7 @@ the "option B" of the phase 0 gate.
 
 | Phase | Work | Gate |
 |---|---|---|
-| 0. Evidence | Exact text of Apple's P2P-related rejection (if any); count how many titles of the phase 0 sample have only `infoHash` sources; legal opinion on distributing the server | A table in `docs/`; a written go from the owner |
+| 0. Evidence | Count how many titles of the phase 0 sample have only `infoHash` sources; legal opinion on distributing the server | A table in `docs/`; a written go from the owner |
 | 1. Prototype | Server on the owner's Mac: extension endpoint + one engine + Range streaming, behind a tunnel | A public-domain film (the demo extension's catalogue) plays and seeks on the Apple TV with the App Store build, untouched |
 | 2. Hardening | Token auth, cache cap, encrypted config, ranker puts relay sources last | A request without token is refused; cache never exceeds its cap in a 3-film test |
 | 3. Samsung remux | `ffmpeg` audio remux endpoint | A DTS-only file plays with sound on a 2023+ Samsung TV (Remote Test Lab) |
@@ -85,7 +85,6 @@ the "option B" of the phase 0 gate.
 
 ## 8. Open decisions for the owner
 
-- The exact rejection text from Apple that mentioned peer-to-peer, if one exists.
 - HTTPS: tunnel (no app change) or local-network exception (app change, reviewed)?
 - Is Plaid Server part of a paid plan, free, or open source?
 - Legal review before promotion: who and when?
