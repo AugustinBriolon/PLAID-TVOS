@@ -78,7 +78,7 @@ the "option B" of the phase 0 gate.
 | Phase | Work | Gate |
 |---|---|---|
 | 0. Evidence | Count how many titles of the phase 0 sample have only `infoHash` sources; legal opinion on distributing the server | A table in `docs/`; a written go from the owner |
-| 1. Prototype | Server on the owner's Mac: extension endpoint + one engine + Range streaming, behind a tunnel | A public-domain film (the demo extension's catalogue) plays and seeks on the Apple TV with the App Store build, untouched |
+| 1. Prototype | Server on the owner's Mac: extension endpoint + one engine + Range streaming, behind a tunnel | A public-domain film (the demo extension's catalogue) plays and seeks on the Apple TV with the App Store build, untouched  **Passed 2026-11-16**: Big Buck Bunny played on an Apple TV HD through a Cloudflare quick tunnel (owner's check); prototype in `../PLAID-SERVER` |
 | 2. Hardening | Token auth, cache cap, encrypted config, ranker puts relay sources last | A request without token is refused; cache never exceeds its cap in a 3-film test |
 | 3. Samsung remux | `ffmpeg` audio remux endpoint | A DTS-only file plays with sound on a 2023+ Samsung TV (Remote Test Lab) |
 | 4. Packaging | Embedded in the macOS DMG app (multi-platform phase 4) | Installing the DMG is enough; `spctl --assess` passes |
