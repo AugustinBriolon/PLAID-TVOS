@@ -83,11 +83,17 @@ the "option B" of the phase 0 gate.
 | 3. Samsung remux | `ffmpeg` audio remux endpoint | A DTS-only file plays with sound on a 2023+ Samsung TV (Remote Test Lab) |
 | 4. Packaging | Embedded in the macOS DMG app (multi-platform phase 4) | Installing the DMG is enough; `spctl --assess` passes |
 
-## 8. Open decisions for the owner
+## 8. Decisions (2026-11-16, delegated by the owner)
 
-- HTTPS: tunnel (no app change) or local-network exception (app change, reviewed)?
-- Is Plaid Server part of a paid plan, free, or open source?
-- Legal review before promotion: who and when?
+- **HTTPS: a tunnel** (Tailscale Funnel or Cloudflare Tunnel). No change to the tvOS app, so nothing goes back
+  through App Review. The local-network exception is not pursued.
+- **Model: free and separate.** Plaid Server is not part of Pro or Ultra and is never sold: charging for a
+  peer-to-peer relay would raise Plaid's liability and tie it to the App Store product. The repository stays
+  private until the legal review; open-sourcing is decided after it.
+- **Legal review is the gate between phase 2 and any distribution.** Phases 1 and 2 run only on the owner's own
+  hardware, with public-domain or Creative Commons test files. No download link, no mention on the site, the
+  portal or the App Store listing before a lawyer has answered in writing. Choosing the lawyer stays with the
+  owner.
 
 ## 9. Out of scope
 
