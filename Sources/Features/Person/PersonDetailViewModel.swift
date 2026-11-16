@@ -28,7 +28,8 @@ final class PersonDetailViewModel {
     var name: String { detail?.name ?? member.name }
     var biography: String? { detail?.biography }
     var birthday: String? { detail?.birthday.flatMap(Self.longDate) }
-    var photoURL: URL? { detail?.photoURL ?? member.photoURL }
+    /// The photo the page opened with stays: the details name another crop of it, and swapping made the portrait jump.
+    var photoURL: URL? { member.photoURL ?? detail?.photoURL }
 
     var allCredits: [PersonCredit] { detail?.credits ?? [] }
 

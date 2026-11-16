@@ -30,6 +30,18 @@ final class PersonDetailTests: XCTestCase {
         XCTAssertEqual(media.imdbRating, "8.8")
     }
 
+    func testPortraitKeepsThePhotoThePageOpenedWith() async {
+        let detail = PersonDetail(id: "1", name: "A", profilePath: "/p.jpg")
+        let opened = CastMember(id: "1", name: "A", photo: "https://image.tmdb.org/t/p/w276_and_h350_face/p.jpg")
+        let withPhoto = PersonDetailViewModel(member: opened, service: MockPersonService(personDetail: detail))
+        await withPhoto.loadIfNeeded()
+        XCTAssertEqual(withPhoto.photoURL, opened.photoURL)
+
+        let withoutPhoto = PersonDetailViewModel(member: CastMember(id: "1", name: "A"), service: MockPersonService(personDetail: detail))
+        await withoutPhoto.loadIfNeeded()
+        XCTAssertEqual(withoutPhoto.photoURL, detail.photoURL)
+    }
+
     func testBirthdayIsWrittenOutInFrench() {
         XCTAssertEqual(PersonDetailViewModel.longDate("1970-09-01"), "1 septembre 1970")
         XCTAssertEqual(PersonDetailViewModel.longDate("1974-11-11"), "11 novembre 1974")
