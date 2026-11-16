@@ -13,6 +13,7 @@ import { sanitizePairCode, renderWebPortal } from '../src/pages/web-portal.ts';
 import { renderAdminPortal } from '../src/pages/admin-portal.ts';
 import { resetAdminLoginGate } from '../src/admin.ts';
 import { cleanLabel, hashPassword, verifyPassword } from '../src/shared.ts';
+import { createAppleTestChain, opensslAvailable, transaction } from './apple-chain.ts';
 
 const SCHEMA = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
 const ADMIN_PASSWORD = 'test-admin-password';
@@ -30,9 +31,15 @@ function createD1(): any {
   return { prepare: (sql: string) => statement(sql), batch: async (list: any[]) => Promise.all(list.map((s) => s.run())) };
 }
 
+// A throwaway StoreKit certificate chain: the Worker trusts its root instead of Apple's (see apple-chain.ts).
+const appleChain = opensslAvailable() ? createAppleTestChain() : null;
+const appleTest = (name: string, run: () => Promise<void>) =>
+  test(name, { skip: appleChain ? false : 'openssl CLI not available' }, run);
+const signed = (overrides: Record<string, unknown> = {}) => appleChain!.sign(transaction(overrides));
+
 let env: any;
 beforeEach(() => {
-  env = { DB: createD1(), JWT_SECRET: 'test-secret', ADMIN_PASSWORD };
+  env = { DB: createD1(), JWT_SECRET: 'test-secret', ADMIN_PASSWORD, APPLE_ROOT_CA_SHA256: appleChain?.rootSha256 };
   resetAdminLoginGate();
 });
 
@@ -149,38 +156,78 @@ test('admin grants a plan that the account then sees, and refuses a past expiry'
   assert.equal(past.data.planExpiresAtMs, null);
 });
 
-test('an Apple refund or expiry never clears a plan granted by the admin', async () => {
+appleTest('an Apple refund or expiry never clears a plan granted by the admin', async () => {
   const user = await register();
   const admin = await adminToken();
   await call('/api/admin/account/plan', { token: admin, body: { id: user.accountId, plan: 'ultra' } });
 
-  const jws = (payload: object) => `e30.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.sig`;
   const refund = await call('/api/billing/apple', {
     token: user.token,
-    body: { signedTransaction: jws({ productId: 'plaid.pro.monthly', revocationDate: Date.now() }) },
+    body: { signedTransaction: signed({ productId: 'plaid.pro.monthly', revocationDate: Date.now() }) },
   });
   assert.equal(refund.data.plan, 'ultra');
 
   await call('/api/billing/apple', {
     token: user.token,
-    body: { signedTransaction: jws({ productId: 'plaid.ultra.monthly', expiresDate: Date.now() - 1000 }) },
+    body: { signedTransaction: signed({ productId: 'plaid.ultra.monthly', expiresDate: Date.now() - 1000 }) },
   });
   const account = await call('/api/account', { token: user.token });
   assert.equal(account.data.plan, 'ultra');
 });
 
-test('an Apple refund clears the plan bought with that product', async () => {
+appleTest('an Apple refund clears the plan bought with that product', async () => {
   const user = await register();
-  const jws = (payload: object) => `e30.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.sig`;
-  await call('/api/billing/apple', {
-    token: user.token,
-    body: { signedTransaction: jws({ productId: 'plaid.pro.monthly', expiresDate: Date.now() + 86_400_000 }) },
-  });
+  await call('/api/billing/apple', { token: user.token, body: { signedTransaction: signed() } });
+  assert.equal((await call('/api/account', { token: user.token })).data.plan, 'pro');
   const refund = await call('/api/billing/apple', {
     token: user.token,
-    body: { signedTransaction: jws({ productId: 'plaid.pro.monthly', revocationDate: Date.now() }) },
+    body: { signedTransaction: signed({ revocationDate: Date.now() }) },
   });
   assert.equal(refund.data.plan, 'free');
+});
+
+appleTest('a forged StoreKit transaction unlocks nothing', async () => {
+  const user = await register();
+  const payload = Buffer.from(JSON.stringify(transaction({ productId: 'plaid.ultra.lifetime' }))).toString('base64url');
+  const forged = await call('/api/billing/apple', { token: user.token, body: { signedTransaction: `e30.${payload}.sig` } });
+  assert.equal(forged.status, 400);
+
+  // Right chain, altered after Apple signed it.
+  const [header, , signature] = signed().split('.');
+  const tampered = await call('/api/billing/apple', { token: user.token, body: { signedTransaction: `${header}.${payload}.${signature}` } });
+  assert.equal(tampered.status, 400);
+
+  // Signed by the Plaid test chain, but the Worker is back on Apple's real root.
+  delete env.APPLE_ROOT_CA_SHA256;
+  const untrusted = await call('/api/billing/apple', { token: user.token, body: { signedTransaction: signed() } });
+  assert.equal(untrusted.status, 400);
+  assert.equal((await call('/api/account', { token: user.token })).data.plan, 'free');
+});
+
+appleTest('a StoreKit transaction for another app is refused', async () => {
+  const user = await register();
+  const res = await call('/api/billing/apple', { token: user.token, body: { signedTransaction: signed({ bundleId: 'com.example.other' }) } });
+  assert.equal(res.status, 400);
+  assert.equal((await call('/api/account', { token: user.token })).data.plan, 'free');
+});
+
+appleTest('one Apple purchase unlocks one Plaid account only', async () => {
+  const first = await register('first@example.com');
+  const second = await register('second@example.com');
+  const purchase = signed({ originalTransactionId: '777' });
+
+  const claimed = await call('/api/billing/apple', { token: first.token, body: { signedTransaction: purchase } });
+  assert.equal(claimed.data.plan, 'pro');
+
+  const replay = await call('/api/billing/apple', { token: second.token, body: { signedTransaction: purchase } });
+  assert.equal(replay.status, 409);
+  assert.equal(replay.data.code, 'purchase_claimed');
+  assert.equal((await call('/api/account', { token: second.token })).data.plan, 'free');
+
+  // The owner can post it again (restore purchases), and the second account can buy its own.
+  assert.equal((await call('/api/billing/apple', { token: first.token, body: { signedTransaction: purchase } })).status, 200);
+  const own = await call('/api/billing/apple', { token: second.token, body: { signedTransaction: signed({ originalTransactionId: '888' }) } });
+  assert.equal(own.data.plan, 'pro');
 });
 
 test('admin password reset changes the password and signs every device out', async () => {

@@ -31,6 +31,7 @@ import {
   planForProductId,
   isActive,
 } from './entitlements.ts';
+import { verifyAppleTransaction } from './apple-jws.ts';
 import { handleStripeApi, cancelStripeSubscription, stripeBillingState } from './stripe.ts';
 import type { Env, PlaidPlan, PlanLimits, SessionKind } from './shared.ts';
 
@@ -70,17 +71,6 @@ async function authenticate(token: string, env: Env): Promise<TokenClaims | null
     await env.DB.prepare('UPDATE sessions SET last_seen_at_ms = ? WHERE id = ?').bind(now, claims.sessionId).run();
   }
   return claims;
-}
-
-/** shortcut: decode JWS payload only — Apple already verified on device; upgrade to App Store Server API sig check when ASN keys are configured. */
-function decodeAppleTransactionJWS(jws: string): any {
-  const parts = jws.split('.');
-  if (parts.length < 2) throw new Error('jws');
-  let payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-  const pad = (4 - (payload.length % 4)) % 4;
-  if (pad) payload += '='.repeat(pad);
-  const json = atob(payload);
-  return JSON.parse(json);
 }
 
 function resolveSessionKind(request: Request, explicit?: unknown): SessionKind {
@@ -1036,9 +1026,11 @@ export default {
       }
       let payload: any;
       try {
-        payload = decodeAppleTransactionJWS(signedTransaction);
-      } catch {
-        return json({ error: 'Transaction StoreKit illisible.' }, 400);
+        payload = await verifyAppleTransaction(signedTransaction, { rootSha256: env.APPLE_ROOT_CA_SHA256 });
+      } catch (error) {
+        // The reason stays in the logs: a client only learns that Apple's signature did not check out.
+        console.error(JSON.stringify({ apple: 'transaction_rejected', reason: error instanceof Error ? error.message : String(error) }));
+        return json({ error: 'Transaction StoreKit non reconnue.' }, 400);
       }
       const productId = typeof payload.productId === 'string' ? payload.productId : '';
       const reportedPlan = planForProductId(productId);
@@ -1057,12 +1049,24 @@ export default {
         // Only the refunded or expired product loses its row: admin, Stripe and other Apple products stay.
         await removeEntitlement(env, session.accountId, 'apple', productId);
       } else {
+        const originalTransactionId = typeof payload.originalTransactionId === 'string' ? payload.originalTransactionId : null;
+        if (originalTransactionId) {
+          // A signed transaction is not secret: without this, one purchase could unlock every account it is posted to.
+          const owner: any = await env.DB.prepare(
+            "SELECT account_id FROM entitlements WHERE source = 'apple' AND apple_original_transaction_id = ?"
+          ).bind(originalTransactionId).first();
+          if (owner && owner.account_id !== session.accountId) {
+            return json({ error: 'Cet achat est déjà associé à un autre compte Plaid.', code: 'purchase_claimed' }, 409);
+          }
+        }
         const existing = await getEntitlement(env, session.accountId, 'apple');
         // A stale Pro restore must not overwrite an active Apple Ultra.
         const keepExisting = existing && isActive(existing.expires_at_ms)
           && rankPlan(parsePlan(existing.plan)) > rankPlan(reportedPlan);
         if (!keepExisting) {
-          await setEntitlement(env, session.accountId, { source: 'apple', productId, plan: reportedPlan, expiresAtMs });
+          await setEntitlement(env, session.accountId, {
+            source: 'apple', productId, plan: reportedPlan, expiresAtMs, appleOriginalTransactionId: originalTransactionId,
+          });
         }
       }
       await recomputePlan(env, session.accountId);

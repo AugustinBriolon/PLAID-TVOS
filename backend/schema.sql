@@ -109,9 +109,12 @@ CREATE TABLE IF NOT EXISTS entitlements (
     stripe_customer_id TEXT,
     stripe_subscription_id TEXT,
     stripe_payment_intent_id TEXT, -- lifetime purchase, withdrawn on refund or dispute
+    apple_original_transaction_id TEXT, -- one Apple purchase unlocks one account
     updated_at_ms INTEGER NOT NULL,
     PRIMARY KEY (account_id, source),
     FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS accounts_by_stripe_customer ON accounts (stripe_customer_id);
+CREATE UNIQUE INDEX IF NOT EXISTS entitlements_by_apple_original_transaction
+    ON entitlements (apple_original_transaction_id) WHERE apple_original_transaction_id IS NOT NULL;

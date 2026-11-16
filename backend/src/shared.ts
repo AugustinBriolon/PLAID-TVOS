@@ -11,6 +11,8 @@ export interface Env {
   STRIPE_SECRET_KEY?: string;
   /** Signing secret of the Stripe webhook endpoint (`whsec_…`). */
   STRIPE_WEBHOOK_SECRET?: string;
+  /** Test hook: SHA-256 (hex) of the trusted StoreKit root. Unset in production: Apple Root CA - G3 is pinned in code. */
+  APPLE_ROOT_CA_SHA256?: string;
 }
 
 export const MIN_PASSWORD_LENGTH = 6;

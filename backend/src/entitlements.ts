@@ -17,6 +17,8 @@ export interface Entitlement {
   stripeSubscriptionId?: string | null;
   /** The PaymentIntent of a one-time (lifetime) purchase. */
   stripePaymentIntentId?: string | null;
+  /** Apple's id of the purchase: one purchase unlocks one account. */
+  appleOriginalTransactionId?: string | null;
   /** Ordering stamp: a write older than the stored row is ignored. */
   updatedAtMs?: number;
 }
@@ -52,8 +54,8 @@ export async function getEntitlement(env: Env, accountId: string, source: Entitl
 
 export async function setEntitlement(env: Env, accountId: string, e: Entitlement): Promise<void> {
   await env.DB.prepare(
-    `INSERT INTO entitlements (account_id, source, product_id, plan, expires_at_ms, stripe_customer_id, stripe_subscription_id, stripe_payment_intent_id, updated_at_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO entitlements (account_id, source, product_id, plan, expires_at_ms, stripe_customer_id, stripe_subscription_id, stripe_payment_intent_id, apple_original_transaction_id, updated_at_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(account_id, source) DO UPDATE SET
        product_id = excluded.product_id,
        plan = excluded.plan,
@@ -61,11 +63,13 @@ export async function setEntitlement(env: Env, accountId: string, e: Entitlement
        stripe_customer_id = COALESCE(excluded.stripe_customer_id, stripe_customer_id),
        stripe_subscription_id = excluded.stripe_subscription_id,
        stripe_payment_intent_id = excluded.stripe_payment_intent_id,
+       apple_original_transaction_id = excluded.apple_original_transaction_id,
        updated_at_ms = excluded.updated_at_ms
      WHERE excluded.updated_at_ms >= entitlements.updated_at_ms`
   ).bind(
     accountId, e.source, e.productId, e.plan, e.expiresAtMs,
     e.stripeCustomerId ?? null, e.stripeSubscriptionId ?? null, e.stripePaymentIntentId ?? null,
+    e.appleOriginalTransactionId ?? null,
     e.updatedAtMs ?? Date.now()
   ).run();
 }
