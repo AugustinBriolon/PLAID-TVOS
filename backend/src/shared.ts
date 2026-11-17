@@ -15,6 +15,8 @@ export interface Env {
   APPLE_ROOT_CA_SHA256?: string;
   /** Set to `1` at public launch: StoreKit `Sandbox` purchases (TestFlight, App Review) stop unlocking plans. */
   APPLE_REJECT_SANDBOX?: string;
+  /** Incoming-webhook URL of the owner's chat (Telegram bot, Discord, Slack). Unset: no alert is sent. */
+  ALERT_WEBHOOK_URL?: string;
 }
 
 export const MIN_PASSWORD_LENGTH = 6;

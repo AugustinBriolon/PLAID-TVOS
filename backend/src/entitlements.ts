@@ -52,7 +52,28 @@ export async function getEntitlement(env: Env, accountId: string, source: Entitl
   return env.DB.prepare('SELECT * FROM entitlements WHERE account_id = ? AND source = ?').bind(accountId, source).first();
 }
 
+const ALERT_TIMEOUT_MS = 3000;
+
+/** Tells the owner about a sale. Never throws: a chat service that is down must not undo a purchase. */
+async function alertOwner(env: Env, text: string): Promise<void> {
+  if (!env.ALERT_WEBHOOK_URL) return;
+  try {
+    // `text` is read by Telegram and Slack, `content` by Discord.
+    const answer = await fetch(env.ALERT_WEBHOOK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, content: text }),
+      signal: AbortSignal.timeout(ALERT_TIMEOUT_MS),
+    });
+    if (!answer.ok) throw new Error(`status ${answer.status}`);
+  } catch (error) {
+    console.error(JSON.stringify({ alert: 'failed', error: String(error) }));
+  }
+}
+
 export async function setEntitlement(env: Env, accountId: string, e: Entitlement): Promise<void> {
+  // The app posts its purchase again at every launch and Stripe at every renewal: only a new product is news.
+  const isNewSale = e.source !== 'admin' && (await getEntitlement(env, accountId, e.source))?.product_id !== e.productId;
   await env.DB.prepare(
     `INSERT INTO entitlements (account_id, source, product_id, plan, expires_at_ms, stripe_customer_id, stripe_subscription_id, stripe_payment_intent_id, apple_original_transaction_id, updated_at_ms)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -72,6 +93,7 @@ export async function setEntitlement(env: Env, accountId: string, e: Entitlement
     e.appleOriginalTransactionId ?? null,
     e.updatedAtMs ?? Date.now()
   ).run();
+  if (isNewSale) await alertOwner(env, `Plaid : nouvelle offre ${e.productId} (${e.source}), compte ${accountId}`);
 }
 
 /** Removes one source's row, optionally only when it holds `productId` (a refund of another product keeps it). */

@@ -211,6 +211,40 @@ appleTest('a StoreKit transaction for another app is refused', async () => {
   assert.equal((await call('/api/account', { token: user.token })).data.plan, 'free');
 });
 
+appleTest('the owner is told once about a sale, and a chat service that is down undoes nothing', async () => {
+  const user = await register();
+  const alerts: any[] = [];
+  let down = false;
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init: any = {}) => {
+    assert.equal(String(input), 'https://chat.test/hook');
+    alerts.push(JSON.parse(init.body));
+    return new Response('', { status: down ? 500 : 200 });
+  }) as any;
+  env.ALERT_WEBHOOK_URL = 'https://chat.test/hook';
+  try {
+    const buy = (overrides = {}) => call('/api/billing/apple', { token: user.token, body: { signedTransaction: signed({ originalTransactionId: '900', ...overrides }) } });
+    await buy();
+    await buy(); // the app posts the same purchase at every launch
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0].text, /plaid\.pro\.monthly \(apple\)/);
+    assert.equal(alerts[0].content, alerts[0].text);
+    assert.ok(!alerts[0].text.includes('@'), 'no e-mail address leaves Plaid');
+
+    down = true;
+    const upgrade = await buy({ productId: 'plaid.ultra.yearly' });
+    assert.equal(upgrade.data.plan, 'ultra');
+    assert.equal(alerts.length, 2);
+
+    // An admin grant is not a sale.
+    await call('/api/admin/account/plan', { token: await adminToken(), body: { id: user.accountId, plan: 'ultra' } });
+    assert.equal(alerts.length, 2);
+  } finally {
+    globalThis.fetch = original;
+    delete env.ALERT_WEBHOOK_URL;
+  }
+});
+
 const notification = (type: string, tx: Record<string, unknown> | null, data: Record<string, unknown> = {}) => appleChain!.sign({
   notificationType: type, signedDate: Date.now(),
   data: { bundleId: 'com.h6245.plaid', environment: 'Sandbox', ...(tx ? { signedTransactionInfo: signed(tx) } : {}), ...data },
