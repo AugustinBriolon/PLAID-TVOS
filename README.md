@@ -40,6 +40,7 @@ Sources/
 │                   # StreamRanker, PlaybackSourcePolicy, Sync/ (account, CloudSyncEngine)
 └── Features/       # Profiles, Root (icon rail), Home, Detail, Streams, Player, Search, MyList, Settings
 TopShelf/           # Top Shelf extension (ADR 0015)
+Mobile/             # iPhone and iPad views (target PlaidMobile); models, services and view models come from Sources/
 Config/             # Generated entitlements and Info.plists (from project.yml)
 Tests/PlaidTests/  # Swift Testing unit tests
 ```
@@ -128,6 +129,7 @@ There are no automated UI tests (see [ADR 0002](docs/adr/0002-unit-testing-with-
 | Regenerate the Xcode project after adding/removing files | `xcodegen generate` |
 | Regenerate the icon and Top Shelf images (ADR 0013) | `swift scripts/generate-brand-assets.swift` |
 | Probe the formats an extension returns and whether a 2023+ Samsung TV plays them (asks for the URL, hidden) | `scripts/probe-stream-formats.sh > stream-formats.tsv` |
+| Build and run the iPhone/iPad app (`Mobile/`, shares the core with the Apple TV app; home and title page so far) | `xcodebuild -project Plaid.xcodeproj -scheme PlaidMobile -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath build build` |
 | Compile app and tests without a device | `xcodebuild -project Plaid.xcodeproj -scheme Plaid -destination "generic/platform=tvOS Simulator" build-for-testing` |
 
 Conventions (also in [.claude/CLAUDE.md](.claude/CLAUDE.md)):

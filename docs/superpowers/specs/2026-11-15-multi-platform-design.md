@@ -72,8 +72,8 @@ Not a rewrite and not a new host. Keep the Worker + D1. Do, in this order:
 |---|---|---|
 | 0. Evidence | Export the codec/container/audio/subtitle mix of real stream responses from the household's extensions; count `sessions.device_model`; read App Review 5.2.3 and Samsung content policy | A table checked into `docs/`, built from data, not estimates |
 | 1. Backend hardening + web subscription | Section 5, steps 1–5; Stripe Checkout on the portal, Stripe webhook writes `entitlements` | Worker tests pass; a forged JWS is rejected; an old tvOS build still syncs against `/api/v1` aliases; a Stripe test-mode purchase on the portal unlocks Pro on the Apple TV |
-| 2. Shared core | Move `Models/` + `Services/` (no views) into a Swift package used by the tvOS target | Existing tvOS test suite passes unchanged; tvOS app runs in the simulator |
-| 3. iPad + iPhone | Touch views over the shared view models | TestFlight build accepted by App Review (external group) — the review decision is the gate |
+| 2. Shared core | ~~Swift package~~ The `PlaidMobile` target compiles `Models/`, `Services/`, `Shared/` and the view models as they are (source membership in `project.yml`, like the Top Shelf extension): no `public` rewrite, no import change | Existing tvOS test suite passes unchanged; tvOS app runs. **2026-11-17: the core builds for iOS with one platform guard; tvOS app and tests compile. Tests not re-run: no Apple TV or tvOS simulator was reachable** |
+| 3. iPad + iPhone | Touch views over the shared view models | TestFlight build accepted by App Review (external group) — the review decision is the gate  **Started 2026-11-17: home and title page (`Mobile/`), seen in the iPhone simulator. Next: player (MobileVLCKit), search, Ma liste, account pairing, profiles, paywall, iPad layout** |
 | 4. macOS DMG | Pointer views, VLCKit, Developer ID, notarytool, Sparkle, Stripe checkout writing to `entitlements` | `spctl --assess` passes on a clean Mac; a Stripe test purchase unlocks Pro on the Apple TV |
 | 5. Samsung | Only if phase 0 shows ≥ an agreed share of streams playable with AVPlay | Real playback on Samsung Remote Test Lab devices (two model years); Seller Office certification |
 | 6. Sync v2 | Section 5, step 6 | Contract tests run from every client against staging; a skewed-clock test case keeps the newer progress |
@@ -94,3 +94,10 @@ and Tizen; offline downloads.
 
 Still open: web price vs StoreKit price; whether Samsung certification accepts an app that unlocks a plan
 bought on the web (check the Seller Office policy text in phase 0).
+
+### Revision 2026-11-17
+
+- **Samsung is no longer the priority** (owner): phase 5 waits; phases 2 and 3 go first, iterating until Apple
+  accepts a build.
+- **Plaid Server is abandoned** (owner): no relay, hosted or at home. `../PLAID-SERVER` stays as an unused
+  prototype; its brief is kept for the record.

@@ -28,6 +28,7 @@
 		13C9FB4C457937CF1A21444B /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = B08E738659B26E283763A5A8 /* Theme.swift */; };
 		13D68FA5EBF2126BF306FD93 /* TMDBCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 977055C6C7CE6444BCCBC901 /* TMDBCatalogTests.swift */; };
 		160C84444D5125F8E87224A2 /* MediaService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8951A84936C35973EE92C430 /* MediaService.swift */; };
+		16CDE83BBCA3191799B3A037 /* Artwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C09B5ED2AA526B436CB57D5 /* Artwork.swift */; };
 		1776D391BE15202D445EDD0D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3392A5F94A47DB2613E00927 /* Assets.xcassets */; };
 		177F9323699329EB4241CB5F /* EpisodeNavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D09BFD74852ECCF0CB237DE8 /* EpisodeNavigationTests.swift */; };
 		17B999D9751AE44E41B5BEB6 /* HomeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FFEFCFC370E9B01D67D694C /* HomeViewModel.swift */; };
@@ -91,6 +92,7 @@
 		74175D5A3117678961D2FC37 /* ImagePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5946D4E7950E120D1FC524A /* ImagePipeline.swift */; };
 		7664D57362D2FD69DF598746 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2E1B442A2EC603DFB736DF0 /* RootView.swift */; };
 		77CCBEF1F9141D4B54B6CB4C /* CastCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 624955F1BA1C58EBD723A24B /* CastCard.swift */; };
+		7E54DC5E53149F1278228403 /* MobileDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E99B580084C730DDFA0E072 /* MobileDetailView.swift */; };
 		7E5BA5388CF95B5F4E0C21F9 /* WatchProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AFE5993D079F906002E8964 /* WatchProviderTests.swift */; };
 		7FCB6079898630C5332505A3 /* DetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3E0B1C1356EEE76AD249BFC /* DetailView.swift */; };
 		80828612A0E84C79ED496F23 /* PlanLimitsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 374FA8364AE19196AF9F3036 /* PlanLimitsTests.swift */; };
@@ -239,6 +241,7 @@
 		374FA8364AE19196AF9F3036 /* PlanLimitsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanLimitsTests.swift; sourceTree = "<group>"; };
 		3BB7F9A80F79848D7578BFB4 /* ProfileEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileEditorView.swift; sourceTree = "<group>"; };
 		3DD40783C3A26291E4ABBBB9 /* AppTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTab.swift; sourceTree = "<group>"; };
+		3E99B580084C730DDFA0E072 /* MobileDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileDetailView.swift; sourceTree = "<group>"; };
 		3F0CF8723640E9D76AE15D8E /* AwardNomineeCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AwardNomineeCard.swift; sourceTree = "<group>"; };
 		3F235BF90CDF5B589C9C680E /* PlaidApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaidApp.swift; sourceTree = "<group>"; };
 		413B5640DD2DE01E4271C584 /* MobileHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileHomeView.swift; sourceTree = "<group>"; };
@@ -584,6 +587,7 @@
 		B4E2F5C89DDB66A5386FA709 /* Mobile */ = {
 			isa = PBXGroup;
 			children = (
+				3E99B580084C730DDFA0E072 /* MobileDetailView.swift */,
 				413B5640DD2DE01E4271C584 /* MobileHomeView.swift */,
 				A1ECFF3B50E263AFE1FFDEDE /* PlaidMobileApp.swift */,
 			);
@@ -986,6 +990,7 @@
 				FDDA2E60A8FE0D30533FB219 /* AppGroup.swift in Sources */,
 				B67992BF6209F9FFCC322979 /* AppPreferences.swift in Sources */,
 				F2B0A390561497C2BA1D0AD7 /* AppTab.swift in Sources */,
+				16CDE83BBCA3191799B3A037 /* Artwork.swift in Sources */,
 				5F8BF2A92A2F144C441952BB /* AuthService.swift in Sources */,
 				B25A41D296F365CB3BEA532A /* AwardModels.swift in Sources */,
 				AE053C1E02B41BA3F9895581 /* AwardsService.swift in Sources */,
@@ -1002,6 +1007,7 @@
 				3CB3C9373A851C19B6DB8D6F /* LoadState.swift in Sources */,
 				F0D762E50A5F1CB5309C29BE /* MediaModels.swift in Sources */,
 				160C84444D5125F8E87224A2 /* MediaService.swift in Sources */,
+				7E54DC5E53149F1278228403 /* MobileDetailView.swift in Sources */,
 				870C330351EB391FDFBC146E /* MobileHomeView.swift in Sources */,
 				EC716EF18DC7C136BEF9107D /* NavigationRouter.swift in Sources */,
 				8C642B0F3627699036D39ED8 /* PersonDetailViewModel.swift in Sources */,

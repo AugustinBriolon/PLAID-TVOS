@@ -87,6 +87,7 @@ targets:
       - path: Sources/Services
       - path: Sources/Shared
       - path: Sources/Design/Theme.swift
+      - path: Sources/Design/Components/Artwork.swift
       - path: Sources/Features
         includes:
           - "**/*ViewModel.swift"

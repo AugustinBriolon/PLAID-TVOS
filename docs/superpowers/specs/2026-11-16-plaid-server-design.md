@@ -1,6 +1,6 @@
 # Plaid Server — play sources that have no direct link
 
-Date: 2026-11-16, revised 2026-11-17 · Status: prototype, owner-directed · Related: [multi-platform brief](2026-11-15-multi-platform-design.md),
+Date: 2026-11-16, revised 2026-11-17 · Status: **abandoned by the owner on 2026-11-17**, kept for the record · Related: [multi-platform brief](2026-11-15-multi-platform-design.md),
 [phase 0 evidence](2026-11-15-phase-0-evidence.md)
 
 ## 1. Goal
