@@ -211,6 +211,58 @@ appleTest('a StoreKit transaction for another app is refused', async () => {
   assert.equal((await call('/api/account', { token: user.token })).data.plan, 'free');
 });
 
+const notification = (type: string, tx: Record<string, unknown> | null, data: Record<string, unknown> = {}) => appleChain!.sign({
+  notificationType: type, signedDate: Date.now(),
+  data: { bundleId: 'com.h6245.plaid', environment: 'Sandbox', ...(tx ? { signedTransactionInfo: signed(tx) } : {}), ...data },
+});
+const notify = (signedPayload: unknown) => call('/api/billing/apple/notifications', { body: { signedPayload } });
+
+appleTest('Apple server notifications renew, refund and expire the purchase of the account that claimed it', async () => {
+  const user = await register();
+  await call('/api/billing/apple', { token: user.token, body: { signedTransaction: signed({ originalTransactionId: '555' }) } });
+  const plan = async () => (await call('/api/account', { token: user.token })).data;
+
+  const renewedUntil = Date.now() + 60 * 86_400_000;
+  assert.equal((await notify(notification('DID_RENEW', { originalTransactionId: '555', expiresDate: renewedUntil }))).status, 200);
+  assert.equal((await plan()).planExpiresAtMs, renewedUntil);
+
+  await notify(notification('REFUND', { originalTransactionId: '555', revocationDate: Date.now() }));
+  assert.equal((await plan()).plan, 'free');
+
+  // A purchase nobody claimed, and Apple's TEST ping, are acknowledged and change nothing.
+  assert.equal((await notify(notification('DID_RENEW', { originalTransactionId: 'unclaimed' }))).status, 200);
+  assert.equal((await notify(notification('TEST', null))).status, 200);
+  assert.equal((await plan()).plan, 'free');
+});
+
+appleTest('a notification Apple did not sign, or for another app, changes nothing', async () => {
+  const user = await register();
+  await call('/api/billing/apple', { token: user.token, body: { signedTransaction: signed({ originalTransactionId: '556' }) } });
+  const refund = { originalTransactionId: '556', revocationDate: Date.now() };
+
+  const [header, body] = notification('REFUND', refund).split('.');
+  assert.equal((await notify(`${header}.${body}.${'A'.repeat(86)}`)).status, 400);
+  assert.equal((await notify(notification('REFUND', refund, { bundleId: 'com.example.other' }))).status, 400);
+  // A genuine envelope cannot carry a hand-made transaction.
+  const forgedTx = `e30.${Buffer.from(JSON.stringify(transaction(refund))).toString('base64url')}.sig`;
+  assert.equal((await notify(notification('REFUND', null, { signedTransactionInfo: forgedTx }))).status, 400);
+  assert.equal((await notify(undefined)).status, 400);
+  assert.equal((await call('/api/account', { token: user.token })).data.plan, 'pro');
+});
+
+appleTest('at public launch Sandbox purchases stop unlocking plans', async () => {
+  const user = await register();
+  env.APPLE_REJECT_SANDBOX = '1';
+  try {
+    assert.equal((await call('/api/billing/apple', { token: user.token, body: { signedTransaction: signed() } })).status, 400);
+    assert.equal((await notify(notification('DID_RENEW', {}))).status, 400);
+    const production = await call('/api/billing/apple', { token: user.token, body: { signedTransaction: signed({ environment: 'Production', originalTransactionId: '557' }) } });
+    assert.equal(production.data.plan, 'pro');
+  } finally {
+    delete env.APPLE_REJECT_SANDBOX;
+  }
+});
+
 appleTest('one Apple purchase unlocks one Plaid account only', async () => {
   const first = await register('first@example.com');
   const second = await register('second@example.com');
@@ -314,6 +366,42 @@ test('the pairing link uses the host the request came through', async () => {
   const res = await worker.fetch(new Request('https://plaid-tv.pages.dev/api/device/code', { method: 'POST' }), env);
   const data: any = await res.json();
   assert.match(data.verifyUrl, /^https:\/\/plaid-tv\.pages\.dev\/pair\?code=/);
+});
+
+test('the portal learns whether an added extension returns links the TV can play', async () => {
+  const { token } = await register();
+  const other = await register('other@example.com');
+  const asked: string[] = [];
+  const original = globalThis.fetch;
+  const answers: Record<string, unknown> = {
+    'direct.test': { streams: [{ infoHash: 'a'.repeat(40) }, { url: 'https://cdn.test/film.mkv' }] },
+    'p2p.test': { streams: [{ infoHash: 'a'.repeat(40) }] },
+    'empty.test': { streams: [] },
+  };
+  globalThis.fetch = (async (input: any) => {
+    asked.push(String(input));
+    const body = answers[new URL(String(input)).host];
+    return body ? Response.json(body) : new Response('down', { status: 503 });
+  }) as any;
+  try {
+    const check = async (host: string, as = token) => {
+      await call('/api/account/addons', { token, body: { manifestUrl: `https://${host}/key/manifest.json` } });
+      return call('/api/account/addons/check', { token: as, body: { manifestUrl: `https://${host}/key/manifest.json` } });
+    };
+    assert.equal((await check('direct.test')).data.playback, 'direct');
+    assert.equal(asked.at(-1), 'https://direct.test/key/stream/movie/tt0111161.json');
+    assert.equal((await check('p2p.test')).data.playback, 'none');
+    assert.equal((await check('empty.test')).data.playback, 'unknown');
+    assert.equal((await check('down.test')).data.playback, 'unknown');
+
+    // Only the account's own extensions are called, and only when signed in.
+    const calls = asked.length;
+    assert.equal((await check('direct.test', other.token)).status, 404);
+    assert.equal((await call('/api/account/addons/check', { body: { manifestUrl: 'https://direct.test/key' } })).status, 401);
+    assert.equal(asked.length, calls);
+  } finally {
+    globalThis.fetch = original;
+  }
 });
 
 test('extensions are not capped by plan, only by a silent ceiling', async () => {

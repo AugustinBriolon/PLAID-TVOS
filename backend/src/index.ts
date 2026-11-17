@@ -32,6 +32,8 @@ import {
   isActive,
 } from './entitlements.ts';
 import { verifyAppleTransaction } from './apple-jws.ts';
+import { applyAppleTransaction, appleVerifyOptions, handleAppleNotification } from './apple-billing.ts';
+import { probeExtensionPlayback } from './extension-probe.ts';
 import { handleStripeApi, cancelStripeSubscription, stripeBillingState } from './stripe.ts';
 import type { Env, PlaidPlan, PlanLimits, SessionKind } from './shared.ts';
 
@@ -1016,6 +1018,24 @@ export default {
       return handleStripeApi(request, env, url, session?.accountId ?? null);
     }
 
+    // MARK: - POST /api/billing/apple/notifications (App Store Server Notifications V2)
+    if (url.pathname === '/api/billing/apple/notifications' && request.method === 'POST') {
+      return handleAppleNotification(request, env);
+    }
+
+    // MARK: - POST /api/account/addons/check (does this extension return links the TV can play?)
+    if (url.pathname === '/api/account/addons/check' && request.method === 'POST') {
+      const session = await authenticate(token, env);
+      if (!session) return json({ error: 'Non authentifié' }, 401);
+      const { manifestUrl } = (await request.json().catch(() => ({}))) as any;
+      const clean = normalizeAddonUrl(manifestUrl);
+      // Only an extension of the account is called: this route is not a proxy to arbitrary hosts.
+      if (!clean || !(await canonicalizeAddons(env, session.accountId)).includes(clean)) {
+        return json({ error: 'Extension inconnue sur ce compte.' }, 404);
+      }
+      return json({ playback: await probeExtensionPlayback(clean) });
+    }
+
     // MARK: - POST /api/billing/apple (StoreKit 2 JWS → entitlements)
     if (url.pathname === '/api/billing/apple' && request.method === 'POST') {
       const session = await authenticate(token, env);
@@ -1026,50 +1046,18 @@ export default {
       }
       let payload: any;
       try {
-        payload = await verifyAppleTransaction(signedTransaction, { rootSha256: env.APPLE_ROOT_CA_SHA256 });
+        payload = await verifyAppleTransaction(signedTransaction, appleVerifyOptions(env));
       } catch (error) {
         // The reason stays in the logs: a client only learns that Apple's signature did not check out.
         console.error(JSON.stringify({ apple: 'transaction_rejected', reason: error instanceof Error ? error.message : String(error) }));
         return json({ error: 'Transaction StoreKit non reconnue.' }, 400);
       }
-      const productId = typeof payload.productId === 'string' ? payload.productId : '';
-      const reportedPlan = planForProductId(productId);
-      if (!reportedPlan) {
-        return json({ error: `Produit inconnu: ${productId || '?'}` }, 400);
+      const outcome = await applyAppleTransaction(env, session.accountId, payload);
+      if (outcome === 'unknown_product') return json({ error: `Produit inconnu: ${payload.productId || '?'}` }, 400);
+      if (outcome === 'purchase_claimed') {
+        return json({ error: 'Cet achat est déjà associé à un autre compte Plaid.', code: 'purchase_claimed' }, 409);
       }
-      const expiresAtMs = productId.endsWith('.lifetime')
-        ? null
-        : typeof payload.expiresDate === 'number'
-          ? payload.expiresDate
-          : typeof payload.expiresDate === 'string'
-            ? Number(payload.expiresDate)
-            : null;
-      const ended = payload.revocationDate || (expiresAtMs != null && !Number.isNaN(expiresAtMs) && expiresAtMs < Date.now());
-      if (ended) {
-        // Only the refunded or expired product loses its row: admin, Stripe and other Apple products stay.
-        await removeEntitlement(env, session.accountId, 'apple', productId);
-      } else {
-        const originalTransactionId = typeof payload.originalTransactionId === 'string' ? payload.originalTransactionId : null;
-        if (originalTransactionId) {
-          // A signed transaction is not secret: without this, one purchase could unlock every account it is posted to.
-          const owner: any = await env.DB.prepare(
-            "SELECT account_id FROM entitlements WHERE source = 'apple' AND apple_original_transaction_id = ?"
-          ).bind(originalTransactionId).first();
-          if (owner && owner.account_id !== session.accountId) {
-            return json({ error: 'Cet achat est déjà associé à un autre compte Plaid.', code: 'purchase_claimed' }, 409);
-          }
-        }
-        const existing = await getEntitlement(env, session.accountId, 'apple');
-        // A stale Pro restore must not overwrite an active Apple Ultra.
-        const keepExisting = existing && isActive(existing.expires_at_ms)
-          && rankPlan(parsePlan(existing.plan)) > rankPlan(reportedPlan);
-        if (!keepExisting) {
-          await setEntitlement(env, session.accountId, {
-            source: 'apple', productId, plan: reportedPlan, expiresAtMs, appleOriginalTransactionId: originalTransactionId,
-          });
-        }
-      }
-      await recomputePlan(env, session.accountId);
+      const productId: string = payload.productId;
       const updated = await accountPlan(env, session.accountId);
       return json({
         success: true,

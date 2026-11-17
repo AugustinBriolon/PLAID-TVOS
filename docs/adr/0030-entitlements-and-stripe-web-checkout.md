@@ -54,11 +54,17 @@ Accepted. Amends [ADR 0024](0024-plaid-tiers.md) (source of truth for the plan).
   carries Apple's App Store marker OIDs (`1.2.840.113635.100.6.2.1` intermediate, `.11.1` leaf); the ES256
   signature is checked with the leaf key; the certificates must have been valid at the signed date; the bundle id
   must be `com.h6245.plaid`; the environment must be `Production` or `Sandbox` (TestFlight and App Review; local
-  Xcode testing is signed by a local CA and never accepted). WebCrypto and a small DER reader: no SDK, no network.
+  Xcode testing is signed by a local CA and never accepted). With `APPLE_REJECT_SANDBOX=1` (public launch) only
+  `Production` is accepted. WebCrypto and a small DER reader: no SDK, no network.
   A rejection answers `400` and logs its reason (`wrangler tail`).
 - **One Apple purchase unlocks one account.** A signed transaction is not secret, so the entitlement stores Apple's
   `originalTransactionId` (unique index, migration `0005_apple_original_transaction.sql`); posting it from another
   account answers `409 purchase_claimed`. The owner can post it again (restore purchases).
+- **Apple reports changes by itself** (App Store Server Notifications V2, `POST /api/billing/apple/notifications`,
+  added 2026-11-17). The envelope and the transaction inside it go through the same verification; no API key is
+  needed to receive them. The transaction is applied to the account that already claimed its
+  `originalTransactionId`, with the same writer as the app's route (`src/apple-billing.ts`); a purchase no app has
+  posted yet is acknowledged and ignored.
 - The Apple TV app does not mention web purchase (App Review guideline 3.1.1(a) outside the US storefront).
 
 ## Consequences
@@ -76,5 +82,5 @@ Accepted. Amends [ADR 0024](0024-plaid-tiers.md) (source of truth for the plan).
   `customer.subscription.deleted` event then withdraws the plan).
 - VAT: prices are consumer prices in the EU. Stripe Tax (`automatic_tax`) stays off until a tax registration is
   declared in Stripe; without one, Stripe collects nothing and reports no error.
-- A refund after purchase is only seen when the app reports the revoked transaction again; Apple's server
-  notifications (App Store Server API keys) would close that gap, notably for the lifetime product.
+- Refunds and renewals reach the Worker only once the notification URL is set in App Store Connect; until then a
+  refund is seen when the app reports the revoked transaction again.

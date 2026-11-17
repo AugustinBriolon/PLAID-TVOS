@@ -165,10 +165,38 @@ export interface VerifyOptions {
   rootSha256?: string;
   bundleId?: string;
   nowMs?: number;
+  /** Public launch switch: `Sandbox` (TestFlight, App Review) is then refused like `Xcode`. */
+  rejectSandbox?: boolean;
+}
+
+/** Bundle and environment of a transaction, or of the `data` of a server notification. */
+function checkApp(fields: any, options: VerifyOptions): void {
+  if (fields?.bundleId !== (options.bundleId ?? APPLE_BUNDLE_ID)) throw new Error('wrong bundle');
+  if (!ACCEPTED_ENVIRONMENTS.has(fields.environment) || (options.rejectSandbox && fields.environment !== 'Production')) {
+    throw new Error(`environment ${fields.environment}`);
+  }
 }
 
 /** Returns the transaction payload, or throws an Error whose message names the failed check. */
 export async function verifyAppleTransaction(jws: string, options: VerifyOptions = {}): Promise<any> {
+  const payload = await verifyAppleJws(jws, options);
+  checkApp(payload, options);
+  return payload;
+}
+
+/**
+ * App Store Server Notification V2: the envelope and the transaction inside it are both signed by Apple.
+ * Returns the notification type and the verified transaction (absent for a `TEST` notification).
+ */
+export async function verifyAppleNotification(signedPayload: string, options: VerifyOptions = {}): Promise<{ type: string; transaction: any | null }> {
+  const envelope = await verifyAppleJws(signedPayload, options);
+  checkApp(envelope.data, options);
+  const inner = envelope.data.signedTransactionInfo;
+  return { type: String(envelope.notificationType ?? ''), transaction: typeof inner === 'string' ? await verifyAppleTransaction(inner, options) : null };
+}
+
+/** Chain, pinned root, signature and dates of any JWS Apple's App Store signs. */
+async function verifyAppleJws(jws: string, options: VerifyOptions): Promise<any> {
   const nowMs = options.nowMs ?? Date.now();
   const parts = jws.split('.');
   if (parts.length !== 3) throw new Error('not a JWS');
@@ -199,7 +227,5 @@ export async function verifyAppleTransaction(jws: string, options: VerifyOptions
   if ([leaf, intermediate, root].some((c) => signedAtMs < c.notBefore || signedAtMs > c.notAfter)) {
     throw new Error('certificate not valid at signing time');
   }
-  if (payload.bundleId !== (options.bundleId ?? APPLE_BUNDLE_ID)) throw new Error('wrong bundle');
-  if (!ACCEPTED_ENVIRONMENTS.has(payload.environment)) throw new Error(`environment ${payload.environment}`);
   return payload;
 }

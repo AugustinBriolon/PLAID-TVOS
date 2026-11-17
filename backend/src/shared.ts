@@ -13,6 +13,8 @@ export interface Env {
   STRIPE_WEBHOOK_SECRET?: string;
   /** Test hook: SHA-256 (hex) of the trusted StoreKit root. Unset in production: Apple Root CA - G3 is pinned in code. */
   APPLE_ROOT_CA_SHA256?: string;
+  /** Set to `1` at public launch: StoreKit `Sandbox` purchases (TestFlight, App Review) stop unlocking plans. */
+  APPLE_REJECT_SANDBOX?: string;
 }
 
 export const MIN_PASSWORD_LENGTH = 6;

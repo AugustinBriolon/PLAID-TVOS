@@ -14,7 +14,7 @@ Native Apple TV (tvOS) media library written in SwiftUI with a Netflix-like 10-f
 - Tracks watch progress: "Reprendre la lecture" row, resume position, episode watched at 90 %, "Épisode suivant" action in the player.
 - Keeps "Ma liste" and the watch progress locally, per **profile** (create, edit, delete, switch from the Profils destination; up to 6 profiles; extensions are shared, each profile can turn them on or off).
 - Shows the active profile's "Reprendre la lecture" and "Ma liste" on the Apple TV home screen (Top Shelf extension; the app must be on the top row). Selecting an item opens its page, the Play button plays it.
-- Lists the household's extensions, managed on the web account portal (`https://plaid-tv.pages.dev`); the TV cannot add or remove them (ADR 0027).
+- Lists the household's extensions, managed on the web account portal (`https://plaid-tv.pages.dev`); the TV cannot add or remove them (ADR 0027). When an extension is added, the portal asks it for one sample title and warns if it returns no direct link.
 
 **What it does not do:**
 
@@ -102,6 +102,8 @@ Pair the Apple TV with an account (Réglages → Compte), then add extension man
 | Create the database (once), then put its id in `backend/wrangler.toml` | `cd backend && npx wrangler d1 create plaid-db && npm run d1:init:prod` |
 | Set the Worker secrets (once) | `cd backend && npx wrangler secret put JWT_SECRET && npx wrangler secret put ADMIN_PASSWORD` |
 | Open web subscriptions (ADR 0030): in a Stripe sandbox, one product per plan with prices whose lookup keys are `plaid.pro.monthly`, `plaid.pro.yearly`, `plaid.ultra.monthly`, `plaid.ultra.yearly`, `plaid.ultra.lifetime`; customer portal on; webhook to `/api/billing/stripe/webhook` on API version `2026-08-26.dahlia` with events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `charge.dispute.created`. `STRIPE_SECRET_KEY` is a restricted key (`rk_…`): Customers, Checkout Sessions, Subscriptions and Customer portal write, Prices read | `cd backend && npx wrangler secret put STRIPE_SECRET_KEY && npx wrangler secret put STRIPE_WEBHOOK_SECRET` |
+| Let Apple report renewals, expiries and refunds by itself (ADR 0030): in App Store Connect → the app → App Information → App Store Server Notifications, set the Production and Sandbox URLs to `https://plaid-tv.pages.dev/api/billing/apple/notifications`, version 2 | — |
+| At public launch, stop TestFlight and App Review (`Sandbox`) purchases from unlocking plans. Remove the variable to test purchases again | `cd backend && npx wrangler secret put APPLE_REJECT_SANDBOX` (value `1`) |
 | Apply a database migration to production (back up first with `npx wrangler d1 export plaid-db --remote --output <file>`) | `cd backend && npx wrangler d1 execute plaid-db --remote --file=./migrations/<file>.sql` |
 | Deploy the API Worker (first; no workers.dev host) | `cd backend && npx wrangler deploy` |
 | Deploy the public domain proxy (`site/`, Pages project `plaid-tv`) | `cd site && ../backend/node_modules/.bin/wrangler pages deploy` |

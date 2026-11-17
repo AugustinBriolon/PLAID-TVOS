@@ -289,7 +289,7 @@ function planRank(id) { var hit = PLANS.find(function (p) { return p.id === id; 
 var DEFAULT_LIMITS = { maxProfiles: 1, maxTVSessions: 1, maxBrowserSessions: 1, cloudSync: false, canRenameDevices: false };
 var CLIENT_HEADERS = { 'X-Device-Name': 'Navigateur web', 'X-Device-Model': browserLabel(), 'X-Client-Kind': 'browser' };
 
-var state = { token: null, account: null, devices: [], editingProfileId: null, renamingDeviceId: null, draft: null };
+var state = { token: null, account: null, devices: [], editingProfileId: null, renamingDeviceId: null, draft: null, unplayableAddons: {} };
 
 // Persist across visits: the same origin as the QR keeps the household signed in.
 function readStoredToken() {
@@ -452,8 +452,9 @@ function renderAddons() {
   var addons = state.account.addons || [];
   $('#addon-caption').textContent = addons.length ? addons.length + ' extension' + (addons.length > 1 ? 's' : '') : '';
   $('#addon-list').innerHTML = addons.length ? addons.map(function (url) {
-    return '<div class="row"><span class="glyph">' + icon('blocks') + '</span><div class="row-main"><div class="row-title">' + esc(addonHost(url)) + '</div><div class="row-sub">' + esc(url) + '</div></div>' +
-      '<div class="row-actions"><button class="btn btn-icon" data-remove-addon="' + esc(url) + '" aria-label="Retirer ' + esc(addonHost(url)) + '">' + icon('trash') + '</button></div></div>';
+    return '<div class="row"><span class="glyph">' + icon('blocks') + '</span><div class="row-main"><div class="row-title">' + esc(addonHost(url)) + '</div><div class="row-sub">' + esc(url) + '</div>' +
+      (state.unplayableAddons[url] ? '<div class="row-sub" style="color:var(--warn)">Pas de liens directs : ses sources ne seront pas lisibles sur l’Apple TV.</div>' : '') + '</div>' +
+      '<div class="row-actions"><button class="btn btn-icon" data-remove-addon=""' + esc(url) + '" aria-label="Retirer ' + esc(addonHost(url)) + '">' + icon('trash') + '</button></div></div>';
   }).join('') : '<p class="empty">Aucune extension. Ajoutez l’URL d’une extension.</p>';
 }
 
@@ -720,6 +721,13 @@ $('#addon-form').addEventListener('submit', function (e) {
       if (!res.ok) { toast(res.data.error || 'Ajout impossible.', 'error'); return; }
       $('#addon-url').value = '';
       toast('Extension ajoutée', 'success');
+      // Said now rather than discovered on the TV at play time.
+      authed('/api/account/addons/check', { body: { manifestUrl: res.data.manifestUrl } }).then(function (check) {
+        if (!check.ok || check.data.playback !== 'none') return;
+        // Kept on the row for this visit: a toast is gone before a sentence this long is read.
+        state.unplayableAddons[res.data.manifestUrl] = true;
+        renderAddons();
+      });
       return loadAccount();
     });
   });
