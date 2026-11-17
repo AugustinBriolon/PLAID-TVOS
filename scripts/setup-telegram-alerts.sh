@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Connects the sale alerts (ALERT_WEBHOOK_URL) to a Telegram channel: asks for the bot token (hidden), finds the
-# channel the bot administers, sends a test message in the Worker's own format, then stores the secret.
+# channel or group the bot administers, sends a test message in the Worker's own format, then stores the secret.
 # Before running: make the bot an administrator of the channel and post any message in it.
 set -eu
 cd "$(dirname "$0")/../backend"
@@ -14,9 +14,9 @@ case "$UPDATES" in
   *'"error_code":401'*) echo "Jeton refusé par Telegram : recopiez-le depuis BotFather (/token), sans espace." >&2; exit 1 ;;
   *) echo "Réponse inattendue de Telegram (réseau ou proxy ?)." >&2; exit 1 ;;
 esac
-CHAT_ID=$(printf '%s' "$UPDATES" | grep -o '"chat":{"id":-100[0-9]*' | tail -1 | grep -o -e '-100[0-9]*' || true)
+CHAT_ID=$(printf '%s' "$UPDATES" | grep -o '"chat":{"id":-[0-9]*' | tail -1 | grep -o -e '-[0-9]*' || true)
 if [ -z "$CHAT_ID" ]; then
-  echo "Jeton accepté, mais le bot n'a vu aucun message de canal : ajoutez-le comme administrateur du canal, écrivez un message dans le canal, puis relancez." >&2
+  echo "Jeton accepté, mais le bot n'a vu aucun canal ni groupe : ajoutez-le comme administrateur, écrivez un nouveau message dedans, puis relancez." >&2
   exit 1
 fi
 
