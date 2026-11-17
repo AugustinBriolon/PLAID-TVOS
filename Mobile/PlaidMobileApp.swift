@@ -24,7 +24,7 @@ struct PlaidMobileApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MobileHomeView()
+            MobileRootView()
                 .environment(profiles)
                 .environment(library)
                 .environment(extensions)

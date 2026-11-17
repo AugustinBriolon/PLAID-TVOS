@@ -2,29 +2,29 @@ import SwiftUI
 
 /// Touch home: the Apple TV app's rows (`HomeViewModel`), sized for a phone or a tablet.
 struct MobileHomeView: View {
-    @State private var model = HomeViewModel(scope: nil)
+    @State private var model: HomeViewModel
+
+    init(scope: MediaType?) {
+        _model = State(initialValue: HomeViewModel(scope: scope))
+    }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                    if let billboard = model.billboard {
-                        NavigationLink(value: billboard) { MobileBillboard(item: billboard) }
-                            .buttonStyle(.plain)
-                    }
-                    MobileShelf(title: model.top10Title, items: model.top10)
-                    MobileShelf(title: "Actuellement au cinéma", items: model.nowPlaying)
-                    MobileShelf(title: "Tendances de la semaine", items: model.trendingWeek)
-                    ForEach(model.shelves) { MobileShelf(title: $0.title, items: $0.items) }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                if let billboard = model.billboard {
+                    PosterLink(item: billboard, context: "billboard") { MobileBillboard(item: billboard) }
                 }
-                .padding(.bottom, Theme.Spacing.xl)
+                MobileShelf(title: model.top10Title, items: model.top10)
+                MobileShelf(title: "Actuellement au cinéma", items: model.nowPlaying)
+                MobileShelf(title: "Tendances de la semaine", items: model.trendingWeek)
+                ForEach(model.shelves) { MobileShelf(title: $0.title, items: $0.items) }
             }
-            .overlay { MobileLoadOverlay(state: model.state) }
-            .background(Theme.Palette.canvas)
-            .ignoresSafeArea(edges: .top)
-            .navigationDestination(for: MediaItem.self) { MobileDetailView(item: $0) }
-            .task { await model.loadIfNeeded() }
+            .padding(.bottom, Theme.Spacing.xl)
         }
+        .overlay { MobileLoadOverlay(state: model.state) }
+        .ignoresSafeArea(edges: .top)
+        .toolbar(.hidden, for: .navigationBar)
+        .task { await model.loadIfNeeded() }
     }
 }
 
@@ -33,9 +33,10 @@ private struct MobileBillboard: View {
 
     var body: some View {
         // A phone is held upright: the poster fills it, a 16:9 backdrop would be cropped to a sliver.
-        RemoteImage(url: item.posterURL ?? item.backgroundURL, maxPixel: 1600)
-            .frame(maxWidth: .infinity)
+        // In an overlay so a wide image never widens the page beyond the screen.
+        Color.clear
             .frame(height: 520)
+            .overlay { RemoteImage(url: item.posterURL ?? item.backgroundURL, maxPixel: 1600) }
             .clipped()
             .overlay(alignment: .bottomLeading) {
                 Text(item.name)
@@ -64,8 +65,7 @@ struct MobileShelf: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: Theme.Spacing.s) {
                         ForEach(items) { item in
-                            NavigationLink(value: item) { MobilePoster(item: item) }
-                                .buttonStyle(.plain)
+                            PosterLink(item: item, context: title) { MobilePoster(item: item) }
                         }
                     }
                     .padding(.horizontal, Theme.Spacing.m)
