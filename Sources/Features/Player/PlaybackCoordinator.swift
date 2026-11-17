@@ -67,7 +67,7 @@ final class PlaybackCoordinator {
         guard !candidates.isEmpty else {
             return fail(extensions.activeURLs.isEmpty
                 ? "Aucune extension active. Ajoutez-en depuis votre espace compte pour lire ce titre."
-                : "Aucune source lisible sur Apple TV. Essayez « Choisir une source » ou une autre extension.")
+                : "Aucune source lisible sur cet appareil. Essayez « Choisir une source » ou une autre extension.")
         }
 
         let resume = library.resumePosition(for: videoID)
@@ -93,7 +93,7 @@ final class PlaybackCoordinator {
 
     /// Every candidate failed to open.
     func playbackFailed() {
-        fail("Le flux n'a pas pu être lu (format non supporté par Apple TV ou lien expiré). Essayez une autre source.")
+        fail("Le flux n'a pas pu être lu (format non supporté par cet appareil ou lien expiré). Essayez une autre source.")
     }
 
     func close() {

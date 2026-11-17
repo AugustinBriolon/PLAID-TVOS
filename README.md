@@ -63,7 +63,7 @@ Tests/PlaidTests/  # Swift Testing unit tests
 
 ### Fetch the playback engine and generate the project
 
-TVVLCKit (official VideoLAN build, ~120 MB, checksum-verified) is downloaded into the git-ignored `Vendor/` folder:
+TVVLCKit and MobileVLCKit (official VideoLAN builds of the same libVLC, ~120 MB and ~250 MB, checksum-verified, resumable) are downloaded into the git-ignored `Vendor/` folder:
 
 ```bash
 ./scripts/fetch-vlckit.sh
@@ -129,7 +129,7 @@ There are no automated UI tests (see [ADR 0002](docs/adr/0002-unit-testing-with-
 | Regenerate the Xcode project after adding/removing files | `xcodegen generate` |
 | Regenerate the icon and Top Shelf images (ADR 0013) | `swift scripts/generate-brand-assets.swift` |
 | Probe the formats an extension returns and whether a 2023+ Samsung TV plays them (asks for the URL, hidden) | `scripts/probe-stream-formats.sh > stream-formats.tsv` |
-| Build and run the iPhone/iPad app (`Mobile/`, shares the core with the Apple TV app; tab bar, home, films, series, Ma liste, search and title page so far; no playback yet) | `xcodebuild -project Plaid.xcodeproj -scheme PlaidMobile -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath build build` |
+| Build and run the iPhone/iPad app (`Mobile/`, shares the core with the Apple TV app; tab bar, home, films, series, Ma liste, search, title page and player so far; no account sign-in yet. In a debug build, `SIMCTL_CHILD_PLAID_DEMO_EXTENSION=https://plaid-tv.pages.dev/demo xcrun simctl launch booted com.h6245.plaid` starts it with the Creative Commons demo extension) | `xcodebuild -project Plaid.xcodeproj -scheme PlaidMobile -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath build build` |
 | Compile app and tests without a device | `xcodebuild -project Plaid.xcodeproj -scheme Plaid -destination "generic/platform=tvOS Simulator" build-for-testing` |
 
 Conventions (also in [.claude/CLAUDE.md](.claude/CLAUDE.md)):

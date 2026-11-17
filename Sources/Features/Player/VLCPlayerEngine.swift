@@ -1,6 +1,11 @@
 import Foundation
 import Observation
+// Same libVLC build on both platforms (scripts/fetch-vlckit.sh); only the framework name differs.
+#if os(tvOS)
 import TVVLCKit
+#else
+import MobileVLCKit
+#endif
 import UIKit
 
 /// libVLC-backed engine: plays Matroska, DTS/TrueHD and embedded SRT/PGS subtitles that AVPlayer cannot (see ADR 0007).

@@ -12,6 +12,7 @@
 		03FE6AE7E8EEE80750DE3DFA /* PlaybackProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 496D446A9D500DBED6FEC4D6 /* PlaybackProgress.swift */; };
 		054488443A4F4054FEC2B08C /* FocusNeighbor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77A9D601DBB8918378FD968C /* FocusNeighbor.swift */; };
 		0621AC3136C5165AF611EEE9 /* PlanLimits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331F12711F8297AEA8FEA872 /* PlanLimits.swift */; };
+		072F88EB507E308BECC3BFB8 /* VLCPlayerEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65B3FFF2B0DA264214FDBC8A /* VLCPlayerEngine.swift */; };
 		085113B49F908D1176DD6B1C /* CloudSyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1EFCC2A6D79D12889ADDD6 /* CloudSyncEngine.swift */; };
 		0C08B1F95AD05F2F33444E65 /* Profile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3378D82BF2454542C33043FE /* Profile.swift */; };
 		0CA576C76874BCFD74194E20 /* ThumbnailPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD364876D3EE8DBEC8F526F2 /* ThumbnailPlanTests.swift */; };
@@ -48,6 +49,7 @@
 		2D376F7FE953E9A4FAB1E311 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A635A96CFAF3B63C15FCF0E0 /* AppGroup.swift */; };
 		2E31755EE7235E002433D9E1 /* ContentProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74B5A1F7331B979CAC3371F3 /* ContentProvider.swift */; };
 		2E6A1C7B55E6D828615781A9 /* PlaybackCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED56D0F287D82F51FFC2D62A /* PlaybackCoordinatorTests.swift */; };
+		2ECC3A366BB3E633F793AEBA /* MobileVLCKit.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3CFE92D4EB9BE8FC107FA20F /* MobileVLCKit.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		2F59DB137F8880734B833188 /* LibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC84D96C3630FCEEFEE83462 /* LibraryStore.swift */; };
 		2FFFA80C280EDA93A3252962 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AC4678C8A36366E579CD93C /* AppPreferences.swift */; };
 		300516415507CB8D71150C51 /* NavigationRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6F66607B801A62947EF3309 /* NavigationRouter.swift */; };
@@ -86,6 +88,7 @@
 		686CA5C0896D713EB34D9185 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7C512EB2DC5F66C3BC263FD /* SettingsView.swift */; };
 		6F1E93C3D8BD5B031C41F551 /* Labels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 861E9DD3A2C3826500AE3420 /* Labels.swift */; };
 		71EB5D4FD6EA9465CBAA1B15 /* PlaybackProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 754420AB091F46CAB1289F33 /* PlaybackProbe.swift */; };
+		7202C987CAD5A12F52F5397D /* PlaybackProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 754420AB091F46CAB1289F33 /* PlaybackProbe.swift */; };
 		7229A52602663043F66B5FDE /* MobileRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE03E20FCE95ADF015FD6F75 /* MobileRootView.swift */; };
 		72738236043F3DD2277DAD3E /* ViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D2FB74C996372E3B6582A55 /* ViewModelTests.swift */; };
 		72C24AA37998BFAC31008C64 /* PersonDetailTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1435DECDD379B03AEA7772EE /* PersonDetailTests.swift */; };
@@ -99,6 +102,7 @@
 		80828612A0E84C79ED496F23 /* PlanLimitsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 374FA8364AE19196AF9F3036 /* PlanLimitsTests.swift */; };
 		815369895AA000810432BA32 /* NavigationRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E934CB9EB52AB3C496797ED /* NavigationRouterTests.swift */; };
 		8455E7BC547F0B15C5C1F869 /* StreamItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 496C07F89525D27594559FAE /* StreamItem.swift */; };
+		86805977BDAE19A46B85F3D0 /* PlayerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 115724CA2577D385FEC409C5 /* PlayerController.swift */; };
 		870C330351EB391FDFBC146E /* MobileHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 413B5640DD2DE01E4271C584 /* MobileHomeView.swift */; };
 		8818490A873E376A9F4AABAD /* TrackSelectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25F6517A07A25D4897CD151E /* TrackSelectorTests.swift */; };
 		886E6D24FFF88366731A4B51 /* TopShelfRefresher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C70E79E0FB5C2344F4E0E1B /* TopShelfRefresher.swift */; };
@@ -109,6 +113,7 @@
 		92793216BA4EDA08473EF877 /* MyListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF3A9BC3202626A60CA66C8 /* MyListView.swift */; };
 		92C86674B84B6C4CCBE6FB41 /* ProfileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0717EDCE5D8C9BCD25921659 /* ProfileStore.swift */; };
 		93E543B5912B7CDAF69E61A1 /* PlaybackFocusRestorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EEB7CD59D81E2DB1C5F4BF9 /* PlaybackFocusRestorer.swift */; };
+		9690CADED357E7C23E46556E /* MobileVLCKit.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3CFE92D4EB9BE8FC107FA20F /* MobileVLCKit.xcframework */; };
 		97728324E9FEA890DBD2CA07 /* PlaidApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F235BF90CDF5B589C9C680E /* PlaidApp.swift */; };
 		9C59778B878B25867BCD9B50 /* PlaybackProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 496D446A9D500DBED6FEC4D6 /* PlaybackProgress.swift */; };
 		9D2109C0FEEC2BE39A15885D /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3AA59CFBBB77BF43925C109 /* HomeView.swift */; };
@@ -138,6 +143,7 @@
 		B99EF308D8F406F4A95236ED /* TopShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212575FBB8C476C399BAFFF1 /* TopShelf.swift */; };
 		BAACC121AD7FD57D3BAF5FC5 /* DeviceIdentityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97A7CD617B15632CB6D374BB /* DeviceIdentityTests.swift */; };
 		BB3F11F6E106FCE6442B7650 /* FocusNeighbor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77A9D601DBB8918378FD968C /* FocusNeighbor.swift */; };
+		BD0CCA4A65A3958CD6C32A4F /* MobilePlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C18DA324508A3F54151A2257 /* MobilePlayerView.swift */; };
 		BEC4FCD9FE385D4A58FD7DC5 /* ExtensionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7417482061760267AAC6AC37 /* ExtensionStore.swift */; };
 		BF921F820440E816E02B2543 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 717CC54233E51FF140BA4365 /* SearchView.swift */; };
 		C70C2A660853A4B979F510BC /* ProfileStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6A2930F6EAE4BC910FAE8A3 /* ProfileStoreTests.swift */; };
@@ -212,6 +218,17 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A5A477A4A1E30FB1658A03D7 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				2ECC3A366BB3E633F793AEBA /* MobileVLCKit.xcframework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -241,6 +258,7 @@
 		3392A5F94A47DB2613E00927 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		374FA8364AE19196AF9F3036 /* PlanLimitsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanLimitsTests.swift; sourceTree = "<group>"; };
 		3BB7F9A80F79848D7578BFB4 /* ProfileEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileEditorView.swift; sourceTree = "<group>"; };
+		3CFE92D4EB9BE8FC107FA20F /* MobileVLCKit.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = MobileVLCKit.xcframework; path = Vendor/MobileVLCKit.xcframework; sourceTree = "<group>"; };
 		3DD40783C3A26291E4ABBBB9 /* AppTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTab.swift; sourceTree = "<group>"; };
 		3E99B580084C730DDFA0E072 /* MobileDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileDetailView.swift; sourceTree = "<group>"; };
 		3F0CF8723640E9D76AE15D8E /* AwardNomineeCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AwardNomineeCard.swift; sourceTree = "<group>"; };
@@ -311,6 +329,7 @@
 		B9E19DDF8EDE3E8674178980 /* AppPreferencesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPreferencesTests.swift; sourceTree = "<group>"; };
 		BFE60878638D05689B4A5694 /* PersonDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonDetailView.swift; sourceTree = "<group>"; };
 		C0BCB4E5A9A8469DA0BEE647 /* StreamRankerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamRankerTests.swift; sourceTree = "<group>"; };
+		C18DA324508A3F54151A2257 /* MobilePlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobilePlayerView.swift; sourceTree = "<group>"; };
 		C1F689BF010C6C5D7130EC4F /* Plaid.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Plaid.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C2E1B442A2EC603DFB736DF0 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		CD51F3D6019D2BA7076E6FA4 /* NavRail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavRail.swift; sourceTree = "<group>"; };
@@ -340,6 +359,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				0D5691A15CB4E41ECE22529E /* TVVLCKit.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9E3801FD553D5B4E223646BB /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9690CADED357E7C23E46556E /* MobileVLCKit.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -525,6 +552,7 @@
 		958C24B164573BA1526DC117 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
+				3CFE92D4EB9BE8FC107FA20F /* MobileVLCKit.xcframework */,
 				8A6BB6927F8FDA9AF0AA014E /* TVVLCKit.xcframework */,
 			);
 			name = Frameworks;
@@ -591,6 +619,7 @@
 			children = (
 				3E99B580084C730DDFA0E072 /* MobileDetailView.swift */,
 				413B5640DD2DE01E4271C584 /* MobileHomeView.swift */,
+				C18DA324508A3F54151A2257 /* MobilePlayerView.swift */,
 				AE03E20FCE95ADF015FD6F75 /* MobileRootView.swift */,
 				A1ECFF3B50E263AFE1FFDEDE /* PlaidMobileApp.swift */,
 			);
@@ -717,6 +746,8 @@
 			buildConfigurationList = 7FDD8EE541C6B6BCB7EA87BD /* Build configuration list for PBXNativeTarget "PlaidMobile" */;
 			buildPhases = (
 				E27F3C1000C140EDC7FF393C /* Sources */,
+				9E3801FD553D5B4E223646BB /* Frameworks */,
+				A5A477A4A1E30FB1658A03D7 /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
@@ -1012,6 +1043,7 @@
 				160C84444D5125F8E87224A2 /* MediaService.swift in Sources */,
 				7E54DC5E53149F1278228403 /* MobileDetailView.swift in Sources */,
 				870C330351EB391FDFBC146E /* MobileHomeView.swift in Sources */,
+				BD0CCA4A65A3958CD6C32A4F /* MobilePlayerView.swift in Sources */,
 				7229A52602663043F66B5FDE /* MobileRootView.swift in Sources */,
 				EC716EF18DC7C136BEF9107D /* NavigationRouter.swift in Sources */,
 				8C642B0F3627699036D39ED8 /* PersonDetailViewModel.swift in Sources */,
@@ -1019,7 +1051,9 @@
 				670CBB336B15746F4FCB9D0D /* PlaidProducts.swift in Sources */,
 				0621AC3136C5165AF611EEE9 /* PlanLimits.swift in Sources */,
 				B3A69525B464095A157DE9DA /* PlaybackCoordinator.swift in Sources */,
+				7202C987CAD5A12F52F5397D /* PlaybackProbe.swift in Sources */,
 				4BE3C148DE9B8FBBD9D9394E /* PlaybackProgress.swift in Sources */,
+				86805977BDAE19A46B85F3D0 /* PlayerController.swift in Sources */,
 				0C08B1F95AD05F2F33444E65 /* Profile.swift in Sources */,
 				92C86674B84B6C4CCBE6FB41 /* ProfileStore.swift in Sources */,
 				417C4AE7EA14710A75CCD161 /* SearchViewModel.swift in Sources */,
@@ -1031,6 +1065,7 @@
 				886E6D24FFF88366731A4B51 /* TopShelfRefresher.swift in Sources */,
 				D96931A37FBF6B19D60485DC /* TrackDisplay.swift in Sources */,
 				B887DE3A958FA9A687B6CCE6 /* TrackSelector.swift in Sources */,
+				072F88EB507E308BECC3BFB8 /* VLCPlayerEngine.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1227,6 +1262,10 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Config/PlaidMobile.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Vendor\"",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/PlaidMobile-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -1325,6 +1364,10 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Config/PlaidMobile.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Vendor\"",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/PlaidMobile-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;

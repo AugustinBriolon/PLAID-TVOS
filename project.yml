@@ -92,10 +92,17 @@ targets:
         includes:
           - "**/*ViewModel.swift"
           - Player/PlaybackCoordinator.swift
+          - Player/PlayerController.swift
+          - Player/VLCPlayerEngine.swift
+          - Player/PlaybackProbe.swift
           - Player/TrackSelector.swift
           - Player/TrackDisplay.swift
           - Root/AppTab.swift
           - Root/NavigationRouter.swift
+    dependencies:
+      # Fetched by scripts/fetch-vlckit.sh (ADR 0007).
+      - framework: Vendor/MobileVLCKit.xcframework
+        embed: true
     entitlements:
       path: Config/PlaidMobile.entitlements
       properties:

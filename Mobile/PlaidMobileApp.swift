@@ -6,6 +6,7 @@ struct PlaidMobileApp: App {
     @State private var profiles: ProfileStore
     @State private var library: LibraryStore
     @State private var extensions: ExtensionStore
+    @State private var playback: PlaybackCoordinator
     @State private var auth: AuthService
     @State private var syncEngine: CloudSyncEngine
 
@@ -14,6 +15,11 @@ struct PlaidMobileApp: App {
         let profiles = ProfileStore()
         let library = LibraryStore(profileID: profiles.activeID)
         let extensions = ExtensionStore(profileID: profiles.activeID)
+        #if DEBUG
+        // Lets a simulator run play something before account sign-in exists on iPhone.
+        if let demo = ProcessInfo.processInfo.environment["PLAID_DEMO_EXTENSION"] { extensions.mirror([demo]) }
+        #endif
+        _playback = State(initialValue: PlaybackCoordinator(service: MediaService(), extensions: extensions, library: library))
         let auth = AuthService.shared
         _profiles = State(initialValue: profiles)
         _library = State(initialValue: library)
@@ -28,6 +34,7 @@ struct PlaidMobileApp: App {
                 .environment(profiles)
                 .environment(library)
                 .environment(extensions)
+                .environment(playback)
                 .environment(auth)
                 .environment(syncEngine)
                 .preferredColorScheme(.dark)

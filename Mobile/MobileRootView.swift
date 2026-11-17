@@ -2,13 +2,37 @@ import SwiftUI
 
 /// Bottom tab bar: the Apple TV rail's browsing destinations (`AppTab`), each with its own navigation stack.
 struct MobileRootView: View {
+    @Environment(PlaybackCoordinator.self) private var playback
+
     var body: some View {
+        @Bindable var playback = playback
         TabView {
             tab(.home) { MobileHomeView(scope: nil) }
             tab(.movies) { MobileHomeView(scope: .movie) }
             tab(.series) { MobileHomeView(scope: .series) }
             tab(.myList) { MobileMyListView() }
             tab(.search) { MobileSearchView() }
+        }
+        .overlay {
+            if playback.isResolving {
+                ProgressView("Recherche d’une source…")
+                    .padding(Theme.Spacing.l)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+            }
+        }
+        .fullScreenCover(isPresented: Binding(
+            get: { playback.session != nil },
+            set: { if !$0 { playback.close() } }
+        )) {
+            MobilePlayerView()
+        }
+        .alert("Lecture impossible", isPresented: Binding(
+            get: { playback.errorMessage != nil },
+            set: { if !$0 { playback.errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(playback.errorMessage ?? "")
         }
     }
 

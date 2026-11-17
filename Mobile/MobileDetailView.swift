@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Touch title page over the Apple TV app's `DetailViewModel`. Playback comes with the player slice.
+/// Touch title page over the Apple TV app's `DetailViewModel`.
 struct MobileDetailView: View {
     @State private var model: DetailViewModel
     @Environment(LibraryStore.self) private var library
+    @Environment(PlaybackCoordinator.self) private var playback
     @Environment(\.openURL) private var openURL
 
     init(item: MediaItem) {
@@ -70,6 +71,24 @@ struct MobileDetailView: View {
     // MARK: - Actions
 
     private var actions: some View {
+        VStack(spacing: Theme.Spacing.s) {
+            Button {
+                Task { await playback.play(item: summary, episodes: model.detail?.videos) }
+            } label: {
+                Label("Lecture", systemImage: "play.fill").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Theme.Palette.textPrimary)
+            .foregroundStyle(Theme.Palette.canvas)
+            .disabled(playback.isResolving)
+            secondaryActions
+        }
+        .controlSize(.large)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    }
+
+    private var secondaryActions: some View {
         HStack(spacing: Theme.Spacing.s) {
             Button {
                 library.toggleMyList(summary, aliases: model.idAliases)
@@ -87,9 +106,6 @@ struct MobileDetailView: View {
                 .tint(Theme.Palette.textPrimary)
             }
         }
-        .controlSize(.large)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
         .foregroundStyle(Theme.Palette.textPrimary)
     }
 
@@ -104,7 +120,14 @@ struct MobileDetailView: View {
             }
             .pickerStyle(.menu)
             .tint(Theme.Palette.textPrimary)
-            ForEach(model.episodesInSelectedSeason) { MobileEpisodeRow(episode: $0) }
+            ForEach(model.episodesInSelectedSeason) { episode in
+                Button {
+                    Task { await playback.play(item: summary, video: episode, episodes: model.episodes) }
+                } label: {
+                    MobileEpisodeRow(episode: episode)
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(.horizontal, Theme.Spacing.m)
     }
