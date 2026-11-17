@@ -9,6 +9,7 @@ struct PlaidMobileApp: App {
     @State private var playback: PlaybackCoordinator
     @State private var auth: AuthService
     @State private var syncEngine: CloudSyncEngine
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         URLCache.shared = URLCache(memoryCapacity: 50 * 1024 * 1024, diskCapacity: 300 * 1024 * 1024)
@@ -39,6 +40,15 @@ struct PlaidMobileApp: App {
                 .environment(syncEngine)
                 .preferredColorScheme(.dark)
                 .tint(Theme.Palette.accent)
+                .task { await syncEngine.sync() }
+                // Plan and extensions change elsewhere (portal, Apple TV): refresh on foreground and every minute.
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    while !Task.isCancelled {
+                        await syncEngine.refreshAccount()
+                        try? await Task.sleep(for: .seconds(60))
+                    }
+                }
         }
     }
 }
