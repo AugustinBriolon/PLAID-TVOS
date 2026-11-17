@@ -8,7 +8,7 @@ cd "$(dirname "$0")/../backend"
 read -s "TOKEN?Jeton du bot Telegram : "; echo
 API="https://api.telegram.org/bot$TOKEN"
 
-UPDATES=$(curl -sS --max-time 20 "$API/getUpdates")
+UPDATES=$(curl -sS --max-time 20 "$API/getUpdates" || true)
 case "$UPDATES" in
   '{"ok":true'*) ;;
   *'"error_code":401'*) echo "Jeton refusé par Telegram : recopiez-le depuis BotFather (/token), sans espace." >&2; exit 1 ;;
