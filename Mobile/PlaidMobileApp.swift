@@ -9,6 +9,8 @@ struct PlaidMobileApp: App {
     @State private var playback: PlaybackCoordinator
     @State private var auth: AuthService
     @State private var syncEngine: CloudSyncEngine
+    @State private var entitlements: EntitlementStore
+    @State private var downloads: DownloadStore
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -27,6 +29,8 @@ struct PlaidMobileApp: App {
         _extensions = State(initialValue: extensions)
         _auth = State(initialValue: auth)
         _syncEngine = State(initialValue: CloudSyncEngine(auth: auth, profiles: profiles, library: library, extensions: extensions))
+        _entitlements = State(initialValue: EntitlementStore(auth: auth))
+        _downloads = State(initialValue: DownloadStore())
     }
 
     var body: some Scene {
@@ -38,9 +42,14 @@ struct PlaidMobileApp: App {
                 .environment(playback)
                 .environment(auth)
                 .environment(syncEngine)
+                .environment(entitlements)
+                .environment(downloads)
                 .preferredColorScheme(.dark)
                 .tint(Theme.Palette.accent)
-                .task { await syncEngine.sync() }
+                .task {
+                    await syncEngine.sync()
+                    await entitlements.loadProducts()
+                }
                 // Plan and extensions change elsewhere (portal, Apple TV): refresh on foreground and every minute.
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }

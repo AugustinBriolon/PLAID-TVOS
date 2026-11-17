@@ -38,10 +38,11 @@ struct PlayerView: View {
             }
             .buttonStyle(SurfaceButtonStyle())
             .focused($focus, equals: .surface)
-            .disabled(panel != nil)
             .onMoveCommand(perform: handleMove)
             // Without this the full-screen surface also sits "below" the buttons and steals their focus.
+            // Keep the surface hittable while the track panel is open so a click beside it dismisses options.
             .padding(.bottom, isOverlayVisible ? Self.controlsBandHeight : 0)
+            .padding(.leading, panel == nil ? 0 : 580)
             .transaction { $0.animation = nil }
             .ignoresSafeArea()
 
@@ -72,7 +73,7 @@ struct PlayerView: View {
             .allowsHitTesting(isOverlayVisible)
 
             if panel != nil {
-                TrackPanelView(engine: engine, focus: $focus)
+                TrackPanelView(engine: engine, focus: $focus) { interact() }
                     .padding(.leading, Theme.Spacing.gutter)
                     .padding(.bottom, Self.controlsBandHeight + Theme.Spacing.m)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -106,18 +107,32 @@ struct PlayerView: View {
         .onChange(of: engine.playedSeconds >= 20) { _, stable in
             if stable { thumbnails.startPrefetch(duration: engine.duration, around: engine.currentTime) }
         }
+        // Moving between track rows is an interaction: keep the options visible while browsing.
+        .onChange(of: focus) { _, newFocus in
+            if panel != nil, newFocus != .surface { lastInteraction = Date() }
+        }
         .onPlayPauseCommand(perform: primaryAction)
         .onExitCommand(perform: handleExit)
         .task(id: lastInteraction) {
             // A newer interaction cancels this task: it must not hide anything then.
             do { try await Task.sleep(for: .seconds(5)) } catch { return }
-            if engine.phase == .playing && surfaceFocused && !scrubber.isActive { controlsVisible = false }
+            guard engine.phase == .playing, !scrubber.isActive else { return }
+            // Options and transport share the same idle timeout; a click beside the panel also peels it.
+            if panel != nil || surfaceFocused {
+                panel = nil
+                controlsVisible = false
+                focus = .surface
+            }
         }
     }
 
     // MARK: Remote
 
     private func primaryAction() {
+        if panel != nil {
+            closePanel()
+            return
+        }
         if let target = scrubber.commit() {
             engine.seek(to: target)
             engine.play()
@@ -128,6 +143,10 @@ struct PlayerView: View {
     }
 
     private func handleMove(_ direction: MoveCommandDirection) {
+        if panel != nil {
+            interact()
+            return
+        }
         switch direction {
         case .left, .right:
             // Circling the ring also emits arrow moves; the jog already handles that gesture.
@@ -186,7 +205,7 @@ struct PlayerView: View {
 
     private func openPanel(_ column: TrackColumn) {
         panel = column
-        controlsVisible = true
+        interact()
         let tracks = column == .audio ? engine.audioTracks : engine.subtitleTracks
         let selected = column == .audio ? engine.selectedAudioID : engine.selectedSubtitleID
         // Subtitles can be off (-1); audio falls back to its first track.

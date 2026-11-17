@@ -5,7 +5,12 @@ struct MobileHomeView: View {
     @State private var model: HomeViewModel
     @State private var showsSettings = false
     @State private var showsSignIn = false
+    @State private var showsProfiles = false
     @Environment(AuthService.self) private var auth
+    @Environment(ProfileStore.self) private var profiles
+    @Environment(LibraryStore.self) private var library
+    @Environment(PlaybackCoordinator.self) private var playback
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     init(scope: MediaType?) {
         _model = State(initialValue: HomeViewModel(scope: scope))
@@ -17,12 +22,19 @@ struct MobileHomeView: View {
                 if let billboard = model.billboard {
                     PosterLink(item: billboard, context: "billboard") { MobileBillboard(item: billboard) }
                 }
+                MobileContinueShelf(entries: library.continueWatching(type: model.scope)) { entry in
+                    Task { await playback.play(item: entry.item, video: entry.video) }
+                } onRemove: { entry in
+                    library.removeFromContinueWatching(titleID: entry.item.id)
+                }
                 MobileShelf(title: model.top10Title, items: model.top10)
                 MobileShelf(title: "Actuellement au cinéma", items: model.nowPlaying)
                 MobileShelf(title: "Tendances de la semaine", items: model.trendingWeek)
                 ForEach(model.shelves) { MobileShelf(title: $0.title, items: $0.items) }
             }
             .padding(.bottom, Theme.Spacing.xl)
+            .frame(maxWidth: sizeClass == .regular ? 1100 : .infinity)
+            .frame(maxWidth: .infinity)
         }
         .overlay { MobileLoadOverlay(state: model.state) }
         .ignoresSafeArea(edges: .top)
@@ -30,11 +42,24 @@ struct MobileHomeView: View {
         .fullScreenCover(isPresented: $showsSignIn) {
             MobileSignInView(dismissTitle: "Fermer") { showsSignIn = false }
         }
+        .fullScreenCover(isPresented: $showsProfiles) {
+            MobileProfilesView { showsProfiles = false }
+        }
         // A real toolbar button: an overlay above the billboard link let taps fall through to the poster.
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                if auth.isAuthenticated {
+                    Button {
+                        showsProfiles = true
+                    } label: {
+                        ProfileAvatarView(avatar: profiles.active.avatar, size: 28)
+                    }
+                    .accessibilityLabel("Profils")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
-                Button(auth.isAuthenticated ? "Réglages" : "Se connecter", systemImage: AppTab.profiles.symbol) {
+                Button(auth.isAuthenticated ? "Réglages" : "Se connecter", systemImage: auth.isAuthenticated ? AppTab.settings.symbol : AppTab.profiles.symbol) {
                     if auth.isAuthenticated { showsSettings = true } else { showsSignIn = true }
                 }
             }
@@ -45,24 +70,121 @@ struct MobileHomeView: View {
 
 private struct MobileBillboard: View {
     let item: MediaItem
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        // A phone is held upright: the poster fills it, a 16:9 backdrop would be cropped to a sliver.
-        // In an overlay so a wide image never widens the page beyond the screen.
+        // Phone: upright poster. iPad: wide backdrop so the first viewport uses the tablet width.
+        let height: CGFloat = sizeClass == .regular ? 420 : 520
+        let url = sizeClass == .regular ? (item.backgroundURL ?? item.posterURL) : (item.posterURL ?? item.backgroundURL)
         Color.clear
-            .frame(height: 520)
-            .overlay { RemoteImage(url: item.posterURL ?? item.backgroundURL, maxPixel: 1600) }
+            .frame(height: height)
+            .overlay { RemoteImage(url: url, maxPixel: 1600) }
             .clipped()
             .overlay(alignment: .bottomLeading) {
-                Text(item.name)
-                    .font(.largeTitle.weight(.black))
-                    .foregroundStyle(Theme.Palette.textPrimary)
-                    .padding(Theme.Spacing.m)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(LinearGradient(colors: [.clear, Theme.Palette.canvas], startPoint: .top, endPoint: .bottom))
+                LogoTitle(
+                    name: item.name,
+                    logoURL: item.logoURL,
+                    maxSize: sizeClass == .regular ? CGSize(width: 420, height: 140) : CGSize(width: 280, height: 96),
+                    font: .largeTitle.weight(.black)
+                )
+                .padding(Theme.Spacing.m)
+                .frame(maxWidth: sizeClass == .regular ? 640 : .infinity, alignment: .leading)
+                .background(LinearGradient(colors: [.clear, Theme.Palette.canvas], startPoint: .top, endPoint: .bottom))
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(item.name)
+    }
+}
+
+/// Horizontal « Reprendre la lecture »: same data as the Apple TV row, synced via `LibraryStore`.
+struct MobileContinueShelf: View {
+    let entries: [PlaybackProgress]
+    let onPlay: (PlaybackProgress) -> Void
+    var onRemove: ((PlaybackProgress) -> Void)?
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        if !entries.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text("Reprendre la lecture")
+                    .font(.headline)
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .padding(.horizontal, Theme.Spacing.m)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: Theme.Spacing.s) {
+                        ForEach(entries) { entry in
+                            Button { onPlay(entry) } label: {
+                                MobileContinueCard(entry: entry, wide: sizeClass == .regular)
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button("Retirer de Reprendre la lecture", systemImage: "xmark.circle", role: .destructive) {
+                                    onRemove?(entry)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Theme.Spacing.m)
+                }
+            }
+        }
+    }
+}
+
+private struct MobileContinueCard: View {
+    let entry: PlaybackProgress
+    var wide = false
+
+    private var width: CGFloat { wide ? 280 : 220 }
+    private var height: CGFloat { wide ? 158 : 124 }
+
+    var body: some View {
+        RemoteImage(
+            url: entry.video?.thumbnailURL ?? entry.item.backgroundURL ?? entry.item.posterURL,
+            maxPixel: 800
+        )
+        .frame(width: width, height: height)
+        .overlay(alignment: .bottomLeading) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                Text(entry.item.name)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                if let video = entry.video {
+                    Text("\(video.code) · \(video.cleanName ?? "")")
+                        .font(.caption)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                        .lineLimit(1)
+                }
+                MobileProgressTrack(fraction: entry.fraction)
+                    .padding(.top, Theme.Spacing.xxs)
+            }
+            .foregroundStyle(Theme.Palette.textPrimary)
+            .padding(Theme.Spacing.s)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
+            )
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(entry.item.name)
+    }
+}
+
+/// Compact red progress track shared by continue-watching cards and the title page.
+struct MobileProgressTrack: View {
+    let fraction: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.Palette.track)
+                Capsule().fill(Theme.Palette.accent)
+                    .frame(width: proxy.size.width * min(max(fraction, 0), 1))
+            }
+        }
+        .frame(height: 4)
+        .accessibilityLabel("Progression \(Int(fraction * 100)) %")
     }
 }
 
@@ -92,10 +214,13 @@ struct MobileShelf: View {
 
 struct MobilePoster: View {
     let item: MediaItem
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        RemoteImage(url: item.posterURL, maxPixel: 400)
-            .frame(width: 112, height: 168)
+        let width: CGFloat = sizeClass == .regular ? 152 : 112
+        let height: CGFloat = sizeClass == .regular ? 228 : 168
+        RemoteImage(url: item.posterURL, maxPixel: sizeClass == .regular ? 600 : 400)
+            .frame(width: width, height: height)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
             .accessibilityLabel(item.name)
     }

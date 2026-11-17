@@ -8,6 +8,7 @@ struct MobileSignInView: View {
 
     @Environment(AuthService.self) private var auth
     @Environment(CloudSyncEngine.self) private var syncEngine
+    @Environment(ProfileStore.self) private var profiles
 
     private enum Mode { case signIn, register }
     private enum Field { case email, password }
@@ -138,6 +139,8 @@ struct MobileSignInView: View {
                 }
                 password = ""
                 await syncEngine.sync()
+                // Same as the Apple TV pairing sheet: ask who is watching after the household lands.
+                profiles.requestProfilePicker()
             } catch {
                 errorMessage = error.localizedDescription
             }

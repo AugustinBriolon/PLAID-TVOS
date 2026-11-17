@@ -1,6 +1,13 @@
 import Foundation
 import Observation
 
+/// Optional track prefs for offline downloads (otherwise the player uses AppPreferences).
+struct PlaybackTrackPreferences: Equatable, Sendable {
+    var audioLanguage: String
+    var subtitleLanguage: String
+    var subtitleMode: SubtitlePreferenceMode
+}
+
 /// One playback: a title (and episode), the ordered streams to try, and where to resume.
 struct PlaybackSession: Identifiable, Equatable {
     let id = UUID()
@@ -9,6 +16,7 @@ struct PlaybackSession: Identifiable, Equatable {
     let episodes: [VideoItem]
     let candidates: [StreamItem]
     let resumePosition: Double?
+    var trackPreferences: PlaybackTrackPreferences? = nil
 
     var videoID: String { video?.id ?? item.id }
     var nextEpisode: VideoItem? { video.flatMap { episodes.episode(after: $0) } }
@@ -74,6 +82,34 @@ final class PlaybackCoordinator {
         session = PlaybackSession(
             item: item, video: target, episodes: allEpisodes,
             candidates: candidates, resumePosition: resume
+        )
+    }
+
+    /// Plays a finished offline download from a local file URL.
+    func playDownload(
+        item: MediaItem,
+        video: VideoItem?,
+        fileURL: URL,
+        episodes: [VideoItem] = [],
+        audioLanguage: String,
+        subtitleLanguage: String,
+        subtitleMode: SubtitlePreferenceMode
+    ) {
+        guard !isResolving else { return }
+        if session != nil { close() }
+        let local = StreamItem(name: item.name, title: "Téléchargement", url: fileURL.absoluteString)
+        let resume = library.resumePosition(for: video?.id ?? item.id)
+        session = PlaybackSession(
+            item: item,
+            video: video,
+            episodes: episodes,
+            candidates: [local],
+            resumePosition: resume,
+            trackPreferences: PlaybackTrackPreferences(
+                audioLanguage: audioLanguage,
+                subtitleLanguage: subtitleLanguage,
+                subtitleMode: subtitleMode
+            )
         )
     }
 

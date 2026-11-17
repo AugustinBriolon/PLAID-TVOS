@@ -3,22 +3,41 @@ import SwiftUI
 /// Settings for a signed-in account: the Apple TV's pages (`SettingsSection`), as a touch list with sub-pages.
 struct MobileSettingsView: View {
     @Environment(AuthService.self) private var auth
+    @Environment(ProfileStore.self) private var profiles
     @Environment(\.dismiss) private var dismiss
+    @State private var showsProfiles = false
+    @State private var showsPaywall = false
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
                     HStack(spacing: Theme.Spacing.s) {
-                        Image(systemName: "person.crop.circle.fill")
-                            .font(.system(size: 44))
-                            .foregroundStyle(Theme.Palette.textSecondary)
+                        ProfileAvatarView(avatar: profiles.active.avatar, size: 44)
                         VStack(alignment: .leading) {
                             Text(auth.accountEmail ?? "").font(.headline)
-                            Text("Offre \(MobileSettingsView.planName(auth.plan))").font(.subheadline).foregroundStyle(Theme.Palette.textSecondary)
+                            Text("Offre \(MobileSettingsView.planName(auth.plan)) · \(profiles.active.name)")
+                                .font(.subheadline).foregroundStyle(Theme.Palette.textSecondary)
                         }
                     }
                     .padding(.vertical, Theme.Spacing.xxs)
+                    Button {
+                        showsProfiles = true
+                    } label: {
+                        Label("Changer de profil", systemImage: AppTab.profiles.symbol)
+                    }
+                    Button {
+                        showsPaywall = true
+                    } label: {
+                        Label("Offres et abonnement", systemImage: "sparkles")
+                    }
+                }
+                Section {
+                    NavigationLink {
+                        MobileDownloadsView()
+                    } label: {
+                        Label("Téléchargements", systemImage: "arrow.down.circle")
+                    }
                 }
                 Section {
                     ForEach(SettingsSection.allCases) { section in
@@ -35,6 +54,12 @@ struct MobileSettingsView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }
             }
             .onChange(of: auth.isAuthenticated) { _, signedIn in if !signedIn { dismiss() } }
+            .fullScreenCover(isPresented: $showsProfiles) {
+                MobileProfilesView { showsProfiles = false }
+            }
+            .fullScreenCover(isPresented: $showsPaywall) {
+                MobileSubscriptionPaywallView()
+            }
         }
     }
 

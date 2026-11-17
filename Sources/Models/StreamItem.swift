@@ -81,11 +81,11 @@ public struct StreamItem: Codable, Identifiable, Hashable, Sendable {
 
     // MARK: Playability
 
-    /// Only direct HTTP(S) links can be opened by the player (no torrent engine).
+    /// Direct HTTP(S) links, plus local `file://` downloads for offline playback (no torrent engine).
     public var playableURL: URL? {
-        guard let url, let parsed = URL(string: url), ["http", "https"].contains(parsed.scheme?.lowercased()) else {
-            return nil
-        }
+        guard let url, let parsed = URL(string: url) else { return nil }
+        let scheme = parsed.scheme?.lowercased()
+        guard scheme == "http" || scheme == "https" || scheme == "file" else { return nil }
         return parsed
     }
 

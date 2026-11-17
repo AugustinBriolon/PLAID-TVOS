@@ -1,71 +1,168 @@
 import SwiftUI
 
 /// Touch player over the Apple TV app's `PlayerController` (candidate fallback, resume, default tracks, next episode).
+/// Controls follow the same UX as the TV player: tap empty space to hide, auto-hide after idle playback.
 struct MobilePlayerView: View {
     @Environment(PlaybackCoordinator.self) private var playback
     @State private var controller: PlayerController?
     @State private var controlsVisible = true
+    @State private var lastInteraction = Date()
     /// Position under the finger while the slider is dragged; the engine seeks once on release.
     @State private var scrubPosition: Double?
+
+    private static let autoHideDelay: Duration = .seconds(5)
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let controller {
+                // VLC's UIView eats touches: never attach gestures to the video surface itself.
                 MobileVideoSurface(view: controller.engine.videoView)
                     .ignoresSafeArea()
-                    .onTapGesture { withAnimation { controlsVisible.toggle() } }
-                if controller.engine.phase == .opening { ProgressView().controlSize(.large).tint(.white) }
-                if controlsVisible { controls(controller) }
+                    .allowsHitTesting(false)
+
+                // Always above the video so a tap can show controls again after they hide.
+                Color.clear
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture { toggleControls() }
+
+                if controller.engine.phase == .opening {
+                    ProgressView().controlSize(.large).tint(.white)
+                        .allowsHitTesting(false)
+                }
+                if controlsVisible {
+                    controls(controller)
+                }
             }
         }
         .persistentSystemOverlays(.hidden)
+        .statusBarHidden(controlsVisible == false)
         .task(id: playback.session?.id) {
             guard let session = playback.session else { return }
             let controller = controller ?? PlayerController(playback: playback)
             self.controller = controller
             controller.load(session)
+            interact()
+        }
+        .task(id: lastInteraction) {
+            do { try await Task.sleep(for: Self.autoHideDelay) } catch { return }
+            guard let engine = controller?.engine else { return }
+            if engine.phase == .playing, scrubPosition == nil {
+                withAnimation(.easeOut(duration: 0.2)) { controlsVisible = false }
+            }
         }
         .onDisappear { controller?.close() }
     }
 
     private func controls(_ controller: PlayerController) -> some View {
         let engine = controller.engine
-        return VStack {
-            HStack {
-                Button("Fermer", systemImage: "xmark") { controller.close() }
-                    .labelStyle(.iconOnly)
-                VStack(alignment: .leading) {
-                    Text(controller.session?.item.name ?? "").font(.headline)
-                    if let subtitle = controller.session?.subtitle { Text(subtitle).font(.caption) }
-                }
-                Spacer()
-                trackMenu("Audio", symbol: "speaker.wave.2", tracks: engine.audioTracks, selected: engine.selectedAudioID, select: engine.selectAudio)
-                trackMenu("Sous-titres", symbol: "captions.bubble", tracks: engine.subtitleTracks, selected: engine.selectedSubtitleID, select: engine.selectSubtitle)
-            }
-            Spacer()
-            HStack(spacing: Theme.Spacing.xl) {
-                Button("Reculer de 10 secondes", systemImage: "gobackward.10") { engine.seek(to: engine.currentTime - 10) }
-                Button(engine.phase == .paused ? "Lecture" : "Pause", systemImage: engine.phase == .paused ? "play.fill" : "pause.fill") {
-                    engine.togglePlayPause()
-                }
-                .font(.system(size: 44))
-                Button("Avancer de 10 secondes", systemImage: "goforward.10") { engine.seek(to: engine.currentTime + 10) }
-            }
-            .labelStyle(.iconOnly)
-            .font(.title)
-            Spacer()
-            if controller.showsNextEpisode, let next = controller.nextEpisode {
-                Button("Épisode suivant · \(next.code)", systemImage: "forward.end.fill") { controller.playNextEpisode() }
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            timeline(engine)
+        return VStack(spacing: 0) {
+            topBar(controller)
+            Spacer(minLength: 0).allowsHitTesting(false)
+            transport(engine)
+            Spacer(minLength: 0).allowsHitTesting(false)
+            bottomBar(controller, engine: engine)
         }
         .padding()
         .foregroundStyle(.white)
         .tint(.white)
+        // Visual dim only: must not steal taps from the chrome or the clear toggle underneath.
         .background(Color.black.opacity(0.45).ignoresSafeArea().allowsHitTesting(false))
+    }
+
+    private func topBar(_ controller: PlayerController) -> some View {
+        HStack(spacing: Theme.Spacing.s) {
+            Button {
+                controller.close()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Fermer")
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(controller.session?.item.name ?? "").font(.headline)
+                if let subtitle = controller.session?.subtitle {
+                    Text(subtitle).font(.caption)
+                }
+            }
+            .allowsHitTesting(false)
+
+            Spacer(minLength: 0).allowsHitTesting(false)
+
+            trackMenu(
+                "Audio",
+                symbol: "speaker.wave.2",
+                tracks: controller.engine.audioTracks,
+                selected: controller.engine.selectedAudioID,
+                select: controller.engine.selectAudio
+            )
+            trackMenu(
+                "Sous-titres",
+                symbol: "captions.bubble",
+                tracks: controller.engine.subtitleTracks,
+                selected: controller.engine.selectedSubtitleID,
+                select: controller.engine.selectSubtitle
+            )
+        }
+    }
+
+    private func transport(_ engine: VLCPlayerEngine) -> some View {
+        HStack(spacing: Theme.Spacing.xl) {
+            Button {
+                engine.seek(to: engine.currentTime - 10)
+                interact()
+            } label: {
+                Image(systemName: "gobackward.10")
+                    .font(.title)
+                    .frame(width: 56, height: 56)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Reculer de 10 secondes")
+
+            Button {
+                engine.togglePlayPause()
+                interact()
+            } label: {
+                Image(systemName: engine.phase == .paused ? "play.fill" : "pause.fill")
+                    .font(.system(size: 44))
+                    .frame(width: 64, height: 64)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(engine.phase == .paused ? "Lecture" : "Pause")
+
+            Button {
+                engine.seek(to: engine.currentTime + 10)
+                interact()
+            } label: {
+                Image(systemName: "goforward.10")
+                    .font(.title)
+                    .frame(width: 56, height: 56)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Avancer de 10 secondes")
+        }
+    }
+
+    private func bottomBar(_ controller: PlayerController, engine: VLCPlayerEngine) -> some View {
+        VStack(spacing: Theme.Spacing.s) {
+            if controller.showsNextEpisode, let next = controller.nextEpisode {
+                Button("Épisode suivant · \(next.code)", systemImage: "forward.end.fill") {
+                    controller.playNextEpisode()
+                    interact()
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            timeline(engine)
+        }
     }
 
     private func timeline(_ engine: VLCPlayerEngine) -> some View {
@@ -76,9 +173,14 @@ struct MobilePlayerView: View {
                 value: Binding(get: { shown }, set: { scrubPosition = $0 }),
                 in: 0...max(engine.duration, 1)
             ) { editing in
-                guard !editing, let target = scrubPosition else { return }
+                if editing {
+                    interact()
+                    return
+                }
+                guard let target = scrubPosition else { return }
                 engine.seek(to: target)
                 scrubPosition = nil
+                interact()
             }
             .disabled(engine.duration <= 0)
             .accessibilityLabel("Position de lecture")
@@ -87,17 +189,44 @@ struct MobilePlayerView: View {
         .font(.caption.monospacedDigit())
     }
 
-    private func trackMenu(_ title: String, symbol: String, tracks: [MediaTrack], selected: Int32, select: @escaping (Int32) -> Void) -> some View {
+    private func trackMenu(
+        _ title: String,
+        symbol: String,
+        tracks: [MediaTrack],
+        selected: Int32,
+        select: @escaping (Int32) -> Void
+    ) -> some View {
         Menu {
-            Picker(title, selection: Binding(get: { selected }, set: select)) {
+            Picker(title, selection: Binding(
+                get: { selected },
+                set: { select($0); interact() }
+            )) {
                 ForEach(tracks) { Text($0.name).tag($0.id) }
             }
         } label: {
-            Label(title, systemImage: symbol).labelStyle(.iconOnly)
+            Image(systemName: symbol)
+                .font(.title3)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .disabled(tracks.isEmpty)
-        .font(.title3)
-        .padding(.leading, Theme.Spacing.s)
+    }
+
+    private func toggleControls() {
+        if controlsVisible {
+            hideControls()
+        } else {
+            interact()
+        }
+    }
+
+    private func hideControls() {
+        withAnimation(.easeOut(duration: 0.2)) { controlsVisible = false }
+    }
+
+    private func interact() {
+        withAnimation(.easeOut(duration: 0.2)) { controlsVisible = true }
+        lastInteraction = Date()
     }
 
     static func format(_ seconds: Double) -> String {

@@ -118,9 +118,10 @@ final class PlayerController {
     private func applyDefaultTracksIfNeeded() {
         guard !appliedDefaultTracks, !engine.audioTracks.isEmpty else { return }
         appliedDefaultTracks = true
-        let audioLang = preferences.preferredAudioLanguage
-        let subLang = preferences.preferredSubtitleLanguage
-        let subMode = preferences.subtitleMode
+        let prefs = session?.trackPreferences
+        let audioLang = prefs?.audioLanguage ?? preferences.preferredAudioLanguage
+        let subLang = prefs?.subtitleLanguage ?? preferences.preferredSubtitleLanguage
+        let subMode = prefs?.subtitleMode ?? preferences.subtitleMode
 
         let audio = TrackSelector.preferredAudio(engine.audioTracks, language: audioLang)
         if let audio, audio.id != engine.selectedAudioID { engine.selectAudio(audio.id) }

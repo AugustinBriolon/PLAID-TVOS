@@ -17,13 +17,21 @@ enum TrackColumn: Equatable {
 struct TrackPanelView: View {
     let engine: VLCPlayerEngine
     let focus: FocusState<PlayerFocus?>.Binding
+    /// Keeps the shared player idle timer alive while browsing or picking tracks.
+    var onInteract: () -> Void = {}
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.l) {
             column("Audio", symbol: "speaker.wave.2", tracks: engine.audioTracks, selected: engine.selectedAudioID,
-                   allowsOff: false, focusValue: { .audioTrack($0) }) { engine.selectAudio($0) }
+                   allowsOff: false, focusValue: { .audioTrack($0) }) {
+                engine.selectAudio($0)
+                onInteract()
+            }
             column("Sous-titres", symbol: "captions.bubble", tracks: engine.subtitleTracks, selected: engine.selectedSubtitleID,
-                   allowsOff: true, focusValue: { .subtitleTrack($0) }) { engine.selectSubtitle($0) }
+                   allowsOff: true, focusValue: { .subtitleTrack($0) }) {
+                engine.selectSubtitle($0)
+                onInteract()
+            }
         }
         .padding(Theme.Spacing.l)
         // Solid, not a blur material: blurring live video is expensive on the Apple TV HD.

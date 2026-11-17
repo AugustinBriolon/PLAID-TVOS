@@ -1,6 +1,7 @@
 #!/usr/bin/env swift
 // Generates the tvOS brand assets (layered app icon, App Store icon, Top Shelf images) into
-// Sources/Assets.xcassets. Usage: swift scripts/generate-brand-assets.swift
+// Sources/Assets.xcassets, plus the iOS/iPad AppIcon into Mobile/Assets.xcassets.
+// Usage: swift scripts/generate-brand-assets.swift
 // One drawing description, rendered at every size the asset catalog needs (ADR 0013).
 import AppKit
 import CoreGraphics
@@ -174,4 +175,24 @@ write([
     "info": info,
 ], to: brand.appendingPathComponent("Contents.json"))
 
+// MARK: iOS / iPad single-size App Icon in the same catalog (PlaidMobile links Sources/Assets.xcassets).
+let appIcon = root.appendingPathComponent("AppIcon.appiconset")
+try? FileManager.default.removeItem(at: appIcon)
+try! FileManager.default.createDirectory(at: appIcon, withIntermediateDirectories: true)
+let iosIcon = render(width: 1024, height: 1024, opaque: true) { c, size in
+    drawBackground(c, size)
+    let center = CGPoint(x: size.width / 2, y: size.height / 2)
+    let markHeight = size.height * 0.72
+    drawMark(c, center: center, height: markHeight)
+    drawDot(c, center: center, height: markHeight)
+}
+try! iosIcon.write(to: appIcon.appendingPathComponent("AppIcon.png"))
+write([
+    "images": [
+        ["filename": "AppIcon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"],
+    ],
+    "info": info,
+], to: appIcon.appendingPathComponent("Contents.json"))
+
 print("Brand assets written to \(root.path)")
+print("iOS AppIcon written to \(appIcon.path)")

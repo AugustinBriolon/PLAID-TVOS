@@ -4,6 +4,12 @@ import SwiftUI
 struct MobileRootView: View {
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(AuthService.self) private var auth
+    @Environment(ProfileStore.self) private var profiles
+    @Environment(LibraryStore.self) private var library
+    @Environment(ExtensionStore.self) private var extensions
+    @Environment(CloudSyncEngine.self) private var syncEngine
+
+    @State private var showsProfiles = false
 
     var body: some View {
         @Bindable var playback = playback
@@ -31,6 +37,11 @@ struct MobileRootView: View {
         .fullScreenCover(isPresented: Binding(get: { auth.showsWelcome }, set: { if !$0 { auth.dismissWelcome() } })) {
             MobileSignInView(dismissTitle: "Plus tard") { auth.dismissWelcome() }
         }
+        .fullScreenCover(isPresented: $showsProfiles) {
+            MobileProfilesView {
+                showsProfiles = false
+            }
+        }
         .alert("Lecture impossible", isPresented: Binding(
             get: { playback.errorMessage != nil },
             set: { if !$0 { playback.errorMessage = nil } }
@@ -38,6 +49,25 @@ struct MobileRootView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(playback.errorMessage ?? "")
+        }
+        // Each profile has its own list and progress: follow the active one.
+        .onChange(of: profiles.activeID) { _, id in
+            library.switchProfile(to: id)
+            extensions.switchProfile(to: id)
+            syncEngine.triggerPushDebounced()
+        }
+        .onChange(of: profiles.profiles) {
+            syncEngine.triggerPushDebounced()
+        }
+        .onChange(of: library.syncRevision) {
+            syncEngine.triggerPushDebounced()
+        }
+        .onChange(of: auth.isAuthenticated) { _, signedIn in
+            if !signedIn { playback.close() }
+        }
+        // The account's profiles replaced this device's first-launch profile, or sign-in asked who is watching.
+        .onChange(of: profiles.adoptionCount) {
+            showsProfiles = true
         }
     }
 
@@ -99,12 +129,15 @@ struct PosterLink<Label: View>: View {
 struct MobilePosterGrid: View {
     let items: [MediaItem]
     let context: String
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var minimum: CGFloat { sizeClass == .regular ? 140 : 104 }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: Theme.Spacing.s)], spacing: Theme.Spacing.s) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: Theme.Spacing.s)], spacing: Theme.Spacing.s) {
             ForEach(items) { item in
                 PosterLink(item: item, context: context) {
-                    RemoteImage(url: item.posterURL, maxPixel: 400)
+                    RemoteImage(url: item.posterURL, maxPixel: sizeClass == .regular ? 600 : 400)
                         .aspectRatio(2 / 3, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
                         .accessibilityLabel(item.name)

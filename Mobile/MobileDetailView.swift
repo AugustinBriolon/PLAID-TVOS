@@ -5,7 +5,15 @@ struct MobileDetailView: View {
     @State private var model: DetailViewModel
     @Environment(LibraryStore.self) private var library
     @Environment(PlaybackCoordinator.self) private var playback
+    @Environment(ExtensionStore.self) private var extensions
+    @Environment(DownloadStore.self) private var downloads
     @Environment(\.openURL) private var openURL
+
+    @State private var sourcePicker: MobileSourcePickerTarget?
+    @State private var pickedStream: (target: MobileSourcePickerTarget, stream: StreamItem)?
+    @State private var downloadTarget: MobileSourcePickerTarget?
+    @State private var downloadStream: StreamItem?
+    @State private var showsDownloadConfirm = false
 
     init(item: MediaItem) {
         _model = State(initialValue: DetailViewModel(item: item))
@@ -13,12 +21,30 @@ struct MobileDetailView: View {
 
     private var summary: MediaItem { model.summary }
     private var isInMyList: Bool { library.isInMyList(anyOf: model.idAliases) }
+    private var resume: PlaybackProgress? {
+        library.resumeEntry(forTitle: model.summary.id, aliases: model.idAliases)
+    }
+    private var offline: DownloadRecord? {
+        downloads.record(forVideoID: resume?.video?.id ?? summary.id)
+            ?? downloads.record(forVideoID: summary.id)
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 header
                 VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                    if let resume, resume.position > 0 {
+                        HStack(spacing: Theme.Spacing.s) {
+                            MobileProgressTrack(fraction: resume.fraction)
+                            if let remaining = resume.remainingLabel {
+                                Text(remaining)
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.Palette.textSecondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
                     actions
                     if let description = summary.description, !description.isEmpty {
                         Text(description).font(.callout).foregroundStyle(Theme.Palette.textSecondary)
@@ -35,13 +61,50 @@ struct MobileDetailView: View {
         .ignoresSafeArea(edges: .top)
         .toolbarBackground(.hidden, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
-        .task { await model.loadIfNeeded(resumeSeason: nil) }
+        .toolbar { detailOverflowMenu }
+        .task {
+            await model.loadIfNeeded(resumeSeason: resume?.video?.season)
+            await model.checkAvailability(
+                extensions: extensions.activeURLs,
+                targetVideoID: resume?.video?.id,
+                device: .current
+            )
+        }
+        .sheet(item: $sourcePicker, onDismiss: handleSourcePickerDismiss) { target in
+            MobileStreamsView(
+                type: summary.type,
+                videoID: target.videoID,
+                title: target.title,
+                initialStreams: model.prefetchedStreams(for: target.videoID),
+                onDownload: { stream in
+                    downloadTarget = target
+                    downloadStream = stream
+                    sourcePicker = nil
+                },
+                onSelect: { stream in
+                    pickedStream = (target, stream)
+                }
+            )
+        }
+        .sheet(isPresented: $showsDownloadConfirm, onDismiss: {
+            downloadStream = nil
+            downloadTarget = nil
+        }) {
+            if let stream = downloadStream {
+                MobileDownloadConfirmView(
+                    item: summary,
+                    video: downloadTarget?.video,
+                    stream: stream
+                ) {
+                    showsDownloadConfirm = false
+                }
+            }
+        }
     }
 
     // MARK: - Header
 
     private var header: some View {
-        // The image sits in an overlay: a filling 16:9 backdrop must not widen the page beyond the screen.
         Color.clear
             .frame(height: 420)
             .overlay { RemoteImage(url: model.backdropURL ?? summary.posterURL, maxPixel: 1600, showsPlaceholder: false) }
@@ -54,9 +117,12 @@ struct MobileDetailView: View {
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                    Text(summary.name)
-                        .font(.largeTitle.weight(.black))
-                        .foregroundStyle(Theme.Palette.textPrimary)
+                    LogoTitle(
+                        name: summary.name,
+                        logoURL: summary.logoURL,
+                        maxSize: CGSize(width: 280, height: 96),
+                        font: .largeTitle.weight(.black)
+                    )
                     MobileMetaLine(item: summary)
                     if let genres = summary.genres, !genres.isEmpty {
                         Text(genres.prefix(3).joined(separator: " · "))
@@ -72,20 +138,99 @@ struct MobileDetailView: View {
 
     private var actions: some View {
         VStack(spacing: Theme.Spacing.s) {
+            if let offline, let url = downloads.localFileURL(for: offline) {
+                Button {
+                    playback.playDownload(
+                        item: offline.item,
+                        video: offline.video,
+                        fileURL: url,
+                        episodes: model.detail?.videos ?? [],
+                        audioLanguage: offline.preferredAudioLanguage,
+                        subtitleLanguage: offline.preferredSubtitleLanguage,
+                        subtitleMode: offline.subtitleMode
+                    )
+                } label: {
+                    Label("Lire le téléchargement", systemImage: "arrow.down.circle.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.Palette.match)
+                .foregroundStyle(.black)
+            }
             Button {
-                Task { await playback.play(item: summary, episodes: model.detail?.videos) }
+                Task {
+                    await playback.play(item: summary, video: resume?.video, episodes: model.detail?.videos)
+                }
             } label: {
-                Label("Lecture", systemImage: "play.fill").frame(maxWidth: .infinity)
+                Label(resume?.resumeButtonTitle ?? "Lecture", systemImage: "play.fill")
+                    .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .tint(Theme.Palette.textPrimary)
             .foregroundStyle(Theme.Palette.canvas)
             .disabled(playback.isResolving)
+
+            // Movies: sources + download live in the top-right overflow menu.
+            if summary.type == .series {
+                Button {
+                    openSources(video: resume?.video, title: summary.name)
+                } label: {
+                    Label(sourcesButtonTitle, systemImage: "list.bullet")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(Theme.Palette.textPrimary)
+            }
+
             secondaryActions
         }
         .controlSize(.large)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
+    }
+
+    @ToolbarContentBuilder
+    private var detailOverflowMenu: some ToolbarContent {
+        if summary.type == .movie {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button(sourcesButtonTitle, systemImage: "list.bullet") {
+                        openSources(video: resume?.video, title: summary.name)
+                    }
+                    Button("Télécharger", systemImage: "arrow.down.circle") {
+                        openSources(video: resume?.video, title: summary.name)
+                    }
+                    if let offline, let url = downloads.localFileURL(for: offline) {
+                        Button("Lire le téléchargement", systemImage: "arrow.down.circle.fill") {
+                            playback.playDownload(
+                                item: offline.item,
+                                video: offline.video,
+                                fileURL: url,
+                                episodes: model.detail?.videos ?? [],
+                                audioLanguage: offline.preferredAudioLanguage,
+                                subtitleLanguage: offline.preferredSubtitleLanguage,
+                                subtitleMode: offline.subtitleMode
+                            )
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Actions")
+            }
+        }
+    }
+
+    private var sourcesButtonTitle: String {
+        switch model.availability {
+        case .available(let playable, _): "Choisir une source (\(playable))"
+        case .checking: "Recherche de sources…"
+        default: "Choisir une source"
+        }
     }
 
     private var secondaryActions: some View {
@@ -121,16 +266,86 @@ struct MobileDetailView: View {
             .pickerStyle(.menu)
             .tint(Theme.Palette.textPrimary)
             ForEach(model.episodesInSelectedSeason) { episode in
-                Button {
-                    Task { await playback.play(item: summary, video: episode, episodes: model.episodes) }
-                } label: {
-                    MobileEpisodeRow(episode: episode)
+                HStack(alignment: .center, spacing: Theme.Spacing.s) {
+                    Button {
+                        Task { await playback.play(item: summary, video: episode, episodes: model.episodes) }
+                    } label: {
+                        MobileEpisodeRow(
+                            episode: episode,
+                            progress: library.progress(for: episode.id),
+                            isWatched: library.isWatched(episode.id)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    Menu {
+                        Button("Lecture", systemImage: "play.fill") {
+                            Task { await playback.play(item: summary, video: episode, episodes: model.episodes) }
+                        }
+                        Button("Choisir une source", systemImage: "list.bullet") {
+                            openSources(video: episode, title: "\(summary.name) · \(episode.code)")
+                        }
+                        Button("Télécharger", systemImage: "arrow.down.circle") {
+                            openSources(video: episode, title: "\(summary.name) · \(episode.code)")
+                        }
+                        if let offline = downloads.record(forVideoID: episode.id),
+                           let url = downloads.localFileURL(for: offline) {
+                            Button("Lire le téléchargement", systemImage: "arrow.down.circle.fill") {
+                                playback.playDownload(
+                                    item: offline.item,
+                                    video: offline.video,
+                                    fileURL: url,
+                                    episodes: model.episodes,
+                                    audioLanguage: offline.preferredAudioLanguage,
+                                    subtitleLanguage: offline.preferredSubtitleLanguage,
+                                    subtitleMode: offline.subtitleMode
+                                )
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.title3)
+                            .foregroundStyle(Theme.Palette.textSecondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
                 }
-                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, Theme.Spacing.m)
     }
+
+    private func openSources(video: VideoItem?, title: String) {
+        let videoID = video?.id ?? summary.id
+        sourcePicker = MobileSourcePickerTarget(videoID: videoID, title: title, video: video)
+    }
+
+    private func handleSourcePickerDismiss() {
+        if let picked = pickedStream {
+            pickedStream = nil
+            Task {
+                await playback.play(
+                    item: summary,
+                    video: picked.target.video,
+                    episodes: model.detail?.videos,
+                    preferred: picked.stream
+                )
+            }
+            return
+        }
+        if downloadStream != nil {
+            Task { @MainActor in
+                await Task.yield()
+                showsDownloadConfirm = true
+            }
+        }
+    }
+}
+
+struct MobileSourcePickerTarget: Identifiable {
+    let videoID: String
+    let title: String
+    var video: VideoItem?
+    var id: String { videoID }
 }
 
 /// Year, runtime and rating on one line.
@@ -153,6 +368,8 @@ private struct MobileMetaLine: View {
 
 private struct MobileEpisodeRow: View {
     let episode: VideoItem
+    var progress: PlaybackProgress?
+    var isWatched = false
 
     private var title: String {
         let number = (episode.number ?? episode.episode).map { "\($0). " } ?? ""
@@ -161,15 +378,29 @@ private struct MobileEpisodeRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.s) {
-            RemoteImage(url: episode.thumbnail.flatMap(URL.init(string:)), maxPixel: 400, placeholderSymbol: "tv")
-                .frame(width: 128, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
+            ZStack(alignment: .bottom) {
+                RemoteImage(url: episode.thumbnail.flatMap(URL.init(string:)), maxPixel: 400, placeholderSymbol: "tv")
+                    .frame(width: 128, height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
+                if let progress, !progress.isFinished, progress.position > 0 {
+                    MobileProgressTrack(fraction: progress.fraction)
+                        .padding(4)
+                } else if isWatched {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.white)
+                        .shadow(radius: 4)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                }
+            }
+            .frame(width: 128, height: 72)
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.Palette.textPrimary)
                 if let overview = episode.overview, !overview.isEmpty {
                     Text(overview).font(.caption).foregroundStyle(Theme.Palette.textTertiary).lineLimit(3)
                 }
             }
+            Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
     }
