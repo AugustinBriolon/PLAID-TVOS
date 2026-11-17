@@ -1,0 +1,259 @@
+import SwiftUI
+
+/// Settings for a signed-in account: the Apple TV's pages (`SettingsSection`), as a touch list with sub-pages.
+struct MobileSettingsView: View {
+    @Environment(AuthService.self) private var auth
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: Theme.Spacing.s) {
+                        Image(systemName: "person.crop.circle.fill")
+                            .font(.system(size: 44))
+                            .foregroundStyle(Theme.Palette.textSecondary)
+                        VStack(alignment: .leading) {
+                            Text(auth.accountEmail ?? "").font(.headline)
+                            Text("Offre \(MobileSettingsView.planName(auth.plan))").font(.subheadline).foregroundStyle(Theme.Palette.textSecondary)
+                        }
+                    }
+                    .padding(.vertical, Theme.Spacing.xxs)
+                }
+                Section {
+                    ForEach(SettingsSection.allCases) { section in
+                        NavigationLink {
+                            page(section).navigationTitle(section.title).navigationBarTitleDisplayMode(.inline)
+                        } label: {
+                            Label(section.title, systemImage: section.symbol)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Réglages")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }
+            }
+            .onChange(of: auth.isAuthenticated) { _, signedIn in if !signedIn { dismiss() } }
+        }
+    }
+
+    @ViewBuilder
+    private func page(_ section: SettingsSection) -> some View {
+        switch section {
+        case .account: MobileAccountSettings()
+        case .metadata: MobileMetadataSettings()
+        case .playback: MobilePlaybackSettings()
+        case .extensions: MobileExtensionSettings()
+        case .about: MobileAboutSettings()
+        }
+    }
+
+    static func planName(_ plan: PlaidPlan) -> String {
+        switch plan {
+        case .free: "Free"
+        case .pro: "Pro"
+        case .ultra: "Ultra"
+        }
+    }
+}
+
+// MARK: - Compte & synchronisation
+
+private struct MobileAccountSettings: View {
+    @Environment(AuthService.self) private var auth
+    @Environment(CloudSyncEngine.self) private var syncEngine
+    @State private var confirmsSignOut = false
+    @State private var confirmsDeletion = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        List {
+            Section("Compte") {
+                LabeledContent("E-mail", value: auth.accountEmail ?? "")
+                LabeledContent("Offre", value: MobileSettingsView.planName(auth.plan))
+            }
+            Section {
+                Button(syncEngine.isSyncing ? "Synchronisation…" : "Synchroniser maintenant") { Task { await syncEngine.sync() } }
+                    .disabled(syncEngine.isSyncing)
+            } header: {
+                Text("Synchronisation")
+            } footer: {
+                if let error = syncEngine.syncError {
+                    Text(error).foregroundStyle(Theme.Palette.accent)
+                } else if !auth.limits.cloudSync {
+                    Text("Ma liste et la progression restent sur cet appareil avec l’offre Free. Les extensions, elles, se synchronisent.")
+                } else if let date = syncEngine.lastSyncDate {
+                    Text("Dernière synchronisation \(date.formatted(.relative(presentation: .named))).")
+                }
+            }
+            Section {
+                ForEach(auth.devices) { device in
+                    HStack(spacing: Theme.Spacing.s) {
+                        Image(systemName: device.systemSymbol).frame(width: 28).foregroundStyle(Theme.Palette.textSecondary)
+                        VStack(alignment: .leading) {
+                            Text(device.name)
+                            Text([device.model, device.lastSeen.map { "vu \($0.formatted(.relative(presentation: .named)))" }]
+                                .compactMap { $0 }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(Theme.Palette.textSecondary)
+                        }
+                        Spacer()
+                        if device.isCurrent { Text("Cet appareil").font(.caption).foregroundStyle(Theme.Palette.info) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } header: {
+                Text("Appareils connectés")
+            } footer: {
+                Text("Pour déconnecter un appareil, ouvrez votre espace en ligne sur \(auth.portalHost).")
+            }
+            Section {
+                Button("Se déconnecter") { confirmsSignOut = true }
+                Button("Supprimer le compte", role: .destructive) { confirmsDeletion = true }
+            } footer: {
+                if let errorMessage { Text(errorMessage).foregroundStyle(Theme.Palette.accent) }
+            }
+        }
+        .task { await auth.refreshDevices() }
+        .confirmationDialog("Se déconnecter ?", isPresented: $confirmsSignOut, titleVisibility: .visible) {
+            Button("Se déconnecter", role: .destructive) {
+                // Token first, so nothing pushes the emptied household to the account.
+                auth.logout()
+                syncEngine.clearLocalHousehold()
+            }
+        } message: {
+            Text("Les profils, Ma liste et la progression de cet appareil seront retirés. Ils restent sur votre compte.")
+        }
+        .confirmationDialog("Supprimer définitivement le compte ?", isPresented: $confirmsDeletion, titleVisibility: .visible) {
+            Button("Supprimer le compte", role: .destructive) {
+                Task {
+                    do {
+                        try await auth.deleteAccount()
+                        syncEngine.clearLocalHousehold()
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
+                }
+            }
+        } message: {
+            Text("Profils, Ma liste, progression et appareils synchronisés seront effacés immédiatement. Cette action est définitive.")
+        }
+    }
+}
+
+// MARK: - Métadonnées, Lecture & audio
+
+private struct LanguagePicker: View {
+    let title: String
+    @Binding var code: String
+
+    var body: some View {
+        Picker(title, selection: $code) {
+            ForEach(SupportedLanguage.all) { Text($0.name).tag($0.code) }
+        }
+    }
+}
+
+private struct MobileMetadataSettings: View {
+    @State private var preferences = AppPreferences.shared
+
+    var body: some View {
+        List {
+            Section {
+                LanguagePicker(title: "Langue des métadonnées", code: $preferences.metadataLanguage)
+            } footer: {
+                Text("Titres, résumés et castings fournis par TMDB.")
+            }
+        }
+    }
+}
+
+private struct MobilePlaybackSettings: View {
+    @State private var preferences = AppPreferences.shared
+
+    var body: some View {
+        List {
+            Section {
+                LanguagePicker(title: "Langue audio préférée", code: $preferences.preferredAudioLanguage)
+            } footer: {
+                Text("Piste sonore choisie au lancement d’une vidéo.")
+            }
+            Section {
+                Picker("Activation des sous-titres", selection: $preferences.subtitleMode) {
+                    ForEach(SubtitlePreferenceMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                if preferences.subtitleMode != .off {
+                    LanguagePicker(title: "Langue des sous-titres", code: $preferences.preferredSubtitleLanguage)
+                }
+            } footer: {
+                Text(subtitleFooter)
+            }
+        }
+    }
+
+    private var subtitleFooter: String {
+        switch preferences.subtitleMode {
+        case .auto: "Sous-titres complets si l’audio est étranger, forcés si l’audio est déjà dans votre langue."
+        case .alwaysOn: "Sous-titres toujours activés dans votre langue, quel que soit l’audio."
+        case .off: "Aucun sous-titre par défaut ; ils restent activables pendant la lecture."
+        }
+    }
+}
+
+// MARK: - Extensions
+
+private struct MobileExtensionSettings: View {
+    @Environment(ExtensionStore.self) private var extensions
+    @Environment(AuthService.self) private var auth
+    @State private var preferences = AppPreferences.shared
+
+    var body: some View {
+        List {
+            Section {
+                Toggle(isOn: $preferences.showWatchProviders) {
+                    VStack(alignment: .leading) {
+                        Text("Disponibilité plateformes")
+                        Text("Netflix, Disney+, Prime… sur la fiche (JustWatch)").font(.caption).foregroundStyle(Theme.Palette.textSecondary)
+                    }
+                }
+            } header: {
+                Text("Incluse")
+            }
+            Section {
+                ForEach(extensions.urls, id: \.self) { url in
+                    Toggle(isOn: Binding(get: { extensions.isEnabled(url) }, set: { _ in extensions.toggle(url) })) {
+                        VStack(alignment: .leading) {
+                            Text(ExtensionStore.displayTitle(url))
+                            Text(ExtensionStore.maskedDisplay(url)).font(.caption).foregroundStyle(Theme.Palette.textSecondary)
+                        }
+                    }
+                }
+                if extensions.urls.isEmpty {
+                    Text("Aucune extension sur votre compte pour l’instant.").foregroundStyle(Theme.Palette.textSecondary)
+                }
+            } header: {
+                Text("Vos extensions")
+            } footer: {
+                Text("Ajoutez ou retirez vos extensions depuis votre espace compte sur \(auth.portalHost). Ici, vous les activez ou les masquez pour ce profil.")
+            }
+        }
+    }
+}
+
+// MARK: - À propos
+
+private struct MobileAboutSettings: View {
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("Version", value: "Plaid \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                LabeledContent("Moteur vidéo", value: "libVLC (MobileVLCKit)")
+                LabeledContent("Films et séries", value: "TMDB")
+                LabeledContent("Disponibilité plateformes", value: "JustWatch (via TMDB)")
+            } footer: {
+                // TMDB API terms require this notice wherever its data is shown.
+                Text("Ce produit utilise l’API TMDB sans être approuvé ni certifié par TMDB.")
+            }
+        }
+    }
+}

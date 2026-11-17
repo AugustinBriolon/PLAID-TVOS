@@ -3,7 +3,9 @@ import SwiftUI
 /// Touch home: the Apple TV app's rows (`HomeViewModel`), sized for a phone or a tablet.
 struct MobileHomeView: View {
     @State private var model: HomeViewModel
-    @State private var showsAccount = false
+    @State private var showsSettings = false
+    @State private var showsSignIn = false
+    @Environment(AuthService.self) private var auth
 
     init(scope: MediaType?) {
         _model = State(initialValue: HomeViewModel(scope: scope))
@@ -24,12 +26,17 @@ struct MobileHomeView: View {
         }
         .overlay { MobileLoadOverlay(state: model.state) }
         .ignoresSafeArea(edges: .top)
-        .sheet(isPresented: $showsAccount) { MobileAccountView() }
+        .sheet(isPresented: $showsSettings) { MobileSettingsView() }
+        .fullScreenCover(isPresented: $showsSignIn) {
+            MobileSignInView(dismissTitle: "Fermer") { showsSignIn = false }
+        }
         // A real toolbar button: an overlay above the billboard link let taps fall through to the poster.
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Compte", systemImage: AppTab.profiles.symbol) { showsAccount = true }
+                Button(auth.isAuthenticated ? "Réglages" : "Se connecter", systemImage: AppTab.profiles.symbol) {
+                    if auth.isAuthenticated { showsSettings = true } else { showsSignIn = true }
+                }
             }
         }
         .task { await model.loadIfNeeded() }

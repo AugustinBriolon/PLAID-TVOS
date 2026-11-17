@@ -596,32 +596,6 @@ struct SettingsView: View {
 
 // MARK: - Composants UI modulaires
 
-enum SettingsSection: CaseIterable, Identifiable {
-    case account, metadata, playback, extensions, about
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .account: "Compte & synchronisation"
-        case .metadata: "Métadonnées"
-        case .playback: "Lecture & audio"
-        case .extensions: "Extensions"
-        case .about: "À propos"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .account: "icloud.fill"
-        case .metadata: "globe"
-        case .playback: "speaker.wave.2.fill"
-        case .extensions: "puzzlepiece.extension.fill"
-        case .about: "info.circle.fill"
-        }
-    }
-}
-
 private struct SettingsRowButtonStyle: ButtonStyle {
     /// The sidebar entry whose content is showing keeps a quiet highlight while focus is elsewhere.
     var isSelected = false

@@ -3,6 +3,7 @@ import SwiftUI
 /// Bottom tab bar: the Apple TV rail's browsing destinations (`AppTab`), each with its own navigation stack.
 struct MobileRootView: View {
     @Environment(PlaybackCoordinator.self) private var playback
+    @Environment(AuthService.self) private var auth
 
     var body: some View {
         @Bindable var playback = playback
@@ -25,6 +26,10 @@ struct MobileRootView: View {
             set: { if !$0 { playback.close() } }
         )) {
             MobilePlayerView()
+        }
+        // First launch, signed out: the sign-in page, which "Plus tard" dismisses for good (as on the Apple TV).
+        .fullScreenCover(isPresented: Binding(get: { auth.showsWelcome }, set: { if !$0 { auth.dismissWelcome() } })) {
+            MobileSignInView(dismissTitle: "Plus tard") { auth.dismissWelcome() }
         }
         .alert("Lecture impossible", isPresented: Binding(
             get: { playback.errorMessage != nil },

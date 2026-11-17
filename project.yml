@@ -98,6 +98,7 @@ targets:
           - Player/TrackSelector.swift
           - Player/TrackDisplay.swift
           - Root/AppTab.swift
+          - Settings/SettingsSection.swift
           - Root/NavigationRouter.swift
     dependencies:
       # Fetched by scripts/fetch-vlckit.sh (ADR 0007).
