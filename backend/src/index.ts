@@ -22,15 +22,7 @@ import {
   MAX_EXTENSIONS_PER_ACCOUNT,
 } from './shared.ts';
 import { handleDemoExtension } from './demo-extension.ts';
-import {
-  getEntitlement,
-  setEntitlement,
-  removeEntitlement,
-  recomputePlan,
-  rankPlan,
-  planForProductId,
-  isActive,
-} from './entitlements.ts';
+import { recomputePlan } from './entitlements.ts';
 import { verifyAppleTransaction } from './apple-jws.ts';
 import { applyAppleTransaction, appleVerifyOptions, handleAppleNotification } from './apple-billing.ts';
 import { probeExtensionPlayback } from './extension-probe.ts';
