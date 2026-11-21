@@ -11,6 +11,8 @@ struct StubService: MediaProviding {
     var details: [String: MediaDetail] = [:]
     var streams: [String: [StreamItem]] = [:]
     var trailerKeys: [String: String] = [:]
+    /// Keyed by `"movie/day"`, `"series/week"`…
+    var trending: [String: [MediaItem]] = [:]
 
     static func catalogKey(_ type: MediaType, _ genre: String?) -> String { "\(type.rawValue)/\(genre ?? "top")" }
 
@@ -34,6 +36,10 @@ struct StubService: MediaProviding {
     }
 
     func fetchTrailerKey(type: MediaType, id: String) async -> String? { trailerKeys[id] }
+
+    func fetchTrending(type: MediaType, period: String, language: String) async -> [MediaItem] {
+        trending["\(type.rawValue)/\(period)"] ?? []
+    }
 }
 
 final class InMemorySecretStorage: SecretStorage, @unchecked Sendable {

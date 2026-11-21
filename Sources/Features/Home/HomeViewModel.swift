@@ -74,7 +74,8 @@ final class HomeViewModel {
             return collected.compactMap { $0 }
         }
 
-        let lists = results.map { (try? $0.get()) ?? [] }
+        // A row only ever holds its own type: a film in a series row (or the reverse) is dropped, whatever the source sent.
+        let lists = zip(specs, results).map { spec, result in ((try? result.get()) ?? []).filter { $0.type == spec.type } }
         guard lists.contains(where: { !$0.isEmpty }) else {
             let firstError = results.compactMap { if case .failure(let error) = $0 { return error } else { return nil } }.first
             state = firstError.map(LoadState.failure) ?? .failed("Catalogue indisponible.")
@@ -82,9 +83,17 @@ final class HomeViewModel {
         }
 
         let top = lists[0]
-        top10 = Array(top.prefix(10))
+        // "Top 10 aujourd'hui": TMDB's daily trending list; the most popular titles when it is unavailable.
+        let daily = await service.fetchTrending(type: plan.top.type, period: "day", language: AppPreferences.shared.metadataLanguage)
+            .filter { $0.type == plan.top.type }
+        top10 = Array((daily.count >= 10 ? daily : top).prefix(10))
         var rows: [Shelf] = []
-        if top.count > 10 { rows.append(Shelf(title: plan.trendingTitle, items: Array(top.dropFirst(10)))) }
+        // The popular row, minus what the Top 10 already shows.
+        let inTop10 = Set(top10.map(\.id))
+        let popular = top.filter { !inTop10.contains($0.id) }
+        if !popular.isEmpty {
+            rows.append(Shelf(title: plan.trendingTitle, items: popular))
+        }
         rows += zip(plan.rows, lists.dropFirst())
             .filter { !$0.1.isEmpty }
             .map { Shelf(title: $0.0.title, items: $0.1) }
@@ -153,7 +162,8 @@ final class HomeViewModel {
 
     /// Decodes the first posters of every row (and the billboard backdrop) before the user scrolls there.
     private func prefetchArtwork(top10: [MediaItem], shelves: [Shelf]) {
-        let posters = (top10 + shelves.flatMap { $0.items.prefix(10) }).compactMap(\.posterURL)
+        // The first rows only: the rest are far below and would compete with what is on screen.
+        let posters = (top10 + shelves.prefix(6).flatMap { $0.items.prefix(10) }).compactMap(\.posterURL)
         let pixel = Theme.Card.posterSize.height * Theme.pixelScale
         let backdrop = billboard.flatMap(\.backgroundURL)
         Task(priority: .utility) {
@@ -175,33 +185,64 @@ final class HomeViewModel {
     static func plan(for scope: MediaType?) -> (top: CatalogSpec, trendingTitle: String, rows: [CatalogSpec]) {
         switch scope {
         case nil:
-            return (CatalogSpec(title: "Top 10", type: .movie, genre: nil), "Films tendance", [
+            return (CatalogSpec(title: "Top 10", type: .movie, genre: nil), "Films populaires", [
                 CatalogSpec(title: "Séries populaires", type: .series, genre: nil),
                 CatalogSpec(title: "Films d'action", type: .movie, genre: "Action"),
+                CatalogSpec(title: "Films récents à ne pas manquer", type: .movie, genre: "list:recent"),
                 CatalogSpec(title: "Séries comiques", type: .series, genre: "Comedy"),
+                CatalogSpec(title: "Cinéma français", type: .movie, genre: "list:french"),
                 CatalogSpec(title: "Science-fiction", type: .movie, genre: "Sci-Fi"),
                 CatalogSpec(title: "Polars et enquêtes", type: .series, genre: "Crime"),
-                CatalogSpec(title: "Animation", type: .movie, genre: "Animation"),
-                CatalogSpec(title: "Documentaires", type: .series, genre: "Documentary"),
+                CatalogSpec(title: "Les films les mieux notés", type: .movie, genre: "list:topRated"),
+                CatalogSpec(title: "Mini-séries", type: .series, genre: "list:miniseries"),
+                CatalogSpec(title: "Films d'animation", type: .movie, genre: "Animation"),
+                CatalogSpec(title: "Séries coréennes", type: .series, genre: "list:korean"),
+                CatalogSpec(title: "Comédies", type: .movie, genre: "Comedy"),
+                CatalogSpec(title: "Séries documentaires", type: .series, genre: "Documentary"),
             ])
         case .movie:
             return (CatalogSpec(title: "Top 10", type: .movie, genre: nil), "Films populaires", [
                 CatalogSpec(title: "Action", type: .movie, genre: "Action"),
-                CatalogSpec(title: "Aventure", type: .movie, genre: "Adventure"),
+                CatalogSpec(title: "Récents à ne pas manquer", type: .movie, genre: "list:recent"),
                 CatalogSpec(title: "Comédies", type: .movie, genre: "Comedy"),
+                CatalogSpec(title: "Cinéma français", type: .movie, genre: "list:french"),
+                CatalogSpec(title: "Aventure", type: .movie, genre: "Adventure"),
                 CatalogSpec(title: "Science-fiction", type: .movie, genre: "Sci-Fi"),
+                CatalogSpec(title: "Les mieux notés", type: .movie, genre: "list:topRated"),
                 CatalogSpec(title: "Thrillers", type: .movie, genre: "Thriller"),
+                CatalogSpec(title: "Policiers", type: .movie, genre: "Crime"),
                 CatalogSpec(title: "Horreur", type: .movie, genre: "Horror"),
+                CatalogSpec(title: "Romance", type: .movie, genre: "Romance"),
+                CatalogSpec(title: "En famille", type: .movie, genre: "Family"),
                 CatalogSpec(title: "Animation", type: .movie, genre: "Animation"),
+                CatalogSpec(title: "Fantastique", type: .movie, genre: "Fantasy"),
+                CatalogSpec(title: "Pépites méconnues", type: .movie, genre: "list:hiddenGems"),
                 CatalogSpec(title: "Drames", type: .movie, genre: "Drama"),
+                CatalogSpec(title: "Mystère", type: .movie, genre: "Mystery"),
+                CatalogSpec(title: "Films historiques", type: .movie, genre: "History"),
+                CatalogSpec(title: "Films de guerre", type: .movie, genre: "War"),
+                CatalogSpec(title: "Grands classiques", type: .movie, genre: "list:classics"),
+                CatalogSpec(title: "Documentaires", type: .movie, genre: "Documentary"),
+                CatalogSpec(title: "Westerns", type: .movie, genre: "Western"),
             ])
         case .series:
             return (CatalogSpec(title: "Top 10", type: .series, genre: nil), "Séries populaires", [
                 CatalogSpec(title: "Drames", type: .series, genre: "Drama"),
+                CatalogSpec(title: "Nouveautés", type: .series, genre: "list:recent"),
                 CatalogSpec(title: "Comédies", type: .series, genre: "Comedy"),
+                CatalogSpec(title: "Séries françaises", type: .series, genre: "list:french"),
                 CatalogSpec(title: "Polars et enquêtes", type: .series, genre: "Crime"),
-                CatalogSpec(title: "Science-fiction", type: .series, genre: "Sci-Fi"),
+                CatalogSpec(title: "Science-fiction et fantastique", type: .series, genre: "Sci-Fi"),
+                CatalogSpec(title: "Les mieux notées", type: .series, genre: "list:topRated"),
+                CatalogSpec(title: "Action et aventure", type: .series, genre: "Action"),
+                CatalogSpec(title: "Mini-séries", type: .series, genre: "list:miniseries"),
+                CatalogSpec(title: "Mystère", type: .series, genre: "Mystery"),
+                CatalogSpec(title: "Séries coréennes", type: .series, genre: "list:korean"),
+                CatalogSpec(title: "Anime", type: .series, genre: "list:anime"),
+                CatalogSpec(title: "Pépites méconnues", type: .series, genre: "list:hiddenGems"),
                 CatalogSpec(title: "Animation", type: .series, genre: "Animation"),
+                CatalogSpec(title: "En famille", type: .series, genre: "Family"),
+                CatalogSpec(title: "Guerre et politique", type: .series, genre: "War"),
                 CatalogSpec(title: "Documentaires", type: .series, genre: "Documentary"),
                 CatalogSpec(title: "Télé-réalité", type: .series, genre: "Reality-TV"),
             ])

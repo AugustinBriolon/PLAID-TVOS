@@ -1,4 +1,5 @@
 import Testing
+import Foundation
 @testable import Plaid
 
 @MainActor
@@ -26,14 +27,41 @@ struct HomeViewModelTests {
         }
     }
 
-    @Test func usesValidHomeGenres() {
-        let valid: Set<String> = ["Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary", "Drama",
-                                  "Horror", "Sci-Fi", "Thriller", "Reality-TV"]
+    @Test func everyHomeRowMapsToATMDBQueryAndHasAUniqueTitle() {
         for scope in [nil, MediaType.movie, .series] {
-            for spec in HomeViewModel.plan(for: scope).rows {
-                #expect(spec.genre.map(valid.contains) ?? true, "\(spec.genre ?? "")")
+            let plan = HomeViewModel.plan(for: scope)
+            for spec in plan.rows {
+                #expect(TMDBService.catalogQuery(spec.genre, type: spec.type) != nil, "\(spec.genre ?? "")")
             }
+            let titles = [plan.trendingTitle] + plan.rows.map(\.title)
+            #expect(Set(titles).count == titles.count)
         }
+    }
+
+    @Test func top10IsTodaysTrendingAndRowsKeepTheirOwnType() async {
+        var service = StubService()
+        service.trending["movie/day"] = (0..<12).map { movie("d\($0)") }
+        service.catalogs["movie/top"] = [movie("d0"), movie("p1"), movie("p2")]
+        // A series slipped into a film row is dropped.
+        service.catalogs["movie/Action"] = [movie("a1"), show("s1")]
+        let model = HomeViewModel(scope: .movie, service: service)
+        await model.loadIfNeeded()
+        #expect(model.top10.map(\.id) == (0..<10).map { "d\($0)" })
+        #expect(model.shelves.first { $0.title == "Films populaires" }?.items.map(\.id) == ["p1", "p2"])
+        #expect(model.shelves.first { $0.title == "Action" }?.items.map(\.id) == ["a1"])
+    }
+
+    @Test func catalogQueriesForCuratedLists() {
+        let now = Date(timeIntervalSince1970: 1_790_000_000) // 2026-09-21
+        let tv = TMDBService.catalogQuery(nil, type: .series, now: now)
+        #expect(tv?["without_genres"] == TMDBService.excludedTVGenres)
+        #expect(TMDBService.catalogQuery(nil, type: .movie, now: now)?["without_genres"] == nil)
+        let recent = TMDBService.catalogQuery("list:recent", type: .movie, now: now)
+        #expect(recent?["primary_release_date.lte"] == "2026-09-21")
+        #expect(recent?["primary_release_date.gte"] == "2025-09-21")
+        #expect(TMDBService.catalogQuery("list:anime", type: .series, now: now)?["with_original_language"] == "ja")
+        #expect(TMDBService.catalogQuery("list:anime", type: .movie, now: now) == nil)
+        #expect(TMDBService.catalogQuery("Nope", type: .movie, now: now) == nil)
     }
 }
 

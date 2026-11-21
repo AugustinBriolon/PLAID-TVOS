@@ -800,13 +800,71 @@ private struct TMDBTitleDetail: Decodable {
 
 extension TMDBService {
     /// Home row genres (English keys kept from the previous catalog) → TMDB genre ids.
-    /// TV merges some genres (Action & Adventure, Sci-Fi & Fantasy).
+    /// TV merges some genres (Action & Adventure, Sci-Fi & Fantasy, War & Politics).
     static func genreID(_ genre: String, type: MediaType) -> Int? {
         let movie = ["Action": 28, "Adventure": 12, "Animation": 16, "Comedy": 35, "Crime": 80,
-                     "Documentary": 99, "Drama": 18, "Horror": 27, "Sci-Fi": 878, "Thriller": 53]
+                     "Documentary": 99, "Drama": 18, "Horror": 27, "Sci-Fi": 878, "Thriller": 53,
+                     "Romance": 10749, "Family": 10751, "Fantasy": 14, "War": 10752, "History": 36,
+                     "Mystery": 9648, "Music": 10402, "Western": 37]
         let tv = ["Action": 10759, "Adventure": 10759, "Animation": 16, "Comedy": 35, "Crime": 80,
-                  "Documentary": 99, "Drama": 18, "Reality-TV": 10764, "Sci-Fi": 10765, "Thriller": 9648]
+                  "Documentary": 99, "Drama": 18, "Reality-TV": 10764, "Sci-Fi": 10765, "Thriller": 9648,
+                  "Mystery": 9648, "Family": 10751, "Kids": 10762, "War": 10768, "Western": 37]
         return (type == .movie ? movie : tv)[genre]
+    }
+
+    /// TV genres that crowd the popularity sort with daily programmes nobody browses for: talk, news, soap.
+    static let excludedTVGenres = "10767,10763,10766"
+
+    /// Discover query of a home row. `key` is a genre (`"Action"`), a curated list (`"list:topRated"`) or nil
+    /// for the most popular titles. Nil when the key means nothing for this type.
+    static func catalogQuery(_ key: String?, type: MediaType, now: Date = Date()) -> [String: String]? {
+        var query = ["sort_by": "popularity.desc", "vote_count.gte": "150", "include_adult": "false"]
+        if type == .series { query["without_genres"] = excludedTVGenres }
+        let dateField = type == .movie ? "primary_release_date" : "first_air_date"
+        guard let key else { return query }
+        guard key.hasPrefix("list:") else {
+            guard let id = genreID(key, type: type) else { return nil }
+            query["with_genres"] = String(id)
+            return query
+        }
+        switch key.dropFirst("list:".count) {
+        case "topRated":
+            query["sort_by"] = "vote_average.desc"
+            query["vote_count.gte"] = type == .movie ? "3000" : "800"
+        case "recent":
+            let yearAgo = Calendar(identifier: .gregorian).date(byAdding: .day, value: -365, to: now) ?? now
+            query["\(dateField).gte"] = Self.isoDay(yearAgo)
+            query["\(dateField).lte"] = Self.isoDay(now)
+            query["vote_count.gte"] = "80"
+        case "french":
+            query["with_original_language"] = "fr"
+            query["vote_count.gte"] = "50"
+        case "hiddenGems":
+            query["vote_average.gte"] = "7.5"
+            query["vote_count.gte"] = "200"
+            query["vote_count.lte"] = "1500"
+        case "classics" where type == .movie:
+            query["sort_by"] = "vote_average.desc"
+            query["\(dateField).lte"] = "1995-12-31"
+            query["vote_count.gte"] = "2500"
+        case "korean" where type == .series:
+            query["with_original_language"] = "ko"
+            query["vote_count.gte"] = "50"
+        case "anime" where type == .series:
+            query["with_genres"] = "16"
+            query["with_original_language"] = "ja"
+            query["vote_count.gte"] = "50"
+        case "miniseries" where type == .series:
+            query["with_type"] = "2"
+            query["vote_count.gte"] = "100"
+        default:
+            return nil
+        }
+        return query
+    }
+
+    private static func isoDay(_ date: Date) -> String {
+        date.formatted(Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day())
     }
 
     static func path(for type: MediaType) -> String { type == .movie ? "movie" : "tv" }
@@ -823,12 +881,9 @@ extension TMDBService {
         return pick.map { "https://image.tmdb.org/t/p/w500\($0.path)" }
     }
 
+    /// `genre` is a genre or a curated list key (see `catalogQuery`).
     public func fetchPopular(type: MediaType, genre: String?, language: String, apiKey: String) async throws -> [MediaItem] {
-        var query = ["sort_by": "popularity.desc", "vote_count.gte": "150", "include_adult": "false"]
-        if let genre {
-            guard let id = Self.genreID(genre, type: type) else { throw URLError(.unsupportedURL) }
-            query["with_genres"] = String(id)
-        }
+        guard let query = Self.catalogQuery(genre, type: type) else { throw URLError(.unsupportedURL) }
         return try await fetchItems("discover/\(Self.path(for: type))", type: type, query: query, language: language, apiKey: apiKey)
     }
 
