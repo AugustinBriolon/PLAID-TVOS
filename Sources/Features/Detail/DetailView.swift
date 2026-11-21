@@ -174,40 +174,31 @@ struct DetailView: View {
         .accessibilityElement(children: .contain)
     }
 
-    private var isUnavailable: Bool {
-        switch model.availability {
-        case .unavailable, .noExtensions: true
-        default: false
-        }
-    }
-
     private var actions: some View {
         HStack(spacing: Theme.Spacing.m) {
-            Button(resume?.resumeButtonTitle ?? "Lecture", systemImage: "play.fill") {
-                if isUnavailable && model.item.type == .movie {
-                    sourcePicker = SourcePickerTarget(video: nil, videoID: model.summary.id, title: model.summary.name)
-                } else {
+            // No source found: the trailer takes the primary place and nothing offers to play.
+            if model.availability.offersPlayback {
+                Button(resume?.resumeButtonTitle ?? "Lecture", systemImage: "play.fill") {
                     playOrigin = "play"
                     Task { await playback.play(item: model.summary, video: resume?.video, episodes: model.detail?.videos) }
                 }
+                .buttonStyle(PillButtonStyle(kind: .primary))
+                .focused($focused, equals: "play")
             }
-            .buttonStyle(PillButtonStyle(kind: .primary))
-            .focused($focused, equals: "play")
+
+            if let trailerURL = model.trailerURL, !model.availability.offersPlayback {
+                trailerButton(trailerURL, kind: .primary)
+            }
 
             MyListButton(isInMyList: library.isInMyList(anyOf: model.idAliases)) {
                 library.toggleMyList(model.summary, aliases: model.idAliases)
             }
 
-            if let trailerURL = model.trailerURL {
-                Button("Bande-annonce", systemImage: "play.rectangle") {
-                    openURL(trailerURL) { accepted in
-                        if !accepted { showsYouTubeHint = true }
-                    }
-                }
-                .buttonStyle(PillButtonStyle())
+            if let trailerURL = model.trailerURL, model.availability.offersPlayback {
+                trailerButton(trailerURL)
             }
 
-            if model.item.type == .movie {
+            if model.item.type == .movie, model.availability.offersPlayback {
                 Button("Choisir une source", systemImage: "list.bullet") {
                     sourcePicker = SourcePickerTarget(video: nil, videoID: model.summary.id, title: model.summary.name)
                 }
@@ -215,6 +206,16 @@ struct DetailView: View {
             }
         }
         .padding(.top, Theme.Spacing.s)
+        .animation(reduceMotion ? nil : Theme.Motion.fade, value: model.availability.offersPlayback)
+    }
+
+    private func trailerButton(_ url: URL, kind: PillButtonStyle.Kind = .secondary) -> some View {
+        Button("Bande-annonce", systemImage: "play.rectangle") {
+            openURL(url) { accepted in
+                if !accepted { showsYouTubeHint = true }
+            }
+        }
+        .buttonStyle(PillButtonStyle(kind: kind))
     }
 
     private var availabilityDotColor: Color {

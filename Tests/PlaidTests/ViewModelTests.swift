@@ -108,6 +108,16 @@ struct DetailViewModelTests {
     }
 }
 
+struct StreamAvailabilityTests {
+    @Test func playbackIsOfferedUntilTheCheckFindsNothing() {
+        #expect(StreamAvailability.idle.offersPlayback)
+        #expect(StreamAvailability.checking.offersPlayback)
+        #expect(StreamAvailability.available(playableCount: 1, totalCount: 2).offersPlayback)
+        #expect(!StreamAvailability.unavailable(notices: [], totalCount: 0).offersPlayback)
+        #expect(!StreamAvailability.noExtensions.offersPlayback)
+    }
+}
+
 @MainActor
 struct StreamsViewModelTests {
     @Test func filtersOutUnplayableEntriesByDefaultAndAllowsShowingAll() async {

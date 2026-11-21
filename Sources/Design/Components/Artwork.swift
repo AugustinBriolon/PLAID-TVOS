@@ -11,13 +11,19 @@ struct RemoteImage: View {
     /// Posters fill the frame; brand logos must fit or TMDB PNGs get cropped into mush.
     var contentMode: ContentMode = .fill
 
-    @State private var image: UIImage?
+    /// The image and the URL it was loaded for: a recycled cell must never show the previous title's artwork.
+    @State private var loaded: (url: URL, image: UIImage)?
     @State private var failed = false
+
+    private var image: UIImage? {
+        if let loaded, loaded.url == url { return loaded.image }
+        return cachedImage
+    }
 
     var body: some View {
         ZStack {
             if showsPlaceholder { Theme.Palette.surface }
-            if let image = image ?? cachedImage {
+            if let image {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
             } else if failed, showsPlaceholder {
                 Image(systemName: placeholderSymbol)
@@ -33,13 +39,13 @@ struct RemoteImage: View {
     }
 
     private func load() async {
-        guard let url else { image = nil; return }
-        if cachedImage != nil { return }
         failed = false
-        let loaded = await ImagePipeline.shared.image(for: url, maxPixel: maxPixel)
+        guard let url else { loaded = nil; return }
+        if cachedImage != nil { return }
+        let image = await ImagePipeline.shared.image(for: url, maxPixel: maxPixel)
         guard !Task.isCancelled else { return }
-        if let loaded {
-            withAnimation(Theme.Motion.fade) { image = loaded }
+        if let image {
+            withAnimation(Theme.Motion.fade) { loaded = (url, image) }
         } else {
             failed = true
         }

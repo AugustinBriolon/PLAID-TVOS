@@ -17,6 +17,20 @@ actor ImagePipeline {
     }()
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
 
+    /// Own session: a disk cache so artwork seen once comes back without the network, and a short timeout so a
+    /// stalled request fails (and is retried) instead of leaving a grey card for a minute.
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 200 * 1024 * 1024)
+        configuration.requestCachePolicy = .returnCacheDataElseLoad
+        configuration.timeoutIntervalForRequest = 15
+        configuration.httpMaximumConnectionsPerHost = 6
+        return URLSession(configuration: configuration)
+    }()
+
+    /// Attempts per image: a dropped connection or a server error is tried again, a missing image (4xx) is not.
+    private static let attempts = 3
+
     nonisolated static func key(_ url: URL, _ maxPixel: CGFloat) -> NSString {
         "\(url.absoluteString)@\(Int(maxPixel))" as NSString
     }
@@ -62,10 +76,14 @@ actor ImagePipeline {
 
         let source = Self.sizedURL(url, maxPixel: maxPixel)
         let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
-            guard let (data, response) = try? await URLSession.shared.data(from: source),
-                  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true
-            else { return nil }
-            return Self.downsample(data, maxPixel: maxPixel)
+            for attempt in 1...Self.attempts {
+                if attempt > 1 { try? await Task.sleep(for: .milliseconds(400 * (attempt - 1))) }
+                guard let (data, response) = try? await Self.session.data(from: source) else { continue }
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+                if (200..<300).contains(status) { return Self.downsample(data, maxPixel: maxPixel) }
+                if !(500..<600).contains(status) && status != 429 { return nil }
+            }
+            return nil
         }
         inFlight[key as String] = task
         let image = await task.value

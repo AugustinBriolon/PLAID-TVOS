@@ -12,6 +12,15 @@ enum StreamAvailability: Equatable {
         if case .available = self { return true }
         return false
     }
+
+    /// False once the check found nothing to play: the page then offers the trailer instead of "Lecture".
+    /// While checking the actions stay, so a title with sources does not see its buttons appear late.
+    var offersPlayback: Bool {
+        switch self {
+        case .unavailable, .noExtensions: false
+        case .idle, .checking, .available: true
+        }
+    }
 }
 
 @MainActor

@@ -157,21 +157,31 @@ struct MobileDetailView: View {
                 .tint(Theme.Palette.match)
                 .foregroundStyle(.black)
             }
-            Button {
-                Task {
-                    await playback.play(item: summary, video: resume?.video, episodes: model.detail?.videos)
+            if model.availability.offersPlayback {
+                Button {
+                    Task {
+                        await playback.play(item: summary, video: resume?.video, episodes: model.detail?.videos)
+                    }
+                } label: {
+                    Label(resume?.resumeButtonTitle ?? "Lecture", systemImage: "play.fill")
+                        .frame(maxWidth: .infinity)
                 }
-            } label: {
-                Label(resume?.resumeButtonTitle ?? "Lecture", systemImage: "play.fill")
-                    .frame(maxWidth: .infinity)
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.Palette.textPrimary)
+                .foregroundStyle(Theme.Palette.canvas)
+                .disabled(playback.isResolving)
+            } else if let trailerURL {
+                // No source found: the trailer takes the primary place.
+                Button { openURL(trailerURL) } label: {
+                    Label("Bande-annonce", systemImage: "play.rectangle").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.Palette.textPrimary)
+                .foregroundStyle(Theme.Palette.canvas)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.Palette.textPrimary)
-            .foregroundStyle(Theme.Palette.canvas)
-            .disabled(playback.isResolving)
 
             // Movies: sources + download live in the top-right overflow menu.
-            if summary.type == .series {
+            if summary.type == .series, model.availability.offersPlayback {
                 Button {
                     openSources(video: resume?.video, title: summary.name)
                 } label: {
@@ -183,6 +193,13 @@ struct MobileDetailView: View {
             }
 
             secondaryActions
+
+            if let unavailableNote {
+                Text(unavailableNote)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.Palette.textTertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .controlSize(.large)
         .lineLimit(1)
@@ -191,14 +208,16 @@ struct MobileDetailView: View {
 
     @ToolbarContentBuilder
     private var detailOverflowMenu: some ToolbarContent {
-        if summary.type == .movie {
+        if summary.type == .movie, model.availability.offersPlayback || offline != nil {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button(sourcesButtonTitle, systemImage: "list.bullet") {
-                        openSources(video: resume?.video, title: summary.name)
-                    }
-                    Button("Télécharger", systemImage: "arrow.down.circle") {
-                        openSources(video: resume?.video, title: summary.name)
+                    if model.availability.offersPlayback {
+                        Button(sourcesButtonTitle, systemImage: "list.bullet") {
+                            openSources(video: resume?.video, title: summary.name)
+                        }
+                        Button("Télécharger", systemImage: "arrow.down.circle") {
+                            openSources(video: resume?.video, title: summary.name)
+                        }
                     }
                     if let offline, let url = downloads.localFileURL(for: offline) {
                         Button("Lire le téléchargement", systemImage: "arrow.down.circle.fill") {
@@ -225,6 +244,19 @@ struct MobileDetailView: View {
         }
     }
 
+    private var trailerURL: URL? {
+        model.trailerKey.flatMap { URL(string: "https://www.youtube.com/watch?v=\($0)") }
+    }
+
+    /// Why nothing offers to play, once the source check came back empty.
+    private var unavailableNote: String? {
+        switch model.availability {
+        case .noExtensions: "Aucune extension active : ajoutez-en depuis votre espace compte pour lire ce titre."
+        case .unavailable: "Aucune source disponible pour ce titre."
+        case .idle, .checking, .available: nil
+        }
+    }
+
     private var sourcesButtonTitle: String {
         switch model.availability {
         case .available(let playable, _): "Choisir une source (\(playable))"
@@ -243,7 +275,7 @@ struct MobileDetailView: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(Theme.Palette.surfaceRaised)
-            if let key = model.trailerKey, let url = URL(string: "https://www.youtube.com/watch?v=\(key)") {
+            if let url = trailerURL, model.availability.offersPlayback {
                 Button { openURL(url) } label: {
                     Label("Bande-annonce", systemImage: "play.rectangle").frame(maxWidth: .infinity)
                 }
