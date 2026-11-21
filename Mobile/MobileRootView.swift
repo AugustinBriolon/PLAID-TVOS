@@ -86,7 +86,7 @@ extension EnvironmentValues {
     @Entry var posterNamespace: Namespace.ID?
 }
 
-/// Navigation stack whose title pages grow out of the tapped poster.
+/// Navigation stack whose title and person pages grow out of the tapped poster or portrait.
 struct MobileStack<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @Namespace private var posters
@@ -97,6 +97,10 @@ struct MobileStack<Content: View>: View {
                 .background(Theme.Palette.canvas)
                 .navigationDestination(for: PosterRoute.self) { route in
                     MobileDetailView(item: route.item)
+                        .navigationTransition(.zoom(sourceID: route.sourceID, in: posters))
+                }
+                .navigationDestination(for: PersonRoute.self) { route in
+                    MobilePersonView(member: route.member)
                         .navigationTransition(.zoom(sourceID: route.sourceID, in: posters))
                 }
         }

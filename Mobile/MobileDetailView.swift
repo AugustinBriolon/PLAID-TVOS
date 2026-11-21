@@ -451,10 +451,12 @@ private struct MobilePeopleRow: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: Theme.Spacing.s) {
                         ForEach(people) { person in
-                            VStack(spacing: Theme.Spacing.xxs) {
+                            // Opens the actor's or director's page, zooming out of the portrait.
+                            PersonLink(member: person, context: "people") {
                                 RemoteImage(url: person.photoURL, maxPixel: 300, placeholderSymbol: "person.fill")
                                     .frame(width: 76, height: 76)
                                     .clipShape(Circle())
+                            } caption: {
                                 Text(person.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.Palette.textPrimary)
                                 if let character = person.character {
                                     Text(character).font(.caption2).foregroundStyle(Theme.Palette.textTertiary)
