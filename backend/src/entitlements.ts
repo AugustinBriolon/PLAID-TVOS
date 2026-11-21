@@ -21,6 +21,8 @@ export interface Entitlement {
   appleOriginalTransactionId?: string | null;
   /** Ordering stamp: a write older than the stored row is ignored. */
   updatedAtMs?: number;
+  /** Where the sale happened (Apple `Production`/`Sandbox`, Stripe `live`/`test`): shown in the sale alert, not stored. */
+  environment?: string;
 }
 
 export const ADMIN_PRODUCT_ID = 'admin.grant';
@@ -93,7 +95,10 @@ export async function setEntitlement(env: Env, accountId: string, e: Entitlement
     e.appleOriginalTransactionId ?? null,
     e.updatedAtMs ?? Date.now()
   ).run();
-  if (isNewSale) await alertOwner(env, `Plaid : nouvelle offre ${e.productId} (${e.source}), compte ${accountId}`);
+  if (isNewSale) {
+    const origin = e.environment ? `${e.source}, ${e.environment}` : e.source;
+    await alertOwner(env, `Plaid : nouvelle offre ${e.productId} (${origin}), compte ${accountId}`);
+  }
 }
 
 /** Removes one source's row, optionally only when it holds `productId` (a refund of another product keeps it). */

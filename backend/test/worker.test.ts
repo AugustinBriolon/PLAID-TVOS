@@ -227,7 +227,7 @@ appleTest('the owner is told once about a sale, and a chat service that is down 
     await buy();
     await buy(); // the app posts the same purchase at every launch
     assert.equal(alerts.length, 1);
-    assert.match(alerts[0].text, /plaid\.pro\.monthly \(apple\)/);
+    assert.match(alerts[0].text, /plaid\.pro\.monthly \(apple, Sandbox\)/);
     assert.equal(alerts[0].content, alerts[0].text);
     assert.ok(!alerts[0].text.includes('@'), 'no e-mail address leaves Plaid');
 

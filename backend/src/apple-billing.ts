@@ -37,7 +37,11 @@ export async function applyAppleTransaction(env: Env, accountId: string, payload
     // A stale Pro restore must not overwrite an active Apple Ultra.
     const keepExisting = existing && isActive(existing.expires_at_ms) && rankPlan(parsePlan(existing.plan)) > rankPlan(reportedPlan);
     if (!keepExisting) {
-      await setEntitlement(env, accountId, { source: 'apple', productId, plan: reportedPlan, expiresAtMs, appleOriginalTransactionId: originalTransactionId });
+      await setEntitlement(env, accountId, {
+        source: 'apple', productId, plan: reportedPlan, expiresAtMs,
+        appleOriginalTransactionId: originalTransactionId,
+        environment: typeof payload.environment === 'string' ? payload.environment : undefined,
+      });
     }
   }
   await recomputePlan(env, accountId);

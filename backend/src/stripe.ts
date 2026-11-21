@@ -162,6 +162,11 @@ async function createPortal(env: Env, url: URL, accountId: string): Promise<Resp
   return json({ url: session.url });
 }
 
+/** `live` or `test`, from the `livemode` flag every Stripe object carries; shown in the sale alert. */
+function stripeMode(object: any): string | undefined {
+  return typeof object?.livemode === 'boolean' ? (object.livemode ? 'live' : 'test') : undefined;
+}
+
 /** Lifetime purchase: `checkout.session.completed` or, for delayed methods (SEPA…), `async_payment_succeeded`. */
 async function applyLifetimePurchase(env: Env, session: any, eventMs: number): Promise<void> {
   // A delayed-notification payment completes the session while still unpaid: wait for async_payment_succeeded.
@@ -175,6 +180,7 @@ async function applyLifetimePurchase(env: Env, session: any, eventMs: number): P
     source: 'stripe', productId, plan, expiresAtMs: null,
     stripeCustomerId: customerId, stripeSubscriptionId: null,
     stripePaymentIntentId: idOf(session.payment_intent), updatedAtMs: eventMs,
+    environment: stripeMode(session),
   });
   await recomputePlan(env, accountId);
 }
@@ -200,6 +206,7 @@ async function applySubscription(env: Env, sub: any, ended: boolean, eventMs: nu
   await setEntitlement(env, accountId, {
     source: 'stripe', productId, plan, expiresAtMs,
     stripeCustomerId: customerId, stripeSubscriptionId: sub.id, updatedAtMs: eventMs,
+    environment: stripeMode(sub),
   });
   await recomputePlan(env, accountId);
 }
