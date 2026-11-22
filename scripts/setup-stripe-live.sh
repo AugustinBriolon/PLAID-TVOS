@@ -1,11 +1,8 @@
 #!/bin/zsh
 # Opens web subscriptions in Stripe live mode (ADR 0030), the way the sandbox is set up: products, the five prices with
-# their lookup keys, the customer portal and the webhook. Then it stores the webhook secret and the Worker's restricted
-# key with wrangler. Keys are read hidden and never printed. Safe to run again: what exists is kept.
-# Before running: activate the account, and create two keys in the Dashboard (Developers → API keys):
-#   - a temporary secret key, used only by this script (roll it afterwards);
-#   - the Worker's restricted key: Customers, Checkout Sessions, Subscriptions, Customer portal write; Prices read.
-#     Accounts that cannot create restricted keys give the Worker a second, dedicated secret key instead.
+# their lookup keys, the customer portal and the webhook. Then it stores the webhook secret and the key itself in the
+# Worker with wrangler. The key is read hidden and never printed. Safe to run again: what exists is kept.
+# Before running: activate the account and copy a live secret key (Developers → API keys).
 set -eu
 cd "$(dirname "$0")/../backend"
 
@@ -17,7 +14,7 @@ EVENTS=(checkout.session.completed checkout.session.async_payment_succeeded chec
   customer.subscription.created customer.subscription.updated customer.subscription.deleted
   invoice.paid invoice.payment_failed charge.refunded charge.dispute.created)
 
-read -s "SETUP_KEY?Clé secrète temporaire (sk_live_…) : "; echo
+read -s "SETUP_KEY?Clé secrète Stripe du mode réel (sk_live_…) : "; echo
 [[ "$SETUP_KEY" == sk_live_* ]] || { echo "Il faut une clé secrète du mode réel (sk_live_…)." >&2; exit 1; }
 
 # stripe <method> <route> [curl --data-urlencode args…]: prints the JSON body, fails on a Stripe error.
@@ -117,14 +114,6 @@ else
   echo "Webhook : créé, secret enregistré dans le Worker"
 fi
 
-read -s "WORKER_KEY?Clé du Worker (rk_live_…, ou une clé secrète sk_live_… dédiée) : "; echo
-case "$WORKER_KEY" in
-  rk_live_*) ;;
-  sk_live_*)
-    # The temporary key is rolled right after this script: stored in the Worker, it would stop working.
-    [ "$WORKER_KEY" != "$SETUP_KEY" ] || { echo "Créez une deuxième clé secrète pour le Worker : la clé temporaire va être révoquée." >&2; exit 1; }
-    echo "Attention : une clé secrète donne tous les droits sur le compte. Gardez-la uniquement dans le Worker." ;;
-  *) echo "Il faut une clé du mode réel (rk_live_… ou sk_live_…). Rien d'autre n'a été changé." >&2; exit 1 ;;
-esac
-printf '%s' "$WORKER_KEY" | eval "$WRANGLER secret put STRIPE_SECRET_KEY"
-echo "Clé du Worker enregistrée. Faites maintenant tourner la clé secrète temporaire dans le Dashboard."
+# The Worker uses the same key: a full-access secret key, so it must live nowhere else.
+printf '%s' "$SETUP_KEY" | eval "$WRANGLER secret put STRIPE_SECRET_KEY"
+echo "Clé enregistrée dans le Worker : les abonnements web sont ouverts en mode réel."
