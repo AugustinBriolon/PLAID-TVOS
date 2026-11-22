@@ -284,10 +284,12 @@ struct MobileDetailView: View {
             }
             // Feeds "Pourrait vous plaire": a liked title brings its neighbours, a disliked one is never suggested.
             FeedbackButtons(item: summary, aliases: model.idAliases)
-                .labelStyle(.iconOnly)
                 .buttonStyle(.bordered)
                 .tint(Theme.Palette.textPrimary)
         }
+        // Icons only: four labelled buttons do not fit a phone's width and their titles were cut.
+        // The titles stay as accessibility labels.
+        .labelStyle(.iconOnly)
         .foregroundStyle(Theme.Palette.textPrimary)
     }
 
