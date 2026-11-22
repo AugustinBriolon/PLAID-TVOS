@@ -6,6 +6,9 @@ struct HomeView: View {
     @State private var forYou = ForYouViewModel()
     @Environment(LibraryStore.self) private var library
     @Environment(PlaybackCoordinator.self) private var playback
+    @Environment(\.railBlocker) private var railBlocker
+    /// False while another tab is shown: hidden pages are disabled.
+    @Environment(\.isEnabled) private var isShown
     @FocusState private var focused: String?
     @State private var lastFocusedToken: String?
     @State private var pendingFocusToken: String?
@@ -67,6 +70,13 @@ struct HomeView: View {
             } else {
                 pendingFocusToken = nextToken
             }
+        }
+        // The skeleton holds nothing focusable and the focus engine does not look again when the catalog
+        // replaces it: the page then had no focus, so Menu left the app and "down" skipped the play button.
+        .onChange(of: model.state) { _, state in
+            guard state == .loaded, model.billboard != nil, focused == nil,
+                  isShown, path.isEmpty, !railBlocker.railFocused else { return }
+            restoreFocusSoon("billboard")
         }
         .onChange(of: path.count) { _, count in
             guard count == 0, let nextToken = pendingFocusToken else { return }
