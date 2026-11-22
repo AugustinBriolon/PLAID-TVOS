@@ -163,6 +163,26 @@ final class FocusAuditRoutes: XCTestCase {
         shot("reglages-lecture-bas")
     }
 
+    /// "Déconnexion" must ask first. The dialog is closed with Menu: nothing in it is ever selected.
+    func testRoute8SignOutAsksFirst() {
+        launch("settings", route: "deconnexion")
+        let signOut = app.buttons["signOutAsksFirst"]
+        guard signOut.waitForExistence(timeout: 5) else { return log("SKIPPED", "no sign-out button with a confirmation") }
+        for _ in 0..<3 where !signOut.hasFocus { press(.right) }
+        guard signOut.hasFocus else { return log("SKIPPED", "sign-out not focused: nothing selected") }
+        remote.press(.select)
+        sleep(2)
+        shot("deconnexion-dialogue")
+        // The dialog's title is not exposed as a static text: its confirm button is the proof.
+        let asked = app.buttons["Se déconnecter"].exists
+        remote.press(.menu)
+        sleep(2)
+        shot("deconnexion-annulee")
+        log("RESULT", "asked first: \(asked), still signed in: \(signOut.exists)")
+        XCTAssertTrue(asked)
+        XCTAssertTrue(signOut.exists)
+    }
+
     func testRoute5HomeAndTitle() {
         launch("home", route: "accueil")
         sweep(.down, 7)

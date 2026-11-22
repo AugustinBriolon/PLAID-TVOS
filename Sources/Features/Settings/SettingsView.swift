@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var preferences = AppPreferences.shared
     @State private var isShowingPairingSheet = false
     @State private var confirmsDeleteAccount = false
+    @State private var confirmsSignOut = false
     @State private var deleteAccountError: String?
     @State private var isDeletingAccount = false
     @State private var showsPaywall = false
@@ -77,6 +78,12 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $isShowingPairingSheet) {
             PairingModalSheet()
+        }
+        .confirmationDialog("Se déconnecter ?", isPresented: $confirmsSignOut, titleVisibility: .visible) {
+            Button("Se déconnecter", role: .destructive, action: signOut)
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Les profils, Ma liste et la progression de cet appareil seront retirés. Ils restent sur votre compte.")
         }
         .confirmationDialog(
             "Supprimer le compte ?",
@@ -273,9 +280,11 @@ struct SettingsView: View {
             .disabled(syncEngine.isSyncing)
 
             Button("Déconnexion", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                signOut()
+                confirmsSignOut = true
             }
             .buttonStyle(PillButtonStyle(kind: .secondary))
+            // The audit script selects this button only under this identifier, which came with the confirmation.
+            .accessibilityIdentifier("signOutAsksFirst")
             .disabled(isDeletingAccount)
 
             Button("Supprimer le compte", systemImage: "trash", role: .destructive) {
