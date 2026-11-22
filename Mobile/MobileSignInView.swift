@@ -36,7 +36,7 @@ struct MobileSignInView: View {
                     if let errorMessage {
                         Label(errorMessage, systemImage: "exclamationmark.circle.fill")
                             .font(.footnote)
-                            .foregroundStyle(Theme.Palette.accent)
+                            .foregroundStyle(Theme.Palette.danger)
                     }
                     submitButton
                     switchModeButton

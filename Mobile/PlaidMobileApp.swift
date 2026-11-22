@@ -45,7 +45,8 @@ struct PlaidMobileApp: App {
                 .environment(entitlements)
                 .environment(downloads)
                 .preferredColorScheme(.dark)
-                .tint(Theme.Palette.accent)
+                // Controls are monochrome, as the HIG advises over rich artwork; red stays a fill (ADR 0034).
+                .tint(Theme.Palette.textPrimary)
                 .task {
                     await syncEngine.sync()
                     await entitlements.loadProducts()

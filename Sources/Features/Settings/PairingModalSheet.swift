@@ -115,7 +115,7 @@ struct PairingModalSheet: View {
                         .overlay {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 40))
-                                .foregroundStyle(Theme.Palette.accent)
+                                .foregroundStyle(Theme.Palette.danger)
                         }
                 } else {
                     RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
@@ -173,7 +173,7 @@ struct PairingModalSheet: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(err)
                             .font(Theme.Typography.caption)
-                            .foregroundStyle(Theme.Palette.accent)
+                            .foregroundStyle(Theme.Palette.danger)
 
                         Button("Générer un nouveau code") {
                             Task { await auth.startPairingSession() }
@@ -238,7 +238,7 @@ struct PairingModalSheet: View {
             if let directError {
                 Text(directError)
                     .font(Theme.Typography.caption)
-                    .foregroundStyle(Theme.Palette.accent)
+                    .foregroundStyle(Theme.Palette.danger)
                     .frame(maxWidth: 500, alignment: .leading)
             }
 

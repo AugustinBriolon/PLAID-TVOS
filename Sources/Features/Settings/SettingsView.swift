@@ -259,7 +259,7 @@ struct SettingsView: View {
         } else if let err = syncEngine.syncError {
             Text("Erreur : \(err)")
                 .font(Theme.Typography.caption)
-                .foregroundStyle(Theme.Palette.accent)
+                .foregroundStyle(Theme.Palette.danger)
         } else if let date = syncEngine.lastSyncDate {
             Text("Dernière synchro : \(date.formatted(date: .abbreviated, time: .shortened))")
                 .font(Theme.Typography.caption)

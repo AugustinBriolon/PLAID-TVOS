@@ -7,16 +7,29 @@ enum Theme {
         static let surface = Color.white.opacity(0.08)
         static let surfaceRaised = Color.white.opacity(0.16)
         static let secondaryButton = Color(white: 0.42).opacity(0.55)
+        /// Brand red: a fill, a progress track or the logo. As ink it fails contrast on the dark surfaces (ADR 0034).
         static let accent = Color(red: 229 / 255, green: 9 / 255, blue: 20 / 255)
+        /// Red ink for errors and destructive rows: at least 4.5:1 on every surface.
+        static let danger = adaptive(
+            UIColor(red: 1, green: 130 / 255, blue: 122 / 255, alpha: 1),
+            increasedContrast: UIColor(red: 1, green: 185 / 255, blue: 180 / 255, alpha: 1)
+        )
         static let textPrimary = Color.white
-        static let textSecondary = Color.white.opacity(0.72)
-        static let textTertiary = Color.white.opacity(0.48)
+        static let textSecondary = adaptive(UIColor(white: 1, alpha: 0.72), increasedContrast: UIColor(white: 1, alpha: 0.9))
+        static let textTertiary = adaptive(UIColor(white: 1, alpha: 0.57), increasedContrast: UIColor(white: 1, alpha: 0.8))
+        /// A navigation glyph at rest, over artwork.
+        static let glyphResting = adaptive(UIColor(white: 1, alpha: 0.8), increasedContrast: .white)
         static let rating = Color(red: 245 / 255, green: 197 / 255, blue: 24 / 255)
         static let match = Color(red: 70 / 255, green: 211 / 255, blue: 105 / 255)
         static let focusRing = Color.white
         /// Live status and current values (sync in progress, selected option, "Retour" hint).
         static let info = Color.cyan
         static let track = Color.white.opacity(0.3)
+
+        /// A colour that follows the system's Increase Contrast setting.
+        private static func adaptive(_ normal: UIColor, increasedContrast: UIColor) -> Color {
+            Color(uiColor: UIColor { $0.accessibilityContrast == .high ? increasedContrast : normal })
+        }
     }
 
     enum Spacing {
@@ -150,6 +163,17 @@ enum Theme {
             if reduceMotion { return 1 }
             return (focused ? focusScale : 1) * (pressed ? pressScale : 1)
         }
+    }
+
+    /// The Apple TV navigation rail (ADR 0034).
+    enum Rail {
+        /// The HIG's default tvOS control size.
+        static let target: CGFloat = 66
+        static let glyph: CGFloat = 30
+        static let avatar: CGFloat = 40
+        /// The rail must end before the 80 pt safe margin, where the system search keyboard starts:
+        /// overlapping it, "down" from the keyboard would land on an icon instead of the results.
+        static let leading: CGFloat = 80 - target - 1
     }
 
     enum Layout {

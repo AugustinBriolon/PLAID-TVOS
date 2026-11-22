@@ -76,12 +76,13 @@ struct MobileProfileEditorView: View {
                 }
                 if let errorMessage {
                     Section {
-                        Text(errorMessage).foregroundStyle(Theme.Palette.accent)
+                        Text(errorMessage).foregroundStyle(Theme.Palette.danger)
                     }
                 }
                 if editedProfile != nil, profiles.profiles.count > 1 {
                     Section {
                         Button("Supprimer le profil", role: .destructive) { confirmsDelete = true }
+                            .foregroundStyle(Theme.Palette.danger)
                     }
                 }
             }

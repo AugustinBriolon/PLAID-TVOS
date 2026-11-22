@@ -115,7 +115,7 @@ struct MobileStreamsView: View {
                     .font(.caption)
                     .foregroundStyle(Theme.Palette.textSecondary)
                 if let reason = stream.unplayableReason {
-                    Text(reason).font(.caption2).foregroundStyle(Theme.Palette.accent)
+                    Text(reason).font(.caption2).foregroundStyle(Theme.Palette.danger)
                 }
                 if stream.isPlayable {
                     HStack(spacing: Theme.Spacing.s) {

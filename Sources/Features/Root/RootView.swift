@@ -93,7 +93,7 @@ struct RootView: View {
                 onSelect: select,
                 onExitToPage: returnFocusToPage
             )
-                .padding(.leading, Theme.Spacing.l)
+                .padding(.leading, Theme.Rail.leading)
                 .ignoresSafeArea(edges: .leading)
                 .disabled(!railEnabled)
                 // No Menu handler here: in the rail Menu keeps its system meaning and leaves the app, so pressing
@@ -254,9 +254,9 @@ struct RootView: View {
     private var restingRailScrim: some View {
         LinearGradient(
             stops: [
-                .init(color: Theme.Palette.canvas.opacity(0.94), location: 0.0),
-                .init(color: Theme.Palette.canvas.opacity(0.82), location: 0.58),
-                .init(color: Theme.Palette.canvas.opacity(0.38), location: 0.80),
+                .init(color: Theme.Palette.canvas.opacity(0.96), location: 0.0),
+                .init(color: Theme.Palette.canvas.opacity(0.90), location: 0.64),
+                .init(color: Theme.Palette.canvas.opacity(0.42), location: 0.84),
                 .init(color: .clear, location: 1.0)
             ],
             startPoint: .leading,

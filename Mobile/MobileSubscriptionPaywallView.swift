@@ -59,7 +59,7 @@ struct MobileSubscriptionPaywallView: View {
                         ProgressView()
                     }
                     if let err = entitlements.purchaseError {
-                        Text(err).font(.footnote).foregroundStyle(Theme.Palette.accent)
+                        Text(err).font(.footnote).foregroundStyle(Theme.Palette.danger)
                     }
 
                     Text("""

@@ -46,7 +46,6 @@ struct PlaidApp: App {
                 .environment(syncEngine)
                 .environment(entitlements)
                 .preferredColorScheme(.dark)
-                .tint(Theme.Palette.accent)
                 .task {
                     // Synchronisation silencieuse au lancement si un compte est connecté
                     if auth.isAuthenticated {

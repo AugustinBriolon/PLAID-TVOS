@@ -159,6 +159,7 @@ struct MobilePlayerView: View {
                     interact()
                 }
                 .buttonStyle(.borderedProminent)
+                .foregroundStyle(Theme.Palette.canvas)
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
             timeline(engine)

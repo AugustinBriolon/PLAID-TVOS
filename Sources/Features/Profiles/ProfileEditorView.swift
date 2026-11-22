@@ -45,7 +45,7 @@ struct ProfileEditorView: View {
                 section("Couleur") { colorRow }
                 section("Pictogramme") { symbolRow }
                 if let errorMessage {
-                    Text(errorMessage).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.accent)
+                    Text(errorMessage).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.danger)
                 }
                 actions
             }

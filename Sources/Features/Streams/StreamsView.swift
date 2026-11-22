@@ -156,7 +156,7 @@ private struct StreamRow: View {
                 if let reason = stream.unplayableReason {
                     Text(reason)
                         .font(Theme.Typography.caption)
-                        .foregroundStyle(stream.isNotice ? Theme.Palette.textTertiary : Theme.Palette.accent)
+                        .foregroundStyle(stream.isNotice ? Theme.Palette.textTertiary : Theme.Palette.danger)
                 }
             }
             Spacer(minLength: 0)

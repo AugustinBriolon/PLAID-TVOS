@@ -255,7 +255,7 @@ struct SubscriptionPaywallView: View {
             if let err = entitlements.purchaseError {
                 Text(err)
                     .font(Theme.Typography.caption)
-                    .foregroundStyle(Theme.Palette.accent)
+                    .foregroundStyle(Theme.Palette.danger)
                     .lineLimit(2)
             }
 

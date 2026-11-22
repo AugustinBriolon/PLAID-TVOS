@@ -105,7 +105,7 @@ private struct MobileAccountSettings: View {
                 Text("Synchronisation")
             } footer: {
                 if let error = syncEngine.syncError {
-                    Text(error).foregroundStyle(Theme.Palette.accent)
+                    Text(error).foregroundStyle(Theme.Palette.danger)
                 } else if !auth.limits.cloudSync {
                     Text("Ma liste et la progression restent sur cet appareil avec l’offre Free. Les extensions, elles, se synchronisent.")
                 } else if let date = syncEngine.lastSyncDate {
@@ -135,8 +135,9 @@ private struct MobileAccountSettings: View {
             Section {
                 Button("Se déconnecter") { confirmsSignOut = true }
                 Button("Supprimer le compte", role: .destructive) { confirmsDeletion = true }
+                    .foregroundStyle(Theme.Palette.danger)
             } footer: {
-                if let errorMessage { Text(errorMessage).foregroundStyle(Theme.Palette.accent) }
+                if let errorMessage { Text(errorMessage).foregroundStyle(Theme.Palette.danger) }
             }
         }
         .task { await auth.refreshDevices() }
@@ -218,6 +219,8 @@ private struct MobilePlaybackSettings: View {
                     ForEach(SubtitleSize.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Toggle("Fond sombre", isOn: $preferences.subtitleBackground)
+                    // The app tint is white: a switch that is on would be white on white.
+                    .tint(Theme.Palette.match)
                 SubtitlePreview(style: preferences.subtitleStyle, screen: screen)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
@@ -256,6 +259,8 @@ private struct MobileExtensionSettings: View {
                         Text("Netflix, Disney+, Prime… sur la fiche (JustWatch)").font(.caption).foregroundStyle(Theme.Palette.textSecondary)
                     }
                 }
+                    // The app tint is white: a switch that is on would be white on white.
+                    .tint(Theme.Palette.match)
             } header: {
                 Text("Incluse")
             }
@@ -267,6 +272,8 @@ private struct MobileExtensionSettings: View {
                             Text(ExtensionStore.maskedDisplay(url)).font(.caption).foregroundStyle(Theme.Palette.textSecondary)
                         }
                     }
+                        // The app tint is white: a switch that is on would be white on white.
+                        .tint(Theme.Palette.match)
                 }
                 if extensions.urls.isEmpty {
                     Text("Aucune extension sur votre compte pour l’instant.").foregroundStyle(Theme.Palette.textSecondary)

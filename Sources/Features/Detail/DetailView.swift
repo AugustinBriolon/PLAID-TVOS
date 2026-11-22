@@ -232,7 +232,7 @@ struct DetailView: View {
         switch model.availability {
         case .idle, .checking: Theme.Palette.textTertiary
         case .available: Theme.Palette.match
-        case .unavailable, .noExtensions: Theme.Palette.accent
+        case .unavailable, .noExtensions: Theme.Palette.danger
         }
     }
 

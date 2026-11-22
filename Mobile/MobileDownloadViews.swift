@@ -51,9 +51,11 @@ struct MobileDownloadConfirmView: View {
                         get: { downloads.wifiOnly },
                         set: { downloads.wifiOnly = $0 }
                     ))
+                        // The app tint is white: a switch that is on would be white on white.
+                        .tint(Theme.Palette.match)
                 }
                 if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(Theme.Palette.accent) }
+                    Section { Text(errorMessage).foregroundStyle(Theme.Palette.danger) }
                 }
             }
             .navigationTitle("Télécharger")
@@ -102,6 +104,8 @@ struct MobileDownloadsView: View {
                     get: { downloads.wifiOnly },
                     set: { downloads.wifiOnly = $0 }
                 ))
+                    // The app tint is white: a switch that is on would be white on white.
+                    .tint(Theme.Palette.match)
             }
             if downloads.downloads.isEmpty {
                 ContentUnavailableView(
@@ -137,7 +141,7 @@ struct MobileDownloadsView: View {
                     .tint(Theme.Palette.accent)
             }
             if let error = record.errorMessage, record.status == .failed {
-                Text(error).font(.caption).foregroundStyle(Theme.Palette.accent)
+                Text(error).font(.caption).foregroundStyle(Theme.Palette.danger)
             }
         }
         .padding(.vertical, 4)
@@ -162,6 +166,7 @@ struct MobileDownloadsView: View {
                 )
             }
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(Theme.Palette.canvas)
             .controlSize(.small)
         case .downloading:
             Button("Pause", systemImage: "pause.fill") { downloads.pause(id: record.id) }

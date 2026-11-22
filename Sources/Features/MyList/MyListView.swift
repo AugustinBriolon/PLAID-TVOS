@@ -64,7 +64,7 @@ struct MyListView: View {
         Group {
             if library.myList.isEmpty {
                 StateView(kind: .empty(
-                    symbol: "plus.rectangle.on.rectangle",
+                    symbol: AppTab.myList.symbol,
                     title: "Votre liste est vide",
                     message: "Ajoutez des films et des séries avec le bouton « Ma liste » pour les retrouver ici."
                 ))

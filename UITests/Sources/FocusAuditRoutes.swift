@@ -183,6 +183,21 @@ final class FocusAuditRoutes: XCTestCase {
         XCTAssertTrue(signOut.exists)
     }
 
+    /// Every destination as it looks, and the rail opened and walked.
+    func testRoute9EveryTab() {
+        for tab in ["movies", "series", "myList", "search", "profiles", "settings", "home"] {
+            launch(tab, route: "onglet-\(tab)")
+        }
+        // On a page root Menu opens the rail; nothing is selected in it.
+        remote.press(.menu)
+        sleep(1)
+        shot("barre-ouverte")
+        sweep(.up, 2)
+        sweep(.down, 6)
+        sweep(.up, 6)
+        press(.right)
+    }
+
     func testRoute5HomeAndTitle() {
         launch("home", route: "accueil")
         sweep(.down, 7)

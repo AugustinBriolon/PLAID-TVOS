@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Left navigation rail designed for tvOS: compact floating icon badges that reveal titles
-/// when expanded, with native Apple TV focus mechanics, 48x48 icon-anchored highlights,
+/// when expanded, with native Apple TV focus mechanics, icon-anchored highlights,
 /// and local boundary resistance.
 struct NavRail: View {
     let selected: AppTab
@@ -36,7 +36,7 @@ struct NavRail: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             Spacer(minLength: 32)
 
             // Section 1: Main media categories
@@ -50,7 +50,7 @@ struct NavRail: View {
                 .fill(Color.white.opacity(expanded ? 0.12 : 0.06))
                 .frame(width: 36, height: 1)
                 .padding(.vertical, 4)
-                .padding(.leading, 6)
+                .frame(width: Theme.Rail.target)
 
             // Section 2: Utilities & Discovery
             tabButton(for: .search)
@@ -61,7 +61,7 @@ struct NavRail: View {
                 .fill(Color.white.opacity(expanded ? 0.12 : 0.06))
                 .frame(width: 36, height: 1)
                 .padding(.vertical, 4)
-                .padding(.leading, 6)
+                .frame(width: Theme.Rail.target)
 
             // Section 3: Profile Identity Anchor
             tabButton(for: .profiles)
@@ -117,7 +117,7 @@ struct NavRail: View {
     }
 }
 
-// MARK: - Icon-Anchored Badge (Strict 48x48 geometry, title projected as non-intrusive overlay)
+// MARK: - Icon-Anchored Badge (fixed square geometry, title projected as non-intrusive overlay)
 
 private struct RailIconBadge: View {
     let tab: AppTab
@@ -131,7 +131,7 @@ private struct RailIconBadge: View {
 
     var body: some View {
         ZStack {
-            // Optical resting highlight: strictly bounded to the 48x48 icon disc
+            // Optical resting highlight: strictly bounded to the icon disc
             if isRootActive {
                 Circle()
                     .fill(Color.white.opacity(isFocused ? 0.22 : 0.12))
@@ -150,23 +150,21 @@ private struct RailIconBadge: View {
 
             // Core glyph or user profile picture
             if tab == .profiles, let avatar {
-                ProfileAvatarView(avatar: avatar, size: 30)
+                ProfileAvatarView(avatar: avatar, size: Theme.Rail.avatar)
             } else {
                 Image(systemName: tab.symbol)
-                    .symbolVariant(isRootActive ? .fill : .none)
-                    .font(.system(size: 24, weight: isRootActive ? .bold : .medium))
-                    .foregroundStyle(isFocused ? .white : (isRootActive ? .white : .white.opacity(0.48)))
-                    .contentTransition(.symbolEffect(.replace))
+                    .font(.system(size: Theme.Rail.glyph, weight: isRootActive ? .bold : .semibold))
+                    .foregroundStyle(isFocused || isRootActive ? Theme.Palette.textPrimary : Theme.Palette.glyphResting)
             }
         }
-        .frame(width: 48, height: 48)
+        .frame(width: Theme.Rail.target, height: Theme.Rail.target)
         .overlay(alignment: .leading) {
             // Projected title: never modifies the button's layout footprint
             if expanded {
                 HStack(spacing: 8) {
                     Text(title)
-                        .font(.system(size: 26, weight: isRootActive ? .bold : .medium))
-                        .foregroundStyle(isFocused ? .white : (isRootActive ? .white : .white.opacity(0.60)))
+                        .font(.system(size: 26, weight: isRootActive ? .bold : .semibold))
+                        .foregroundStyle(isFocused || isRootActive ? Theme.Palette.textPrimary : Theme.Palette.textSecondary)
                         .lineLimit(1)
                         .fixedSize()
 
@@ -183,7 +181,7 @@ private struct RailIconBadge: View {
                         .background(Capsule().fill(Theme.Palette.info.opacity(0.15)))
                     }
                 }
-                .offset(x: 58)
+                .offset(x: Theme.Rail.target + Theme.Spacing.s)
                 .transition(
                     .asymmetric(
                         insertion: .opacity.animation(.easeOut(duration: 0.18)),
