@@ -67,7 +67,8 @@ const styles = String.raw`
 .drawer details.fold[open] > summary { margin-bottom: 8px; }
 .drawer details.sensitive { display: grid; gap: 12px; }
 .drawer details.sensitive > .card + .card { margin-top: 12px; }
-.drawer .sources { margin: 0 0 8px; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+.drawer .sources { margin: 0 0 8px; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
+.drawer .sources li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .drawer .compact { display: grid; gap: 8px; }
 .drawer .footer-id { font-size: 12px; overflow-wrap: anywhere; }
 @media (min-width: 640px) {
@@ -264,7 +265,10 @@ function renderDetail() {
     '<label class="field"><span>Expiration (facultatif)</span><input type="date" id="plan-expiry" value="' + dateInputValue(d.planExpiresAtMs) + '"></label>' +
     '<div><button class="btn btn-primary" type="submit">Appliquer la formule</button></div>' +
     (sources.length ? '<details class="fold"><summary>Sources de la formule (' + sources.length + ')</summary><ul class="sources">' +
-      sources.map(function (s) { return '<li' + (s.active ? '' : ' class="muted"') + '>' + esc(sourceLine(s)) + '</li>'; }).join('') +
+      sources.map(function (s) {
+        return '<li' + (s.active ? '' : ' class="muted"') + '><span>' + esc(sourceLine(s)) + '</span>' +
+          '<button class="btn btn-sm btn-quiet" type="button" data-remove-source="' + esc(s.source) + '">Retirer</button></li>';
+      }).join('') +
       '</ul><p class="muted">La meilleure source active s’applique : un achat passe avant un accord de l’admin.</p></details>' : '') +
     '</form>' +
 
@@ -315,6 +319,21 @@ $('#drawer-body').addEventListener('click', function (e) {
       return admin('/api/admin/account/device/revoke', { body: { id: d.id, deviceId: revoke.dataset.revoke } }).then(function (res) {
         if (!res.ok) { toast(res.data.error || 'Action impossible.', 'error'); return; }
         return refreshAfter('Appareil déconnecté');
+      });
+    });
+    return;
+  }
+  var removeSource = e.target.closest('[data-remove-source]');
+  if (removeSource) {
+    var source = (d.sources || []).filter(function (s) { return s.source === removeSource.dataset.removeSource; })[0];
+    var warning = source.source === 'apple'
+      ? 'Apple ne sera pas prévenu : l’abonnement continue d’être facturé, et la source revient à son prochain renouvellement.'
+      : source.source === 'stripe' ? 'Seulement pour un achat web terminé ou remboursé.' : 'L’accord de l’admin sera supprimé.';
+    confirmAction({ title: 'Retirer « ' + sourceLine(source) + ' » ?', body: warning, confirmLabel: 'Retirer', danger: true }).then(function (ok) {
+      if (!ok) return;
+      return admin('/api/admin/account/source/remove', { body: { id: d.id, source: source.source } }).then(function (res) {
+        if (!res.ok) { toast(res.data.error || 'Action impossible.', 'error'); return; }
+        return refreshAfter('Source retirée : le compte est ' + PLAN_LABELS[res.data.plan]);
       });
     });
     return;

@@ -300,6 +300,28 @@ async function deleteAccount(env: Env, body: any): Promise<Response> {
   return json({ success: true });
 }
 
+/**
+ * Removes one purchase source from an account, then recomputes its plan. A web subscription that is still billing
+ * is refused: removing the row would leave the customer paying for nothing, so it is cancelled in Stripe instead.
+ * An Apple purchase comes back with its next renewal; in the sandbox that is daily, until it stops by itself.
+ */
+async function removeSource(env: Env, body: any): Promise<Response> {
+  const account = await findAccount(env, body.id);
+  if (!account) return json({ error: 'Compte introuvable.' }, 404);
+  const source = body.source;
+  if (source !== 'apple' && source !== 'stripe' && source !== 'admin') return json({ error: 'Source inconnue.' }, 400);
+  const row: any = await env.DB.prepare('SELECT expires_at_ms, stripe_subscription_id FROM entitlements WHERE account_id = ? AND source = ?')
+    .bind(account.id, source).first();
+  if (!row) return json({ error: 'Cette source n’existe plus.' }, 404);
+  if (source === 'stripe' && row.stripe_subscription_id && isActive(row.expires_at_ms)) {
+    return json({ error: 'Abonnement web encore actif : annulez-le dans Stripe, la formule suivra.' }, 409);
+  }
+  await removeEntitlement(env, account.id, source);
+  const { plan, expiresAtMs, source: winner } = await recomputePlan(env, account.id);
+  audit('remove_source', account.id, { source, from: account.plan, to: plan });
+  return json({ success: true, plan, planExpiresAtMs: expiresAtMs, planSource: winner });
+}
+
 export async function handleAdminApi(request: Request, env: Env, url: URL): Promise<Response> {
   if (!env.ADMIN_PASSWORD) return json({ error: 'Administration désactivée.' }, 503);
   const route = `${request.method} ${url.pathname}`;
@@ -312,6 +334,7 @@ export async function handleAdminApi(request: Request, env: Env, url: URL): Prom
   const body = request.method === 'POST' ? ((await request.json().catch(() => ({}))) as any) : {};
   switch (route) {
     case 'POST /api/admin/account/plan': return setPlan(env, body);
+    case 'POST /api/admin/account/source/remove': return removeSource(env, body);
     case 'POST /api/admin/account/password': return resetPassword(env, body);
     case 'POST /api/admin/account/sign-out': return signOutEverywhere(env, body);
     case 'POST /api/admin/account/device/revoke': return revokeDevice(env, body);

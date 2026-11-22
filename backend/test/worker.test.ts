@@ -152,6 +152,26 @@ test('the admin names each device by the app or browser and its screen', () => {
   assert.equal(deviceType('tv', null), 'appletv');
 });
 
+test('the admin removes a purchase source, but not a web subscription that still bills', async () => {
+  const user = await register();
+  const admin = await adminToken();
+  const insert = (source: string, plan: string, expires: number, sub: string | null = null) => env.DB.prepare(
+    'INSERT INTO entitlements (account_id, source, product_id, plan, expires_at_ms, stripe_subscription_id, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).bind(user.accountId, source, `plaid.${plan}.monthly`, plan, expires, sub, Date.now()).run();
+  await insert('apple', 'ultra', Date.now() + 86400000);
+  await insert('stripe', 'pro', Date.now() + 86400000, 'sub_live');
+  await call('/api/admin/account/plan', { token: admin, body: { id: user.accountId, plan: 'pro' } });
+  const remove = (source: string) => call('/api/admin/account/source/remove', { token: admin, body: { id: user.accountId, source } });
+
+  const apple = await remove('apple');
+  assert.equal(apple.data.plan, 'pro');
+  assert.equal((await call('/api/account', { token: user.token })).data.plan, 'pro');
+  assert.equal((await remove('stripe')).status, 409);
+  assert.equal((await remove('apple')).status, 404);
+  assert.equal((await remove('nope')).status, 400);
+  assert.equal((await call('/api/admin/account/source/remove', { body: { id: user.accountId, source: 'admin' } })).status, 401);
+});
+
 test('a grant below a paid plan reports the purchase that keeps the account on it', async () => {
   const user = await register();
   const admin = await adminToken();
