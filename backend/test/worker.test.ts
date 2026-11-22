@@ -13,6 +13,7 @@ import { sanitizePairCode, renderWebPortal } from '../src/pages/web-portal.ts';
 import { renderAdminPortal } from '../src/pages/admin-portal.ts';
 import { deviceType } from '../src/admin.ts';
 import { resetAdminLoginGate } from '../src/admin.ts';
+import { saleMessage } from '../src/alerts.ts';
 import { cleanLabel, hashPassword, verifyPassword } from '../src/shared.ts';
 import { createAppleTestChain, opensslAvailable, transaction } from './apple-chain.ts';
 
@@ -258,6 +259,38 @@ appleTest('a StoreKit transaction for another app is refused', async () => {
   assert.equal((await call('/api/account', { token: user.token })).data.plan, 'free');
 });
 
+test('a sale reads like a receipt: offer, price, channel, mode, short account, date', () => {
+  const live = saleMessage({ productId: 'plaid.ultra.monthly', source: 'stripe', environment: 'live', accountId: 'efb2e65a-1234-5678', atMs: Date.UTC(2026, 10, 22, 22, 40) });
+  assert.match(live.html, /^<b>🧾 Plaid · Nouvelle vente<\/b>\n<pre>/);
+  assert.match(live.plain, /Offre {4}Ultra mensuel/);
+  assert.match(live.plain, /Prix {5}7,99 € \/ mois/);
+  assert.match(live.plain, /Canal {4}Web · Stripe/);
+  assert.match(live.plain, /Mode {5}Réel/);
+  assert.match(live.plain, /Compte {3}efb2e65a\n/);
+  assert.match(live.plain, /Date {5}22\/11\/2026 23:40/);
+  const sandbox = saleMessage({ productId: 'plaid.pro.yearly', source: 'apple', environment: 'Sandbox', accountId: 'x' });
+  assert.match(sandbox.plain, /Vente de test[\s\S]*29,99 € \/ an[\s\S]*Test, aucun encaissement/);
+  assert.ok(!saleMessage({ productId: '<b>', source: 'apple', accountId: 'x' }).html.includes('<b><b>'), 'values are escaped');
+});
+
+test('Telegram gets the HTML receipt; the admin can send a sample', async () => {
+  const sent: any[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (_input: any, init: any = {}) => { sent.push(JSON.parse(init.body)); return new Response('{}', { status: 200 }); }) as any;
+  env.ALERT_WEBHOOK_URL = 'https://api.telegram.org/botX/sendMessage?chat_id=-1';
+  try {
+    const res = await call('/api/admin/alert/test', { token: await adminToken(), body: {} });
+    assert.equal(res.status, 200);
+    assert.equal(sent[0].parse_mode, 'HTML');
+    assert.match(sent[0].text, /Exemple de vente/);
+    assert.equal(sent[0].content, undefined);
+  } finally {
+    globalThis.fetch = original;
+    delete env.ALERT_WEBHOOK_URL;
+  }
+  assert.equal((await call('/api/admin/alert/test', { token: await adminToken(), body: {} })).status, 409);
+});
+
 appleTest('the owner is told once about a sale, and a chat service that is down undoes nothing', async () => {
   const user = await register();
   const alerts: any[] = [];
@@ -274,8 +307,11 @@ appleTest('the owner is told once about a sale, and a chat service that is down 
     await buy();
     await buy(); // the app posts the same purchase at every launch
     assert.equal(alerts.length, 1);
-    assert.match(alerts[0].text, /plaid\.pro\.monthly \(apple, Sandbox\)/);
+    assert.match(alerts[0].text, /Vente de test/);
+    assert.match(alerts[0].text, /Pro mensuel/);
+    assert.match(alerts[0].text, /App Store/);
     assert.equal(alerts[0].content, alerts[0].text);
+    assert.equal(alerts[0].parse_mode, undefined, 'only Telegram gets HTML');
     assert.ok(!alerts[0].text.includes('@'), 'no e-mail address leaves Plaid');
 
     down = true;

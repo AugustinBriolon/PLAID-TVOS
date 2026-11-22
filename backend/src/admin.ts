@@ -8,6 +8,7 @@ import { json, sha256, hashPassword, signToken, readToken, parsePlan, effectiveP
 import type { Env } from './shared.ts';
 import { setEntitlement, removeEntitlement, recomputePlan, isActive, ADMIN_PRODUCT_ID } from './entitlements.ts';
 import { cancelStripeSubscription } from './stripe.ts';
+import { alertOwner, saleMessage } from './alerts.ts';
 
 const ADMIN_TOKEN_TTL_S = 8 * 60 * 60;
 const ACCOUNT_LIST_LIMIT = 200;
@@ -322,6 +323,13 @@ async function removeSource(env: Env, body: any): Promise<Response> {
   return json({ success: true, plan, planExpiresAtMs: expiresAtMs, planSource: winner });
 }
 
+/** Sends a sample receipt to the sale-alert chat, so its format can be checked without a purchase. */
+async function sendSampleAlert(env: Env): Promise<Response> {
+  if (!env.ALERT_WEBHOOK_URL) return json({ error: 'Aucune alerte configurée (ALERT_WEBHOOK_URL).' }, 409);
+  const sent = await alertOwner(env, saleMessage({ productId: 'plaid.ultra.monthly', source: 'stripe', environment: 'live', accountId: '00000000-exemple', sample: true }));
+  return sent ? json({ success: true }) : json({ error: 'Le service de discussion n’a pas accepté le message.' }, 502);
+}
+
 export async function handleAdminApi(request: Request, env: Env, url: URL): Promise<Response> {
   if (!env.ADMIN_PASSWORD) return json({ error: 'Administration désactivée.' }, 503);
   const route = `${request.method} ${url.pathname}`;
@@ -335,6 +343,7 @@ export async function handleAdminApi(request: Request, env: Env, url: URL): Prom
   switch (route) {
     case 'POST /api/admin/account/plan': return setPlan(env, body);
     case 'POST /api/admin/account/source/remove': return removeSource(env, body);
+    case 'POST /api/admin/alert/test': return sendSampleAlert(env);
     case 'POST /api/admin/account/password': return resetPassword(env, body);
     case 'POST /api/admin/account/sign-out': return signOutEverywhere(env, body);
     case 'POST /api/admin/account/device/revoke': return revokeDevice(env, body);

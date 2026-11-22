@@ -55,6 +55,7 @@ const styles = String.raw`
 .drawer .addon-url { padding: 10px 12px; font-size: 13px; line-height: 1.4; color: var(--text-2); border-radius: 8px; background: rgb(0 0 0 / 0.25); overflow-wrap: anywhere; }
 .drawer .addon-url + .addon-url { margin-top: 8px; }
 .drawer .revoked .row-title { color: var(--text-2); }
+.topbar-actions { display: flex; gap: 8px; align-items: center; }
 .drawer .summary { display: grid; gap: 6px; }
 .drawer .summary-plan { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .drawer .summary .badge { height: 26px; font-size: 14px; padding: 0 10px; }
@@ -93,7 +94,8 @@ const body = `
 <div id="console-screen" hidden>
   <header class="topbar">
     <span class="brand"><span class="brand-mark">P</span>Plaid <small>Admin</small></span>
-    <button class="btn btn-sm btn-quiet" id="admin-logout">${icon('logout')}Quitter</button>
+    <span class="topbar-actions"><button class="btn btn-sm btn-quiet" id="test-alert">Tester l’alerte de vente</button>
+    <button class="btn btn-sm btn-quiet" id="admin-logout">${icon('logout')}Quitter</button></span>
   </header>
   <main class="wrap">
     <h1 class="title-xl">Comptes</h1>
@@ -159,6 +161,13 @@ $('#login-form').addEventListener('submit', function (e) {
   });
 });
 $('#admin-logout').addEventListener('click', function () { showLogin(); });
+$('#test-alert').addEventListener('click', function (e) {
+  withBusy(e.currentTarget, function () {
+    return admin('/api/admin/alert/test', { body: {} }).then(function (res) {
+      toast(res.ok ? 'Exemple envoyé dans le canal' : (res.data.error || 'Envoi impossible.'), res.ok ? 'success' : 'error');
+    });
+  });
+});
 
 /* ---------- List ---------- */
 function stat(label, value) { return '<div class="stat"><span class="faint">' + label + '</span><strong>' + value + '</strong></div>'; }
