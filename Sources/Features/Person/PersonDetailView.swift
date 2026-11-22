@@ -73,9 +73,9 @@ struct PersonDetailView: View {
                         ForEach(badges, id: \.text) { badge in
                             HStack(spacing: 6) {
                                 Image(systemName: badge.icon)
-                                    .font(.system(size: 16, weight: .medium))
+                                    .font(Theme.Typography.glyph)
                                 Text(badge.text)
-                                    .font(.system(size: 18, weight: .medium))
+                                    .font(Theme.Typography.caption)
                             }
                             .foregroundStyle(Theme.Palette.textSecondary)
                             .padding(.horizontal, 12)
@@ -168,7 +168,7 @@ struct PersonDetailView: View {
                     HStack(spacing: Theme.Spacing.xs) {
                         Text(filter.rawValue)
                         Text("(\(count(for: filter)))")
-                            .font(.system(size: 18, weight: .semibold, design: .rounded))
+                            .font(Theme.Typography.caption)
                             .opacity(0.85)
                     }
                 }
@@ -244,7 +244,6 @@ private struct FilmographyCard: View {
                     }
                     if credit.releaseYear != nil && credit.character != nil {
                         Text("•")
-                            .font(.system(size: 8))
                     }
                     if let character = credit.character {
                         Text(character)

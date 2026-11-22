@@ -382,7 +382,8 @@ struct SettingsView: View {
         label: KeyPath<Option, String>,
         onSelect: @escaping (Option) -> Void
     ) -> some View {
-        Menu {
+        let current = options.first(where: isSelected).map { $0[keyPath: label] } ?? ""
+        return Menu {
             ForEach(options, id: \.self) { option in
                 Button {
                     onSelect(option)
@@ -406,7 +407,7 @@ struct SettingsView: View {
                 }
                 Spacer()
                 HStack(spacing: 10) {
-                    Text(options.first(where: isSelected).map { $0[keyPath: label] } ?? "")
+                    Text(current)
                         .font(Theme.Typography.cardTitle)
                         .foregroundStyle(Theme.Palette.info)
                     Image(systemName: "chevron.up.chevron.down")
@@ -418,6 +419,9 @@ struct SettingsView: View {
             .padding(.vertical, 16)
         }
         .buttonStyle(SettingsRowButtonStyle())
+        .accessibilityLabel(title)
+        .accessibilityValue(current)
+        .accessibilityHint(subtitle)
     }
 
     private var subtitleModeDescription: String {

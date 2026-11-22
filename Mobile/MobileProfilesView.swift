@@ -11,6 +11,7 @@ struct MobileProfilesView: View {
     @State private var showsPaywall = false
 
     private static let slotWidth: CGFloat = 170
+    private static let manageHeight: CGFloat = 50
     private var slotCount: Int { profiles.profiles.count + (profiles.canAdd ? 1 : 0) }
     private let columns = [GridItem(.adaptive(minimum: 120), spacing: Theme.Spacing.m)]
 
@@ -94,17 +95,20 @@ struct MobileProfilesView: View {
     }
 
     /// A quiet capsule at rest, filled white while managing, when "Terminé" is the thing to do.
+    /// A rounded rectangle, so a label wrapping at accessibility sizes stays inside.
     private var manageButton: some View {
-        Button {
+        let shape = RoundedRectangle(cornerRadius: Self.manageHeight / 2, style: .continuous)
+        return Button {
             withAnimation(Theme.Motion.fade) { isManaging.toggle() }
         } label: {
             Label(isManaging ? "Terminé" : "Gérer les profils", systemImage: isManaging ? "checkmark" : "pencil")
                 .font(.headline)
                 .foregroundStyle(isManaging ? Theme.Palette.canvas : Theme.Palette.textPrimary)
                 .padding(.horizontal, Theme.Spacing.l)
-                .frame(minHeight: 50)
-                .background(isManaging ? Theme.Palette.textPrimary : Theme.Palette.surfaceRaised, in: Capsule())
-                .contentShape(Capsule())
+                .padding(.vertical, Theme.Spacing.s)
+                .frame(minHeight: Self.manageHeight)
+                .background(isManaging ? Theme.Palette.textPrimary : Theme.Palette.surfaceRaised, in: shape)
+                .contentShape(shape)
         }
         .buttonStyle(.plain)
     }
@@ -158,6 +162,7 @@ private struct MobileProfileCard: View {
 
 private struct MobileAddProfileCard: View {
     let action: () -> Void
+    @ScaledMetric(relativeTo: .title) private var plusSize: CGFloat = 36
 
     var body: some View {
         Button(action: action) {
@@ -168,7 +173,7 @@ private struct MobileAddProfileCard: View {
                     .padding(6)
                     .overlay {
                         Image(systemName: "plus")
-                            .font(.system(size: 36, weight: .semibold))
+                            .font(.system(size: plusSize, weight: .semibold))
                             .foregroundStyle(Theme.Palette.textSecondary)
                     }
                 Text("Ajouter")

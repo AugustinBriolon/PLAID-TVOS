@@ -62,6 +62,25 @@ struct DesignTokenTests {
         #expect(Theme.Rail.leading + Theme.Rail.target < 80)
     }
 
+    @Test func typeTokensMeetTheCouchMinimums() {
+        guard #available(tvOS 26.0, *) else { return }
+        typealias T = Theme.Typography
+        let context = EnvironmentValues().fontResolutionContext
+        let texts = ["billboardTitle": T.billboardTitle, "pageTitle": T.pageTitle, "rowTitle": T.rowTitle, "cardTitle": T.cardTitle,
+                     "body": T.body, "meta": T.meta, "caption": T.caption, "badge": T.badge, "button": T.button, "rank": T.rank]
+        for (name, font) in texts {
+            #expect(font.resolve(in: context).pointSize >= 23, "\(name)")
+        }
+        #expect(T.glyph.resolve(in: context).pointSize >= 20)
+    }
+
+    @Test func avatarChoicesHaveTheirOwnSpokenName() {
+        let names = AvatarColor.allCases.map(\.title) + AvatarSymbol.allCases.map(\.title)
+        let raw = AvatarColor.allCases.map(\.rawValue) + AvatarSymbol.allCases.map(\.rawValue)
+        #expect(Set(names).count == names.count)
+        #expect(Set(names).isDisjoint(with: raw))
+    }
+
     @Test func everyNavigationAndAvatarSymbolExists() {
         for name in AppTab.allCases.map(\.symbol) + AvatarSymbol.allCases.map(\.rawValue) + SettingsSection.allCases.map(\.symbol) {
             #expect(UIImage(systemName: name) != nil, "\(name)")

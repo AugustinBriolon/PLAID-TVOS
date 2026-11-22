@@ -382,11 +382,11 @@ private struct AwardDistinctionCard: View {
             HStack(spacing: Theme.Spacing.xs) {
                 Circle()
                     .fill(distinction.won ? Theme.Palette.rating : Theme.Palette.surfaceRaised)
-                    .frame(width: 20, height: 20)
+                    .frame(width: Theme.Layout.glyphDisc, height: Theme.Layout.glyphDisc)
                     .overlay {
                         Image(systemName: distinction.won ? "trophy.fill" : "sparkles")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(.white)
+                            .font(Theme.Typography.glyph)
+                            .foregroundStyle(distinction.won ? Theme.Palette.canvas : Theme.Palette.textPrimary)
                     }
 
                 Text(distinction.won

@@ -9,6 +9,7 @@ struct MobilePlayerView: View {
     @State private var lastInteraction = Date()
     /// Position under the finger while the slider is dragged; the engine seeks once on release.
     @State private var scrubPosition: Double?
+    @ScaledMetric(relativeTo: .largeTitle) private var playGlyph: CGFloat = 44
 
     private static let autoHideDelay: Duration = .seconds(5)
 
@@ -130,8 +131,8 @@ struct MobilePlayerView: View {
                 interact()
             } label: {
                 Image(systemName: engine.phase == .paused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 44))
-                    .frame(width: 64, height: 64)
+                    .font(.system(size: playGlyph))
+                    .frame(minWidth: 64, minHeight: 64)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

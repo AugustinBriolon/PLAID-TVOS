@@ -211,7 +211,7 @@ struct SubscriptionPaywallView: View {
     private func featureRow(_ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
             Image(systemName: "checkmark")
-                .font(.system(size: 18, weight: .bold))
+                .font(Theme.Typography.glyph)
                 .foregroundStyle(Theme.Palette.match)
             Text(text)
                 .font(Theme.Typography.caption)

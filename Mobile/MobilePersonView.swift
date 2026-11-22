@@ -42,6 +42,7 @@ struct PersonLink<Portrait: View, Caption: View>: View {
 struct MobilePersonView: View {
     @State private var model: PersonDetailViewModel
     @State private var showsBiography = false
+    @ScaledMetric(relativeTo: .largeTitle) private var initialSize: CGFloat = 56
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     init(member: CastMember) {
@@ -115,7 +116,7 @@ struct MobilePersonView: View {
             } else {
                 Theme.Palette.surface
                 Text(String(model.name.prefix(1)))
-                    .font(.system(size: 56, weight: .semibold, design: .rounded))
+                    .font(.system(size: initialSize, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.Palette.textSecondary)
             }
         }

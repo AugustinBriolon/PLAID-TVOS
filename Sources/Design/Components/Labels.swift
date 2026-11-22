@@ -27,7 +27,7 @@ struct MetaLine: View {
 private struct RatingLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: Theme.Spacing.xxs) {
-            configuration.icon.foregroundStyle(Theme.Palette.rating).font(.system(size: 16, weight: .bold))
+            configuration.icon.foregroundStyle(Theme.Palette.rating).font(Theme.Typography.glyph)
             configuration.title.foregroundStyle(Theme.Palette.textPrimary).bold()
         }
     }

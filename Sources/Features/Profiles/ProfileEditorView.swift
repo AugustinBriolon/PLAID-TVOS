@@ -92,7 +92,7 @@ struct ProfileEditorView: View {
                         }
                 }
                 .buttonStyle(AvatarButtonStyle())
-                .accessibilityLabel(color.rawValue)
+                .accessibilityLabel(color.title)
                 .accessibilityAddTraits(avatar.color == color ? .isSelected : [])
             }
         }
@@ -109,7 +109,7 @@ struct ProfileEditorView: View {
                         .background(avatar.symbol == symbol ? Color.white : Theme.Palette.surfaceRaised, in: Circle())
                 }
                 .buttonStyle(AvatarButtonStyle())
-                .accessibilityLabel(symbol.rawValue)
+                .accessibilityLabel(symbol.title)
                 .accessibilityAddTraits(avatar.symbol == symbol ? .isSelected : [])
             }
         }

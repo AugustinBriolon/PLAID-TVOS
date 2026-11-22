@@ -187,6 +187,7 @@ final class FocusAuditRoutes: XCTestCase {
     func testRoute9EveryTab() {
         for tab in ["movies", "series", "myList", "search", "profiles", "settings", "home"] {
             launch(tab, route: "onglet-\(tab)")
+            XCTAssertNotNil(focus(), "\(tab) opens with nothing focused")
         }
         // On a page root Menu opens the rail; nothing is selected in it.
         remote.press(.menu)

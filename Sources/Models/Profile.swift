@@ -2,6 +2,20 @@ import Foundation
 
 public enum AvatarColor: String, CaseIterable, Codable, Sendable {
     case red, orange, yellow, green, teal, blue, purple, pink
+
+    /// What VoiceOver reads for this choice.
+    public var title: String {
+        switch self {
+        case .red: "Rouge"
+        case .orange: "Orange"
+        case .yellow: "Jaune"
+        case .green: "Vert"
+        case .teal: "Turquoise"
+        case .blue: "Bleu"
+        case .purple: "Violet"
+        case .pink: "Rose"
+        }
+    }
 }
 
 /// Raw values are SF Symbol names.
@@ -16,6 +30,22 @@ public enum AvatarSymbol: String, CaseIterable, Codable, Sendable {
     case paw = "pawprint.fill"
     case flame = "flame.fill"
     case leaf = "leaf.fill"
+
+    /// What VoiceOver reads for this choice.
+    public var title: String {
+        switch self {
+        case .face: "Visage souriant"
+        case .star: "Étoile"
+        case .gamepad: "Manette de jeu"
+        case .popcorn: "Pop-corn"
+        case .moon: "Lune et étoiles"
+        case .bolt: "Éclair"
+        case .heart: "Cœur"
+        case .paw: "Empreinte d'animal"
+        case .flame: "Flamme"
+        case .leaf: "Feuille"
+        }
+    }
 }
 
 public struct ProfileAvatar: Codable, Hashable, Sendable {

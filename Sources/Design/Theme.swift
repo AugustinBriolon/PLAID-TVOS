@@ -105,7 +105,9 @@ enum Theme {
         static let meta = Font.system(size: 24, weight: .medium).monospacedDigit()
         /// 23 pt is the smallest size that stays readable from the couch.
         static let caption = Font.system(size: 23, weight: .medium)
-        static let badge = Font.system(size: 20, weight: .heavy)
+        static let badge = Font.system(size: 23, weight: .heavy)
+        /// 20 pt is the smallest glyph that still reads from the couch (ADR 0034).
+        static let glyph = Font.system(size: 20, weight: .bold)
         static let button = Font.system(size: 24, weight: .bold)
         static let rank = Font.system(size: 200, weight: .black)
         /// Tracking for `pageTitle` and `billboardTitle`: large text reads loose at the default spacing.
@@ -183,6 +185,8 @@ enum Theme {
         /// Shorter than the billboard, so the first row of films shows under it.
         static let sagaHeroHeight: CGFloat = 560
         static let synopsisWidth: CGFloat = 900
+        /// A disc around `Typography.glyph`.
+        static let glyphDisc: CGFloat = 36
         static let logoSize = CGSize(width: 620, height: 200)
     }
 }

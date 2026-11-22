@@ -19,11 +19,11 @@ struct AwardedMediaCard: View {
 
                     Circle()
                         .fill(Theme.Palette.rating)
-                        .frame(width: 24, height: 24)
+                        .frame(width: Theme.Layout.glyphDisc, height: Theme.Layout.glyphDisc)
                         .overlay {
                             Image(systemName: "trophy.fill")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.white)
+                                .font(Theme.Typography.glyph)
+                                .foregroundStyle(Theme.Palette.canvas)
                         }
                         .shadow(color: Color.black.opacity(0.40), radius: 5, y: 2)
                         .padding(10)

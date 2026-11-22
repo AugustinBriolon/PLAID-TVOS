@@ -14,6 +14,7 @@ struct MobileSignInView: View {
     private enum Field { case email, password }
 
     @State private var mode = Mode.signIn
+    @ScaledMetric(relativeTo: .largeTitle) private var wordmarkSize: CGFloat = 44
     @State private var email = ""
     @State private var password = ""
     @State private var isSubmitting = false
@@ -61,7 +62,7 @@ struct MobileSignInView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             Text("Plaid")
-                .font(.system(size: 44, weight: .black))
+                .font(.system(size: wordmarkSize, weight: .black))
                 .foregroundStyle(Theme.Palette.accent)
             Text(mode == .signIn ? "Connexion" : "Créer un compte")
                 .font(.largeTitle.weight(.bold))

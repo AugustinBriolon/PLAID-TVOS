@@ -38,6 +38,7 @@ struct PlayerView: View {
             }
             .buttonStyle(SurfaceButtonStyle())
             .focused($focus, equals: .surface)
+            .accessibilityLabel(surfaceLabel)
             .onMoveCommand(perform: handleMove)
             // Without this the full-screen surface also sits "below" the buttons and steals their focus.
             .padding(.bottom, isOverlayVisible ? Self.controlsBandHeight : 0)
@@ -129,6 +130,12 @@ struct PlayerView: View {
     }
 
     // MARK: Remote
+
+    /// What a click on the surface does, for VoiceOver.
+    private var surfaceLabel: String {
+        if scrubber.isActive { return "Valider la position" }
+        return engine.phase == .paused ? "Lecture" : "Pause"
+    }
 
     private func primaryAction() {
         if panel != nil {

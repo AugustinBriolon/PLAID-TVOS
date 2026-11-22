@@ -12,6 +12,8 @@ struct MobileProfileEditorView: View {
     @State private var errorMessage: String?
     @State private var confirmsDelete = false
     @State private var didLoad = false
+    /// A choice's disc: 44 pt, the smallest target, then as large as the glyph it holds.
+    @ScaledMetric(relativeTo: .body) private var choiceSize: CGFloat = 44
 
     private var editedProfile: Profile? {
         if case .edit(let profile) = target { return profile }
@@ -32,14 +34,14 @@ struct MobileProfileEditorView: View {
                         .textInputAutocapitalization(.words)
                 }
                 Section("Couleur") {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: Theme.Spacing.s)], spacing: Theme.Spacing.s) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: max(44, choiceSize)), spacing: Theme.Spacing.s)], spacing: Theme.Spacing.s) {
                         ForEach(AvatarColor.allCases, id: \.self) { color in
                             Button {
                                 avatar.color = color
                             } label: {
                                 Circle()
                                     .fill(color.color)
-                                    .frame(width: 44, height: 44)
+                                    .frame(width: max(44, choiceSize), height: max(44, choiceSize))
                                     .overlay {
                                         if avatar.color == color {
                                             Image(systemName: "checkmark")
@@ -49,26 +51,26 @@ struct MobileProfileEditorView: View {
                                     }
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(color.rawValue)
+                            .accessibilityLabel(color.title)
                             .accessibilityAddTraits(avatar.color == color ? .isSelected : [])
                         }
                     }
                     .padding(.vertical, Theme.Spacing.xxs)
                 }
                 Section("Pictogramme") {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: Theme.Spacing.s)], spacing: Theme.Spacing.s) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: max(44, choiceSize)), spacing: Theme.Spacing.s)], spacing: Theme.Spacing.s) {
                         ForEach(AvatarSymbol.allCases, id: \.self) { symbol in
                             Button {
                                 avatar.symbol = symbol
                             } label: {
                                 Image(systemName: symbol.rawValue)
                                     .font(.body.weight(.semibold))
-                                    .frame(width: 44, height: 44)
+                                    .frame(width: max(44, choiceSize), height: max(44, choiceSize))
                                     .foregroundStyle(avatar.symbol == symbol ? Color.black : Theme.Palette.textPrimary)
                                     .background(avatar.symbol == symbol ? Color.white : Theme.Palette.surfaceRaised, in: Circle())
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(symbol.rawValue)
+                            .accessibilityLabel(symbol.title)
                             .accessibilityAddTraits(avatar.symbol == symbol ? .isSelected : [])
                         }
                     }
