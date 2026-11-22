@@ -191,6 +191,16 @@ function absoluteTime(ms) {
   try { return new Date(ms).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); }
   catch (_) { return '—'; }
 }
+var SOURCE_LABELS = { apple: 'Apple', stripe: 'Stripe (web)', admin: 'Admin' };
+// The account keeps the best active source: listing them shows why a grant below a paid plan changes nothing.
+function sourceList(sources) {
+  if (!sources.length) return '';
+  return '<p class="muted">Sources : ' + sources.map(function (s) {
+    var plan = s.plan.charAt(0).toUpperCase() + s.plan.slice(1);
+    var end = s.expiresAtMs ? (s.active ? 'jusqu’au ' : 'terminée le ') + absoluteTime(s.expiresAtMs) : 'sans fin';
+    return esc(plan + ' · ' + (SOURCE_LABELS[s.source] || s.source) + ' · ' + end);
+  }).join(' — ') + '. La meilleure active s’applique.</p>';
+}
 function kindLabel(kind) { return kind === 'browser' ? 'Navigateur' : 'Apple TV'; }
 
 function renderDetail() {
@@ -231,6 +241,7 @@ function renderDetail() {
 
     '<form class="card form-stack" id="plan-form"><div class="section-title"><h3 class="title-md">Formule</h3>' +
     (d.planSource ? '<span class="muted">' + esc(d.planSource === 'admin.grant' ? 'Attribuée par l’admin' : d.planSource) + '</span>' : '') + '</div>' +
+    sourceList(d.sources || []) +
     '<div class="seg" role="radiogroup" aria-label="Formule">' + planOptions + '</div>' +
     '<label class="field"><span>Expiration (facultatif)</span><input type="date" id="plan-expiry" value="' + dateInputValue(d.planExpiresAtMs) + '"></label>' +
     '<div><button class="btn btn-primary" type="submit">Appliquer la formule</button></div></form>' +

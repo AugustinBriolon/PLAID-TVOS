@@ -150,6 +150,7 @@ test('admin grants a plan that the account then sees, and refuses a past expiry'
 
   const detail = await call(`/api/admin/account?id=${user.accountId}`, { token: admin });
   assert.equal(detail.data.planSource, 'admin.grant');
+  assert.deepEqual(detail.data.sources.map((x: any) => [x.source, x.plan, x.active]), [['admin', 'ultra', true]]);
 
   // A past expiry is refused: the grant is stored without one.
   const past = await call('/api/admin/account/plan', { token: admin, body: { id: user.accountId, plan: 'pro', expiresAtMs: Date.now() - 1000 } });
@@ -675,6 +676,41 @@ test('checkout creates one Stripe customer, opens a pinned session, and refuses 
     assert.equal((await call('/api/account', { token: user.token })).data.plan, 'ultra');
     const again = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.ultra.yearly' } });
     assert.equal(again.status, 409);
+  });
+});
+
+test('a Stripe customer from the sandbox is forgotten: checkout makes a live one, the portal says there is nothing to manage', async () => {
+  const user = await register();
+  await env.DB.prepare("UPDATE accounts SET stripe_customer_id = 'cus_sandbox' WHERE id = ?").bind(user.accountId).run();
+  await env.DB.prepare(
+    "INSERT INTO entitlements (account_id, source, product_id, plan, expires_at_ms, stripe_customer_id, updated_at_ms) VALUES (?, 'stripe', 'plaid.ultra.monthly', 'ultra', ?, 'cus_sandbox', ?)"
+  ).bind(user.accountId, Date.now() - 86400000, Date.now()).run();
+  const unknownCustomer = { status: 400, body: { error: { code: 'resource_missing', param: 'customer', message: 'No such customer' } } };
+  await withStripe((url, init) => {
+    const form = new URLSearchParams(init.body ? String(init.body) : '');
+    if (form.get('customer') === 'cus_sandbox') return unknownCustomer;
+    return stripeStub(url);
+  }, async (calls) => {
+    assert.equal((await call('/api/account', { token: user.token })).data.billing.manageable, true);
+    const portal = await call('/api/billing/stripe/portal', { token: user.token, body: {} });
+    assert.equal(portal.status, 404);
+    assert.equal((await call('/api/account', { token: user.token })).data.billing.manageable, false);
+
+    await env.DB.prepare("UPDATE accounts SET stripe_customer_id = 'cus_sandbox' WHERE id = ?").bind(user.accountId).run();
+    const res = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.pro.monthly' } });
+    assert.equal(res.data.url, 'https://checkout.stripe.test/s');
+    const sessions = calls.filter((c) => c.url.endsWith('/checkout/sessions'));
+    assert.deepEqual(sessions.map((c) => c.form.get('customer')), ['cus_sandbox', 'cus_new']);
+    const stored: any = await env.DB.prepare('SELECT stripe_customer_id FROM accounts WHERE id = ?').bind(user.accountId).first();
+    assert.equal(stored.stripe_customer_id, 'cus_new');
+  });
+});
+
+test('any other Stripe failure still reports that payment is unavailable', async () => {
+  const user = await register();
+  await withStripe((url) => (url.endsWith('/checkout/sessions') ? { status: 500, body: { error: { message: 'boom' } } } : stripeStub(url)), async () => {
+    const res = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.pro.monthly' } });
+    assert.equal(res.status, 502);
   });
 });
 

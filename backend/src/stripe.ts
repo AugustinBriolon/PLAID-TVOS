@@ -32,8 +32,27 @@ async function stripe(env: Env, method: 'GET' | 'POST' | 'DELETE', path: string,
     body: method === 'GET' ? undefined : body,
   });
   const data: any = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`stripe ${method} ${path}: ${res.status} ${data?.error?.message || ''}`);
+  if (!res.ok) {
+    throw Object.assign(new Error(`stripe ${method} ${path}: ${res.status} ${data?.error?.message || ''}`), {
+      code: data?.error?.code, param: data?.error?.param,
+    });
+  }
   return data;
+}
+
+/** A customer id Stripe does not know: one created with the sandbox key before the switch to live mode. */
+function isUnknownCustomer(error: any): boolean {
+  return error?.code === 'resource_missing' && error?.param === 'customer';
+}
+
+/** Forgets a customer id Stripe does not know, so the next checkout creates one in the current mode. */
+async function forgetCustomer(env: Env, accountId: string, customerId: string): Promise<void> {
+  await env.DB.batch([
+    env.DB.prepare('UPDATE accounts SET stripe_customer_id = NULL WHERE id = ? AND stripe_customer_id = ?').bind(accountId, customerId),
+    env.DB.prepare("UPDATE entitlements SET stripe_customer_id = NULL WHERE account_id = ? AND source = 'stripe' AND stripe_customer_id = ?")
+      .bind(accountId, customerId),
+  ]);
+  console.log(JSON.stringify({ stripe: 'unknown_customer_forgotten', accountId }));
 }
 
 function hex(bytes: ArrayBuffer): string {
@@ -112,7 +131,7 @@ export async function stripeBillingState(env: Env, accountId: string): Promise<{
   return {
     webCheckout: Boolean(env.STRIPE_SECRET_KEY),
     // Only after a purchase: an abandoned checkout leaves a customer with nothing to manage.
-    manageable: Boolean(env.STRIPE_SECRET_KEY && row),
+    manageable: Boolean(env.STRIPE_SECRET_KEY && row?.stripe_customer_id),
     active: Boolean(row && isActive(row.expires_at_ms)),
   };
 }
@@ -128,12 +147,10 @@ async function createCheckout(request: Request, env: Env, url: URL, accountId: s
   const prices = await stripe(env, 'GET', '/prices', { 'lookup_keys[]': productId, active: 'true', limit: '1' });
   const price = prices?.data?.[0];
   if (!price?.id) return json({ error: 'Offre indisponible pour le moment.' }, 503);
-  const customer = await ensureCustomer(env, accountId);
-
   const lifetime = productId.endsWith('.lifetime');
   const params: Record<string, string> = {
     mode: lifetime ? 'payment' : 'subscription',
-    customer,
+    customer: await ensureCustomer(env, accountId),
     'line_items[0][price]': price.id,
     'line_items[0][quantity]': '1',
     success_url: `${url.origin}/?billing=success#compte`,
@@ -150,16 +167,28 @@ async function createCheckout(request: Request, env: Env, url: URL, accountId: s
     params['subscription_data[metadata][account_id]'] = accountId;
     params['subscription_data[metadata][product_id]'] = productId;
   }
-  const session = await stripe(env, 'POST', '/checkout/sessions', params);
-  return json({ url: session.url });
+  try {
+    return json({ url: (await stripe(env, 'POST', '/checkout/sessions', params)).url });
+  } catch (error) {
+    if (!isUnknownCustomer(error)) throw error;
+    await forgetCustomer(env, accountId, params.customer);
+    params.customer = await ensureCustomer(env, accountId);
+    return json({ url: (await stripe(env, 'POST', '/checkout/sessions', params)).url });
+  }
 }
 
 async function createPortal(env: Env, url: URL, accountId: string): Promise<Response> {
   const account: any = await env.DB.prepare('SELECT stripe_customer_id FROM accounts WHERE id = ?').bind(accountId).first();
   const customer = account?.stripe_customer_id || (await getEntitlement(env, accountId, 'stripe'))?.stripe_customer_id;
   if (!customer) return json({ error: 'Aucun abonnement web sur ce compte.' }, 404);
-  const session = await stripe(env, 'POST', '/billing_portal/sessions', { customer, return_url: `${url.origin}/#compte` });
-  return json({ url: session.url });
+  try {
+    const session = await stripe(env, 'POST', '/billing_portal/sessions', { customer, return_url: `${url.origin}/#compte` });
+    return json({ url: session.url });
+  } catch (error) {
+    if (!isUnknownCustomer(error)) throw error;
+    await forgetCustomer(env, accountId, customer);
+    return json({ error: 'Aucun abonnement web sur ce compte.' }, 404);
+  }
 }
 
 /** `live` or `test`, from the `livemode` flag every Stripe object carries; shown in the sale alert. */

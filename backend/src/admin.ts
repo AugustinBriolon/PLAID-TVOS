@@ -6,7 +6,7 @@
 
 import { json, sha256, hashPassword, signToken, readToken, parsePlan, effectivePlan, limitsFor, inferSessionKind, cleanLabel, MIN_PASSWORD_LENGTH } from './shared.ts';
 import type { Env } from './shared.ts';
-import { setEntitlement, removeEntitlement, recomputePlan, ADMIN_PRODUCT_ID } from './entitlements.ts';
+import { setEntitlement, removeEntitlement, recomputePlan, isActive, ADMIN_PRODUCT_ID } from './entitlements.ts';
 import { cancelStripeSubscription } from './stripe.ts';
 
 const ADMIN_TOKEN_TTL_S = 8 * 60 * 60;
@@ -173,7 +173,7 @@ async function accountDetail(env: Env, id: string | null): Promise<Response> {
   const account = await findAccount(env, id);
   if (!account) return json({ error: 'Compte introuvable.' }, 404);
   const since = Date.now() - RECENT_REVOKE_MS;
-  const [profiles, devices, revoked, addons] = await Promise.all([
+  const [profiles, devices, revoked, addons, sources] = await Promise.all([
     env.DB.prepare(
       'SELECT lower(id) AS id, MAX(name) AS name, MAX(avatar_json) AS avatar_json FROM profiles WHERE account_id = ? GROUP BY lower(id) ORDER BY MIN(sort_order)'
     ).bind(account.id).all(),
@@ -187,6 +187,9 @@ async function accountDetail(env: Env, id: string | null): Promise<Response> {
        ORDER BY revoked_at_ms DESC LIMIT 5`
     ).bind(account.id, since).all(),
     env.DB.prepare('SELECT manifest_url FROM addons WHERE account_id = ? ORDER BY installed_at ASC').bind(account.id).all(),
+    // Every purchase source: the plan is the best active one, so a grant below a paid plan changes nothing.
+    env.DB.prepare('SELECT source, product_id, plan, expires_at_ms FROM entitlements WHERE account_id = ? ORDER BY updated_at_ms DESC')
+      .bind(account.id).all(),
   ]);
   const plan = effectivePlan(account.plan, account.plan_expires_at_ms);
   const limits = limitsFor(plan);
@@ -212,6 +215,9 @@ async function accountDetail(env: Env, id: string | null): Promise<Response> {
     devices: activeDevices,
     recentlyRevoked: (revoked.results as any[]).map((d) => mapDevice(d, true)),
     addons: (addons.results as any[]).map((a) => a.manifest_url),
+    sources: (sources.results as any[]).map((s) => ({
+      source: s.source, productId: s.product_id, plan: s.plan, expiresAtMs: s.expires_at_ms ?? null, active: isActive(s.expires_at_ms),
+    })),
   });
 }
 
