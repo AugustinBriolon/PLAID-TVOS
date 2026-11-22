@@ -440,6 +440,7 @@ private struct MobileEpisodeRow: View {
 
 private struct MobilePeopleRow: View {
     let people: [CastMember]
+    private static let portraitSize: CGFloat = 76
 
     var body: some View {
         if !people.isEmpty {
@@ -452,9 +453,9 @@ private struct MobilePeopleRow: View {
                     LazyHStack(alignment: .top, spacing: Theme.Spacing.s) {
                         ForEach(people) { person in
                             // Opens the actor's or director's page, zooming out of the portrait.
-                            PersonLink(member: person, context: "people") {
+                            PersonLink(member: person, context: "people", diameter: Self.portraitSize) {
                                 RemoteImage(url: person.photoURL, maxPixel: 300, placeholderSymbol: "person.fill")
-                                    .frame(width: 76, height: 76)
+                                    .frame(width: Self.portraitSize, height: Self.portraitSize)
                                     .clipShape(Circle())
                             } caption: {
                                 Text(person.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.Palette.textPrimary)

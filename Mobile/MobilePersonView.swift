@@ -11,6 +11,8 @@ struct PersonRoute: Hashable {
 struct PersonLink<Portrait: View, Caption: View>: View {
     let member: CastMember
     let context: String
+    /// Side of the round portrait, in points: the zoom source is clipped to a circle of that size.
+    let diameter: CGFloat
     @ViewBuilder let portrait: () -> Portrait
     @ViewBuilder let caption: () -> Caption
     @Environment(\.posterNamespace) private var posters
@@ -22,7 +24,8 @@ struct PersonLink<Portrait: View, Caption: View>: View {
             VStack(spacing: Theme.Spacing.xxs) {
                 if let posters {
                     portrait().matchedTransitionSource(id: sourceID, in: posters) { source in
-                        source.clipShape(Circle())
+                        // The transition source only takes a rounded rectangle: half the side makes it a circle.
+                        source.clipShape(RoundedRectangle(cornerRadius: diameter / 2))
                     }
                 } else {
                     portrait()
@@ -38,7 +41,7 @@ struct PersonLink<Portrait: View, Caption: View>: View {
 /// Touch person page over the Apple TV app's `PersonDetailViewModel`: portrait, biography and filmography.
 struct MobilePersonView: View {
     @State private var model: PersonDetailViewModel
-    @State private var showsFullBiography = false
+    @State private var showsBiography = false
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     init(member: CastMember) {
@@ -81,31 +84,24 @@ struct MobilePersonView: View {
                 .font(.title.weight(.bold))
                 .foregroundStyle(Theme.Palette.textPrimary)
                 .multilineTextAlignment(.center)
-            if !facts.isEmpty {
-                Text(facts.joined(separator: " · "))
+            if let birthday = model.birthday {
+                Text(birthday)
                     .font(.footnote)
                     .foregroundStyle(Theme.Palette.textTertiary)
-                    .multilineTextAlignment(.center)
             }
             if let biography = model.biography, !biography.isEmpty {
-                Button {
-                    withAnimation(Theme.Motion.fade) { showsFullBiography.toggle() }
-                } label: {
-                    VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                        Text(biography)
-                            .font(.callout)
-                            .foregroundStyle(Theme.Palette.textSecondary)
-                            .lineLimit(showsFullBiography ? nil : 4)
-                            .multilineTextAlignment(.leading)
-                        Text(showsFullBiography ? "Moins" : "Plus")
-                            .font(.callout.weight(.semibold))
-                            .foregroundStyle(Theme.Palette.textPrimary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Closed by default: the page is the portrait and the films; the text is one tap away.
+                DisclosureGroup("Biographie", isExpanded: $showsBiography.animation(Theme.Motion.fade)) {
+                    Text(biography)
+                        .font(.callout)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, Theme.Spacing.xs)
                 }
-                .buttonStyle(.plain)
+                .font(.callout.weight(.semibold))
+                .tint(Theme.Palette.textSecondary)
+                .foregroundStyle(Theme.Palette.textPrimary)
                 .padding(.top, Theme.Spacing.xs)
-                .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity)
@@ -129,14 +125,6 @@ struct MobilePersonView: View {
         .accessibilityHidden(true)
     }
 
-    /// Birth date and place: whichever TMDB knows.
-    private var facts: [String] {
-        var facts: [String] = []
-        if let birthday = model.birthday { facts.append(birthday) }
-        if let place = model.detail?.placeOfBirth, !place.isEmpty { facts.append(place) }
-        return facts
-    }
-
     // MARK: - Filmography
 
     private var filmography: some View {
@@ -148,7 +136,7 @@ struct MobilePersonView: View {
             if model.movieCount > 0 && model.seriesCount > 0 {
                 Picker("Filtre", selection: $model.selectedFilter.animation(Theme.Motion.fade)) {
                     ForEach(PersonFilter.allCases) { filter in
-                        Text("\(filter.rawValue) (\(count(for: filter)))").tag(filter)
+                        Text(filter.rawValue).tag(filter)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -166,14 +154,6 @@ struct MobilePersonView: View {
                     .id(model.selectedFilter)
                     .transition(.opacity)
             }
-        }
-    }
-
-    private func count(for filter: PersonFilter) -> Int {
-        switch filter {
-        case .all: model.totalCount
-        case .movies: model.movieCount
-        case .series: model.seriesCount
         }
     }
 }
