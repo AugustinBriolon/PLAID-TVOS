@@ -16,6 +16,7 @@ public final class LibraryStore {
     private var myListUpdatedAt: [String: Date] = [:]
     private var deletedMyListByID: [String: Date] = [:]
     private var deletedProgressByID: [String: Date] = [:]
+    private var feedbackByID: [String: FeedbackEntry] = [:]
     public private(set) var profileID: UUID
     /// Incremented on local user mutations so cloud sync schedules a push for both list and progress edits.
     public private(set) var syncRevision: Int = 0
@@ -51,6 +52,7 @@ public final class LibraryStore {
         defaults.removeObject(forKey: StorageKey.myListTimestamps(profileID))
         defaults.removeObject(forKey: StorageKey.deletedMyList(profileID))
         defaults.removeObject(forKey: StorageKey.deletedProgress(profileID))
+        defaults.removeObject(forKey: StorageKey.feedback(profileID))
     }
 
     private func load() {
@@ -60,6 +62,30 @@ public final class LibraryStore {
         myListUpdatedAt = Self.decode([String: Date].self, from: defaults, key: StorageKey.myListTimestamps(profileID)) ?? [:]
         deletedMyListByID = Self.decode([String: Date].self, from: defaults, key: StorageKey.deletedMyList(profileID)) ?? [:]
         deletedProgressByID = Self.decode([String: Date].self, from: defaults, key: StorageKey.deletedProgress(profileID)) ?? [:]
+        let feedback = Self.decode([FeedbackEntry].self, from: defaults, key: StorageKey.feedback(profileID)) ?? []
+        feedbackByID = Dictionary(feedback.map { ($0.id, $0) }, uniquingKeysWith: { $0.updatedAt > $1.updatedAt ? $0 : $1 })
+    }
+
+    // MARK: Feedback ("Pourrait vous plaire", ADR 0031)
+
+    /// Liked and disliked titles of the active profile. Kept on this device: not part of cloud sync yet.
+    public var feedbackEntries: [FeedbackEntry] { Array(feedbackByID.values) }
+
+    public func feedback(for id: String) -> TitleFeedback? { feedbackByID[id]?.value }
+
+    /// Changes whenever what the recommendations depend on changes: the profile, its progress or its opinions.
+    public var tasteSignature: [String] {
+        [profileID.uuidString, String(syncRevision)] + feedbackByID.values.map { "\($0.id)=\($0.value.rawValue)" }.sorted()
+    }
+
+    /// Records the opinion; giving the same one again withdraws it.
+    public func setFeedback(_ value: TitleFeedback, for item: MediaItem) {
+        if feedbackByID[item.id]?.value == value {
+            feedbackByID[item.id] = nil
+        } else {
+            feedbackByID[item.id] = FeedbackEntry(item: item, value: value, updatedAt: now())
+        }
+        persist(Array(feedbackByID.values), key: StorageKey.feedback(profileID))
     }
 
     // MARK: My List

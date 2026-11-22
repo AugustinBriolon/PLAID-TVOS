@@ -204,6 +204,11 @@ struct DetailView: View {
                 }
                 .buttonStyle(PillButtonStyle())
             }
+
+            // Feeds "Pourrait vous plaire": a liked title brings its neighbours, a disliked one is never suggested.
+            FeedbackButtons(item: model.summary, aliases: model.idAliases)
+                .labelStyle(.iconOnly)
+                .buttonStyle(PillButtonStyle())
         }
         .padding(.top, Theme.Spacing.s)
         .animation(reduceMotion ? nil : Theme.Motion.fade, value: model.availability.offersPlayback)

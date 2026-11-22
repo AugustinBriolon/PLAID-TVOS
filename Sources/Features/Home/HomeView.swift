@@ -3,6 +3,7 @@ import SwiftUI
 /// Accueil / Films / Séries: billboard followed by personal and catalog rows.
 struct HomeView: View {
     @State private var model: HomeViewModel
+    @State private var forYou = ForYouViewModel()
     @Environment(LibraryStore.self) private var library
     @Environment(PlaybackCoordinator.self) private var playback
     @FocusState private var focused: String?
@@ -44,6 +45,10 @@ struct HomeView: View {
         }
         .restoresFocusAfterPlayback($focused, to: playOrigin)
         .task { await model.loadIfNeeded() }
+        // What was watched, liked or disliked changed, or another profile took over: rank again.
+        .task(id: library.tasteSignature) {
+            await forYou.refresh(progress: library.allProgress, feedback: library.feedbackEntries, scope: model.scope)
+        }
         .onChange(of: focused) { _, newValue in
             if let newValue {
                 lastFocusedToken = newValue
@@ -151,10 +156,7 @@ struct HomeView: View {
             posterRow("Actuellement au cinéma", items: model.nowPlaying)
         }
 
-        let myList = scopedMyList
-        if !myList.isEmpty {
-            myListRow(items: myList)
-        }
+        personalRows
 
         hubRow("Plateformes de streaming", hubs: model.moviePlatforms)
 
@@ -199,10 +201,7 @@ struct HomeView: View {
             awardedMediaRow("Séries primées", entries: model.awardedSeries)
         }
 
-        let myList = scopedMyList
-        if !myList.isEmpty {
-            myListRow(items: myList)
-        }
+        personalRows
 
         ForEach(model.shelves) { shelf in
             posterRow(shelf.title, items: shelf.items)
@@ -225,10 +224,7 @@ struct HomeView: View {
             posterRow("Actuellement au cinéma", items: model.nowPlaying)
         }
 
-        let myList = scopedMyList
-        if !myList.isEmpty {
-            myListRow(items: myList)
-        }
+        personalRows
 
         if !model.sagas.isEmpty {
             sagaRow("Sagas & Franchises", sagas: model.sagas)
@@ -268,6 +264,37 @@ struct HomeView: View {
     private var scopedMyList: [MediaItem] {
         guard let scope = model.scope else { return library.myList }
         return library.myList.filter { $0.type == scope }
+    }
+
+    /// "Ma liste", then what the profile's history suggests.
+    @ViewBuilder
+    private var personalRows: some View {
+        let myList = scopedMyList
+        if !myList.isEmpty {
+            myListRow(items: myList)
+        }
+        if !forYou.items.isEmpty {
+            forYouRow
+        }
+    }
+
+    /// "Pourrait vous plaire" (ADR 0031): a long press says whether the suggestion is a good one.
+    private var forYouRow: some View {
+        ShelfRow(ForYouViewModel.title, items: forYou.items) { item in
+            let sourceID = "foryou-\(item.id)"
+            NavigationLink(value: item) {
+                PosterCard(item: item)
+                    .matchedTransitionSource(id: sourceID, in: zoomNamespace) { source in
+                        source.clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                    }
+            }
+            .buttonStyle(CardFocusStyle(onFocus: {
+                markFocused(sourceID, backdropItem: item)
+                zoomSource.id = sourceID
+            }))
+            .focused($focused, equals: sourceID)
+            .contextMenu { FeedbackButtons(item: item) }
+        }
     }
 
     private func myListRow(items: [MediaItem]) -> some View {

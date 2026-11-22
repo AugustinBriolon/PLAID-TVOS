@@ -88,6 +88,7 @@ targets:
       - path: Sources/Shared
       - path: Sources/Design/Theme.swift
       - path: Sources/Design/Components/Artwork.swift
+      - path: Sources/Design/Components/FeedbackButtons.swift
       - path: Sources/Design/Components/ProfileAvatarView.swift
       - path: Sources/Features
         includes:

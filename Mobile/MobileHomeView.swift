@@ -3,6 +3,7 @@ import SwiftUI
 /// Touch home: the Apple TV app's rows (`HomeViewModel`), sized for a phone or a tablet.
 struct MobileHomeView: View {
     @State private var model: HomeViewModel
+    @State private var forYou = ForYouViewModel()
     @State private var showsSettings = false
     @State private var showsSignIn = false
     @State private var showsProfiles = false
@@ -28,6 +29,7 @@ struct MobileHomeView: View {
                     library.removeFromContinueWatching(titleID: entry.item.id)
                 }
                 MobileShelf(title: model.top10Title, items: model.top10)
+                MobileShelf(title: ForYouViewModel.title, items: forYou.items, offersFeedback: true)
                 MobileShelf(title: "Actuellement au cinéma", items: model.nowPlaying)
                 MobileShelf(title: "Tendances de la semaine", items: model.trendingWeek)
                 ForEach(model.shelves) { MobileShelf(title: $0.title, items: $0.items) }
@@ -37,6 +39,11 @@ struct MobileHomeView: View {
             .frame(maxWidth: .infinity)
         }
         .overlay { MobileLoadOverlay(state: model.state) }
+        .animation(Theme.Motion.fade, value: forYou.items)
+        // What was watched, liked or disliked changed, or another profile took over: rank again.
+        .task(id: library.tasteSignature) {
+            await forYou.refresh(progress: library.allProgress, feedback: library.feedbackEntries, scope: model.scope)
+        }
         .ignoresSafeArea(edges: .top)
         .sheet(isPresented: $showsSettings) { MobileSettingsView() }
         .fullScreenCover(isPresented: $showsSignIn) {
@@ -191,6 +198,8 @@ struct MobileProgressTrack: View {
 struct MobileShelf: View {
     let title: String
     let items: [MediaItem]
+    /// Long press on a poster offers "J'aime" / "Je n'aime pas" (the recommendations row).
+    var offersFeedback = false
 
     var body: some View {
         if !items.isEmpty {
@@ -203,6 +212,7 @@ struct MobileShelf: View {
                     LazyHStack(spacing: Theme.Spacing.s) {
                         ForEach(items) { item in
                             PosterLink(item: item, context: title) { MobilePoster(item: item) }
+                                .contextMenu { if offersFeedback { FeedbackButtons(item: item) } }
                         }
                     }
                     .padding(.horizontal, Theme.Spacing.m)

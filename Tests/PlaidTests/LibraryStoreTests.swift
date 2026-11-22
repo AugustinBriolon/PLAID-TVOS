@@ -18,6 +18,29 @@ struct LibraryStoreTests {
         #expect(!store.isInMyList("tt1"))
     }
 
+    @Test func anOpinionIsKeptPerProfileWithdrawnWhenRepeatedAndErasedWithTheProfile() {
+        let store = makeStore()
+        store.setFeedback(.liked, for: movie("tt1"))
+        store.setFeedback(.disliked, for: movie("tt2"))
+        #expect(makeStore().feedback(for: "tt1") == .liked)
+        #expect(Set(store.feedbackEntries.map(\.id)) == ["tt1", "tt2"])
+
+        // Changing one's mind replaces the opinion; saying the same thing twice withdraws it.
+        store.setFeedback(.disliked, for: movie("tt1"))
+        #expect(store.feedback(for: "tt1") == .disliked)
+        store.setFeedback(.disliked, for: movie("tt1"))
+        #expect(store.feedback(for: "tt1") == nil)
+
+        let other = UUID()
+        let before = store.tasteSignature
+        store.switchProfile(to: other)
+        #expect(store.feedbackEntries.isEmpty)
+        #expect(store.tasteSignature != before)
+
+        LibraryStore.erase(profileID: LibraryStore.defaultProfileID, from: defaults)
+        #expect(makeStore().feedbackEntries.isEmpty)
+    }
+
     @Test func togglesMyListAcrossTMDBAndIMDbAliases() {
         let store = makeStore()
         let preResolved = movie("tmdb:12345")

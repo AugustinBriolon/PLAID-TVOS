@@ -22,6 +22,8 @@ public enum StorageKey {
     public static func myListTimestamps(_ profileID: UUID) -> String { "library.\(profileID.uuidString).myListTimestamps.v1" }
     public static func deletedMyList(_ profileID: UUID) -> String { "library.\(profileID.uuidString).deletedMyList.v1" }
     public static func deletedProgress(_ profileID: UUID) -> String { "library.\(profileID.uuidString).deletedProgress.v1" }
+    /// Liked and disliked titles of a profile (ADR 0031).
+    public static func feedback(_ profileID: UUID) -> String { "library.\(profileID.uuidString).feedback.v1" }
 
     /// Keys used before profiles existed (ADR 0004), stored in the standard defaults.
     public static let legacyMyList = "library.myList.v1"

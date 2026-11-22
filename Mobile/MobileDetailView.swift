@@ -282,6 +282,11 @@ struct MobileDetailView: View {
                 .buttonStyle(.bordered)
                 .tint(Theme.Palette.textPrimary)
             }
+            // Feeds "Pourrait vous plaire": a liked title brings its neighbours, a disliked one is never suggested.
+            FeedbackButtons(item: summary, aliases: model.idAliases)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.bordered)
+                .tint(Theme.Palette.textPrimary)
         }
         .foregroundStyle(Theme.Palette.textPrimary)
     }

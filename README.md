@@ -11,6 +11,7 @@ Native Apple TV (tvOS) media library written in SwiftUI with a Netflix-like 10-f
 - Shows title pages with directors and cast (each opens that person's filmography), seasons, episodes (with progress) and the titles TMDB recommends from this one; "Bande-annonce" opens the trailer in the YouTube app (ADR 0028).
 - Queries every enabled extension in parallel, ranks the results (codec the device decodes, instant, best quality the TV can display) and plays the best one directly; a manual source picker remains available.
 - Picks French audio and subtitles automatically from the file's embedded tracks (forced subtitles with French audio, full subtitles otherwise); both can be changed from the player.
+- Suggests titles in a "Pourrait vous plaire" row, ranked on the device from what the profile watched and from the titles it marked "J'aime" or "Je n'aime pas" (long press on a suggestion, or the two buttons on a title page); these opinions stay on the device (ADR 0031).
 - Tracks watch progress: "Reprendre la lecture" row, resume position, episode watched at 90 %, "Épisode suivant" action in the player.
 - Keeps "Ma liste" and the watch progress locally, per **profile** (create, edit, delete, switch from the Profils destination; up to 6 profiles; extensions are shared, each profile can turn them on or off).
 - Shows the active profile's "Reprendre la lecture" and "Ma liste" on the Apple TV home screen (Top Shelf extension; the app must be on the top row). Selecting an item opens its page, the Play button plays it.
