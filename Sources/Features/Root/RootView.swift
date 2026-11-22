@@ -96,8 +96,8 @@ struct RootView: View {
                 .padding(.leading, Theme.Spacing.l)
                 .ignoresSafeArea(edges: .leading)
                 .disabled(!railEnabled)
-                // Menu inside the rail closes it (the system default would leave the app).
-                .onExitCommand(perform: returnFocusToPage)
+                // No Menu handler here: in the rail Menu keeps its system meaning and leaves the app, so pressing
+                // it repeatedly goes back, opens the rail, then exits. Moving right closes the rail.
         }
         .environment(\.railOpener, opener)
         .environment(\.railBlocker, railBlocker)

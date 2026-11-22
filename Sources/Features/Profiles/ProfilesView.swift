@@ -15,22 +15,9 @@ struct ProfilesView: View {
         profiles.profiles.count + (profiles.canAdd ? 1 : 0)
     }
 
-    /// How many cards fit on one row inside the 1400pt rail, capped by how many we actually have.
-    private var columnsPerRow: Int {
-        let maxFit = max(1, Int((1400 + Theme.Spacing.xl) / (ProfileCard.width + Theme.Spacing.xl)))
-        return min(max(slotCount, 1), maxFit)
-    }
-
-    private var columns: [GridItem] {
-        Array(
-            repeating: GridItem(.fixed(ProfileCard.width), spacing: Theme.Spacing.xl),
-            count: columnsPerRow
-        )
-    }
-
-    private var gridWidth: CGFloat {
-        let n = columnsPerRow
-        return CGFloat(n) * ProfileCard.width + CGFloat(max(n - 1, 0)) * Theme.Spacing.xl
+    /// One row whatever the count: the cards shrink instead of wrapping to a second, off-centre row.
+    private var cardWidth: CGFloat {
+        ProfileGridLayout.cardWidth(slots: slotCount, spacing: Theme.Spacing.xl)
     }
 
     var body: some View {
@@ -38,9 +25,9 @@ struct ProfilesView: View {
             Text(isManaging ? "Gérer les profils" : "Qui regarde ?")
                 .font(Theme.Typography.pageTitle).tracking(Theme.Typography.displayTracking)
                 .foregroundStyle(Theme.Palette.textPrimary)
-            LazyVGrid(columns: columns, spacing: Theme.Spacing.xl) {
+            HStack(alignment: .top, spacing: Theme.Spacing.xl) {
                 ForEach(profiles.profiles) { profile in
-                    ProfileCard(profile: profile, isActive: profile.id == profiles.activeID, isManaging: isManaging) {
+                    ProfileCard(profile: profile, width: cardWidth, isActive: profile.id == profiles.activeID, isManaging: isManaging) {
                         if isManaging {
                             editing = .edit(profile)
                         } else {
@@ -51,11 +38,10 @@ struct ProfilesView: View {
                     .focused($focus, equals: profile.id)
                 }
                 if profiles.canAdd {
-                    AddProfileCard { editing = .create }
+                    AddProfileCard(width: cardWidth) { editing = .create }
                 }
             }
-            .frame(width: gridWidth)
-            .frame(maxWidth: .infinity) // center the row as the count grows/shrinks
+            .frame(maxWidth: .infinity) // centre the row as the count grows or shrinks
             .animation(Theme.Motion.fade, value: slotCount)
             .focusSection()
             HStack(spacing: Theme.Spacing.m) {
@@ -70,6 +56,10 @@ struct ProfilesView: View {
                     .buttonStyle(PillButtonStyle(kind: .primary))
                 }
             }
+            // Full width: the buttons are centred, so from a card at either end nothing was straight below
+            // and "down" was refused.
+            .frame(maxWidth: .infinity)
+            .focusSection()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
@@ -113,17 +103,17 @@ enum ProfileEditorTarget: Identifiable {
 
 private struct ProfileCard: View {
     let profile: Profile
+    let width: CGFloat
     let isActive: Bool
     let isManaging: Bool
     let action: () -> Void
 
-    static let width: CGFloat = 260
-    static let avatarSize: CGFloat = 220
+    private var scale: CGFloat { ProfileGridLayout.scale(cardWidth: width) }
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: Theme.Spacing.m) {
-                ProfileAvatarView(avatar: profile.avatar, size: Self.avatarSize)
+                ProfileAvatarView(avatar: profile.avatar, size: width - ProfileGridLayout.avatarInset)
                     // The active profile wears a white ring, set off from the disc.
                     .padding(10)
                     .overlay {
@@ -132,7 +122,7 @@ private struct ProfileCard: View {
                     .overlay(alignment: .bottomTrailing) {
                         if isManaging {
                             Image(systemName: "pencil.circle.fill")
-                                .font(.system(size: 54))
+                                .font(.system(size: 54 * scale))
                                 .foregroundStyle(.white, Theme.Palette.accent)
                                 .offset(x: 4, y: 4)
                         }
@@ -141,8 +131,9 @@ private struct ProfileCard: View {
                     .font(Theme.Typography.cardTitle)
                     .foregroundStyle(isActive ? Theme.Palette.textPrimary : Theme.Palette.textSecondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-            .frame(width: Self.width)
+            .frame(width: width)
         }
         .buttonStyle(AvatarButtonStyle())
         .accessibilityLabel(isManaging ? "Modifier \(profile.name)" : profile.name)
@@ -151,25 +142,30 @@ private struct ProfileCard: View {
 }
 
 private struct AddProfileCard: View {
+    let width: CGFloat
     let action: () -> Void
+
+    private var avatarSize: CGFloat { width - ProfileGridLayout.avatarInset }
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: Theme.Spacing.m) {
                 Circle()
                     .strokeBorder(Theme.Palette.textTertiary, style: StrokeStyle(lineWidth: 4, dash: [14, 10]))
-                    .frame(width: ProfileCard.avatarSize, height: ProfileCard.avatarSize)
+                    .frame(width: avatarSize, height: avatarSize)
                     .padding(10)
                     .overlay {
                         Image(systemName: "plus")
-                            .font(.system(size: 76, weight: .semibold))
+                            .font(.system(size: 76 * ProfileGridLayout.scale(cardWidth: width), weight: .semibold))
                             .foregroundStyle(Theme.Palette.textSecondary)
                     }
                 Text("Ajouter un profil")
                     .font(Theme.Typography.cardTitle)
                     .foregroundStyle(Theme.Palette.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-            .frame(width: ProfileCard.width)
+            .frame(width: width)
         }
         .buttonStyle(AvatarButtonStyle())
         .accessibilityLabel("Ajouter un profil")

@@ -31,3 +31,6 @@ node_modules/
 .wrangler/
 .asc/
 .dev.vars
+
+# Generated from UITests/project.yml (ADR 0032)
+UITests/*.xcodeproj

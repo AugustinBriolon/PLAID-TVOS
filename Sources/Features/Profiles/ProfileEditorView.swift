@@ -12,6 +12,9 @@ struct ProfileEditorView: View {
     @State private var errorMessage: String?
     @State private var confirmsDelete = false
     @State private var didLoad = false
+    @FocusState private var focus: Field?
+
+    private enum Field { case name, save }
 
     private var editedProfile: Profile? {
         if case .edit(let profile) = target { return profile }
@@ -35,6 +38,10 @@ struct ProfileEditorView: View {
                 TextField("Nom du profil", text: $name)
                     .font(Theme.Typography.body)
                     .onSubmit(save)
+                    .focused($focus, equals: .name)
+                    // Every row spans the editor: a vertical move lands on the next row from any column.
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .focusSection()
                 section("Couleur") { colorRow }
                 section("Pictogramme") { symbolRow }
                 if let errorMessage {
@@ -48,6 +55,8 @@ struct ProfileEditorView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.Palette.canvas)
         .onAppear(perform: load)
+        // A new profile comes with a name and an avatar: one click on "Enregistrer" creates it.
+        .defaultFocus($focus, editedProfile == nil ? .save : .name)
         .onExitCommand { dismiss() }
         .confirmationDialog(
             "Supprimer le profil « \(editedProfile?.name ?? "") » ?",
@@ -67,6 +76,7 @@ struct ProfileEditorView: View {
             Text(title).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textSecondary)
             content()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
     }
 
@@ -109,6 +119,7 @@ struct ProfileEditorView: View {
         HStack(spacing: Theme.Spacing.m) {
             Button("Enregistrer", systemImage: "checkmark", action: save)
                 .buttonStyle(PillButtonStyle(kind: .primary))
+                .focused($focus, equals: .save)
             Button("Annuler") { dismiss() }
                 .buttonStyle(PillButtonStyle())
             if editedProfile != nil, profiles.profiles.count > 1 {
@@ -116,6 +127,7 @@ struct ProfileEditorView: View {
                     .buttonStyle(PillButtonStyle())
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
     }
 

@@ -121,7 +121,7 @@ xcodebuild -project Plaid.xcodeproj -scheme Plaid -destination "id=<APPLE_TV_UDI
 
 Use `-destination "platform=tvOS Simulator,name=Apple TV 4K (3rd generation)"` instead when a tvOS simulator runtime is installed.
 
-There are no automated UI tests (see [ADR 0002](docs/adr/0002-unit-testing-with-swift-testing.md)). Before a release, check on the device: icon rail navigation (move left from any card or press Menu on a page, Menu on the Search keyboard too; Menu inside the rail closes it; Menu on a title page goes back; leave the app with the Home button), billboard and rows, Ma liste add/remove, direct play of an MKV source with picture and subtitles, audio/subtitle menus during playback, seek preview with arrows and with a circular gesture on the clickpad ring (cannot be automated), long-press removal from Reprendre la lecture, resume, "Épisode suivant" near the end of an episode, search, Réglages PIN flow.
+There are no automated UI tests (see [ADR 0002](docs/adr/0002-unit-testing-with-swift-testing.md)). Before a release, check on the device: icon rail navigation (move left from any card or press Menu on a page, Menu on the Search keyboard too; moving right closes the rail; Menu on a title page goes back; pressing Menu repeatedly goes back, opens the rail, then leaves the app), billboard and rows, Ma liste add/remove, direct play of an MKV source with picture and subtitles, audio/subtitle menus during playback, seek preview with arrows and with a circular gesture on the clickpad ring (cannot be automated), long-press removal from Reprendre la lecture, resume, "Épisode suivant" near the end of an episode, search, Réglages PIN flow.
 
 ## Development
 
@@ -131,6 +131,7 @@ There are no automated UI tests (see [ADR 0002](docs/adr/0002-unit-testing-with-
 | Regenerate the icon and Top Shelf images (ADR 0013) | `swift scripts/generate-brand-assets.swift` |
 | Probe the formats an extension returns and whether a 2023+ Samsung TV plays them (asks for the URL, hidden) | `scripts/probe-stream-formats.sh > stream-formats.tsv` |
 | Build and run the iPhone/iPad app (`Mobile/`, shares the core with the Apple TV app; tab bar, home, films, series, Ma liste, search, title page, player, sign-in, settings, profiles, paywall; iPad uses a wider billboard and larger posters. In a debug build, `SIMCTL_CHILD_PLAID_DEMO_EXTENSION=https://plaid-tv.pages.dev/demo xcrun simctl launch booted com.h6245.plaid` starts it with the Creative Commons demo extension) | `xcodebuild -project Plaid.xcodeproj -scheme PlaidMobile -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath build build` |
+| Focus audit with a scripted remote on a real Apple TV (ADR 0032): install the app first, then run the routes; lines starting with `AUDIT\|` are the result (`TRAP` = a move refused although an element lies straight that way) | `xcodegen generate --spec UITests/project.yml --project UITests && xcodebuild -project UITests/PlaidUITests.xcodeproj -scheme PlaidFocusAudit -destination "id=<APPLE_TV_UDID>" -allowProvisioningUpdates test` |
 | Compile app and tests without a device | `xcodebuild -project Plaid.xcodeproj -scheme Plaid -destination "generic/platform=tvOS Simulator" build-for-testing` |
 
 Conventions (also in [.claude/CLAUDE.md](.claude/CLAUDE.md)):

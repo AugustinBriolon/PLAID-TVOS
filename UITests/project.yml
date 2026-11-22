@@ -1,0 +1,31 @@
+# Scripted-remote focus audit (ADR 0032). This project holds the UI-test bundle ONLY: it never builds or installs
+# the app (ADR 0016: a UI-test project with an app target once replaced the real app by an unentitled copy).
+# Install the app with the main project first, then:
+#   xcodegen generate --spec UITests/project.yml --project UITests
+#   xcodebuild -project UITests/PlaidUITests.xcodeproj -scheme PlaidFocusAudit -destination "id=<APPLE_TV_UDID>" -allowProvisioningUpdates test
+name: PlaidUITests
+options:
+  bundleIdPrefix: com.h6245
+settings:
+  base:
+    DEVELOPMENT_TEAM: 6X5CP5SFAG
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+targets:
+  PlaidFocusAudit:
+    type: bundle.ui-testing
+    platform: tvOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Sources
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.h6245.plaid.focusaudit
+      GENERATE_INFOPLIST_FILE: YES
+schemes:
+  PlaidFocusAudit:
+    build:
+      targets:
+        PlaidFocusAudit: [test]
+    test:
+      targets:
+        - PlaidFocusAudit

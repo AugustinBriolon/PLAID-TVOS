@@ -1,0 +1,243 @@
+import XCTest
+
+/// Drives the installed app with the remote and reports every arrow press the focus did not follow (ADR 0032).
+/// Lines starting with `AUDIT|` in the test output are the result. Nothing destructive is ever selected.
+final class FocusAuditRoutes: XCTestCase {
+    private let app = XCUIApplication(bundleIdentifier: "com.h6245.plaid")
+    private let remote = XCUIRemote.shared
+    private var route = ""
+    private var step = 0
+
+    private struct Focus: Equatable {
+        let label: String
+        let frame: CGRect
+        var text: String { "\(label) [\(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))]" }
+    }
+
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    // MARK: - Routes
+
+    func testRoute1Settings() {
+        launch("settings", route: "reglages")
+        sweep(.up, 6)
+        for _ in 0..<5 {
+            press(.right)
+            sweep(.down, 6)
+            sweep(.up, 6)
+            // Back to the sidebar from wherever the page left the focus (a row can hold several buttons),
+            // without overshooting into the rail.
+            for _ in 0..<4 where !(focus().map { Self.sidebarTitles.contains(where: $0.label.hasPrefix) } ?? false) {
+                press(.left)
+            }
+            press(.down)
+        }
+    }
+
+    func testRoute2Profiles() {
+        launch("profiles", route: "profils")
+        // From every card: down must reach the buttons, up must come back.
+        for _ in 0..<6 {
+            press(.down)
+            press(.up)
+            press(.right)
+        }
+        sweep(.down, 2)
+        sweep(.left, 3)
+        sweep(.right, 3)
+        sweep(.up, 2)
+        openEditorIfSafe()
+    }
+
+    func testRoute3Search() {
+        launch("search", route: "recherche")
+        sweep(.down, 6)
+        sweep(.right, 5)
+        sweep(.left, 5)
+        sweep(.up, 6)
+        sweep(.right, 8)
+        sweep(.down, 3)
+        sweep(.left, 8)
+    }
+
+    func testRoute4Player() {
+        launch(nil, route: "lecteur", extra: ["-plaidDebugPlay", "movie:tt1254207"])
+        sleep(20)
+        if app.alerts.count > 0 || app.buttons["OK"].exists {
+            log("SKIPPED", "no playable source for the demo film on this account")
+            remote.press(.select)
+            return
+        }
+        shot("lecteur-start")
+        press(.down)
+        sweep(.right, 3)
+        sweep(.left, 3)
+        remote.press(.select)
+        sleep(1)
+        shot("lecteur-panel")
+        sweep(.down, 4)
+        sweep(.up, 4)
+        press(.right)
+        sweep(.down, 4)
+        sweep(.up, 4)
+        press(.left)
+        remote.press(.menu)
+        sleep(1)
+        press(.up)
+        press(.down)
+        for _ in 0..<3 where app.state == .runningForeground { remote.press(.menu); sleep(1) }
+    }
+
+    func testRoute5HomeAndTitle() {
+        launch("home", route: "accueil")
+        sweep(.down, 7)
+        sweep(.right, 3)
+        sweep(.left, 3)
+        sweep(.up, 7)
+        launch(nil, route: "fiche", extra: ["-plaidDebugTitle", "movie:tt1254207"])
+        sweep(.down, 6)
+        sweep(.right, 5)
+        sweep(.left, 5)
+        sweep(.up, 6)
+        sweep(.right, 6)
+        sweep(.left, 6)
+    }
+
+    /// Menu must first go back, then open the rail, then leave the app.
+    func testRoute6MenuLeavesTheApp() {
+        launch(nil, route: "menu", extra: ["-plaidDebugTitle", "movie:tt1254207"])
+        var presses = 0
+        while app.state == .runningForeground, presses < 8 {
+            remote.press(.menu)
+            presses += 1
+            sleep(3)
+            // Once the app has left the foreground it cannot be queried: check the state first.
+            let inApp = app.state == .runningForeground
+            log("MENU", "press \(presses) \(inApp ? "still in the app, focus \(focus()?.text ?? "-")" : "app left the foreground")")
+        }
+        log("RESULT", app.state == .runningForeground ? "still in the app after \(presses) Menu presses" : "left the app after \(presses) Menu presses")
+    }
+
+    // MARK: - Editor (never saved)
+
+    private func openEditorIfSafe() {
+        sweep(.right, 6)
+        guard let focused = focus(), focused.label == "Ajouter un profil" else {
+            log("SKIPPED", "editor: no \"Ajouter un profil\" card (profile limit reached), not opening a real profile")
+            return
+        }
+        remote.press(.select)
+        sleep(2)
+        route = "editeur"
+        shot("editeur")
+        sweep(.up, 5)
+        for _ in 0..<5 {
+            sweep(.right, 4)
+            sweep(.left, 8)
+            press(.down)
+        }
+        sweep(.up, 5)
+        // Menu closes the editor without saving.
+        remote.press(.menu)
+        sleep(1)
+    }
+
+    // MARK: - Remote
+
+    private func launch(_ tab: String?, route: String, extra: [String] = []) {
+        self.route = route
+        step = 0
+        app.launchArguments = (tab.map { ["-plaidDebugTab", $0] } ?? []) + extra
+        app.launch()
+        sleep(6)
+        shot("\(route)-start")
+        log("START", focus()?.text ?? "-")
+    }
+
+    private func sweep(_ button: XCUIRemote.Button, _ count: Int) {
+        for _ in 0..<count { press(button) }
+    }
+
+    private func press(_ button: XCUIRemote.Button) {
+        let before = focus()
+        remote.press(button)
+        usleep(700_000)
+        let after = focus()
+        step += 1
+        let name = Self.name(button)
+        if before == after, let from = before {
+            // The system keyboard is one element: moves between its keys are invisible from here.
+            guard from.label != "Clavier" else { return log("KEYBOARD", "\(step) \(name) inside the keyboard") }
+            let targets = candidates(from: from, toward: button)
+            if let aligned = targets.first(where: \.aligned) {
+                log("TRAP", "\(step) \(name) from \(from.text) although \(aligned.text) is straight that way")
+                shot("\(route)-trap-\(step)")
+            } else if let near = targets.first {
+                // Something lies that way but off the axis: a trap when it belongs to the same page area.
+                log("OFFAXIS", "\(step) \(name) from \(from.text) although \(near.text) is that way, off the axis")
+            } else {
+                log("EDGE", "\(step) \(name) from \(from.text)")
+            }
+        } else {
+            log("MOVE", "\(step) \(name) \(before?.text ?? "-") -> \(after?.text ?? "-")")
+        }
+    }
+
+    private func focus() -> Focus? {
+        let element = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        guard element.exists else { return nil }
+        return Focus(label: element.label.isEmpty ? element.identifier : element.label, frame: element.frame)
+    }
+
+    private static let sidebarTitles = ["Compte", "Métadonnées", "Lecture", "Extensions", "À propos"]
+
+    /// Right edge of the navigation rail: its icons are never the target of a move inside a page.
+    private static let railWidth: CGFloat = 110
+
+    /// Enabled buttons and fields lying entirely beyond the focused element in the pressed direction, on screen and
+    /// outside the rail. `aligned` means the element overlaps the axis of the move, so the focus engine should reach it.
+    private func candidates(from: Focus, toward button: XCUIRemote.Button) -> [(text: String, aligned: Bool)] {
+        let screen = app.windows.firstMatch.frame
+        let elements = app.buttons.allElementsBoundByIndex + app.textFields.allElementsBoundByIndex + app.cells.allElementsBoundByIndex
+        let origin = from.frame
+        return elements.compactMap { element in
+            guard element.isEnabled else { return nil }
+            let frame = element.frame
+            guard !frame.isEmpty, screen.contains(frame), frame != origin, frame.maxX > Self.railWidth else { return nil }
+            let overlapsColumn = frame.maxX > origin.minX && frame.minX < origin.maxX
+            let overlapsRow = frame.maxY > origin.minY && frame.minY < origin.maxY
+            let beyond: Bool, aligned: Bool
+            switch button {
+            case .down: (beyond, aligned) = (frame.minY >= origin.maxY - 1, overlapsColumn)
+            case .up: (beyond, aligned) = (frame.maxY <= origin.minY + 1, overlapsColumn)
+            case .right: (beyond, aligned) = (frame.minX >= origin.maxX - 1, overlapsRow)
+            case .left: (beyond, aligned) = (frame.maxX <= origin.minX + 1, overlapsRow)
+            default: (beyond, aligned) = (false, false)
+            }
+            return beyond ? (Focus(label: element.label, frame: frame).text, aligned) : nil
+        }
+    }
+
+    private func shot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func log(_ kind: String, _ text: String) {
+        print("AUDIT|\(route)|\(kind)|\(text)")
+    }
+
+    private static func name(_ button: XCUIRemote.Button) -> String {
+        switch button {
+        case .up: "up"
+        case .down: "down"
+        case .left: "left"
+        case .right: "right"
+        default: "other"
+        }
+    }
+}

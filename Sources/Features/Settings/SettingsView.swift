@@ -283,6 +283,9 @@ struct SettingsView: View {
 
             Spacer(minLength: 0)
         }
+        // A full-width focus section, like the plan row below: "Gérer l'offre" sits at the far right, so from
+        // "Synchroniser" nothing was straight below and "down" was refused (focus audit, ADR 0032).
+        .focusSection()
     }
 
     private var currentPlanSummary: some View {
@@ -302,6 +305,7 @@ struct SettingsView: View {
             .buttonStyle(PillButtonStyle(kind: .primary))
         }
         .padding(.vertical, Theme.Spacing.s)
+        .focusSection()
         .fullScreenCover(isPresented: $showsPaywall) {
             SubscriptionPaywallView()
         }
