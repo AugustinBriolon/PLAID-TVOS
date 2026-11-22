@@ -17,6 +17,7 @@ Native Apple TV (tvOS) media library written in SwiftUI with a Netflix-like 10-f
 - Keeps "Ma liste" and the watch progress locally, per **profile** (create, edit, delete, switch from the Profils destination; up to 6 profiles; extensions are shared, each profile can turn them on or off).
 - Shows the active profile's "Reprendre la lecture" and "Ma liste" on the Apple TV home screen (Top Shelf extension; the app must be on the top row). Selecting an item opens its page, the Play button plays it.
 - Lists the household's extensions, managed on the web account portal (`https://plaid-tv.pages.dev`); the TV cannot add or remove them (ADR 0027). When an extension is added, the portal asks it for one sample title and warns if it returns no direct link.
+- Follows Apple's Human Interface Guidelines for contrast (also with Increase Contrast), type sizes, Dynamic Type on iPhone and iPad, and VoiceOver labels, with a few recorded deviations (ADR 0034).
 
 **What it does not do:**
 

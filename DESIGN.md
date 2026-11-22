@@ -16,11 +16,15 @@ A Netflix-like, 10-foot interface for tvOS. Tokens live in [`Sources/Design/Them
 | `canvas` | `#141414` | App background |
 | `surface` / `surfaceRaised` | white 8 % / 16 % | Cards, chips, settings panels |
 | `secondaryButton` | grey 42 % at 55 % opacity | Unfocused secondary buttons |
-| `accent` | `#E50914` | Progress bars, brand tint, 4K tag, errors. Never for large surfaces |
-| `textPrimary/Secondary/Tertiary` | white 100 / 72 / 48 % | Hierarchy of text |
+| `accent` | `#E50914` | A fill, a progress track or the logo. Never text or a glyph: 2.4–3.8:1 on our surfaces (ADR 0034) |
+| `danger` | `#FF827A` | Red ink: errors, destructive rows |
+| `textPrimary/Secondary/Tertiary` | white 100 / 72 / 57 % | Hierarchy of text; 4.5:1 or more on every surface |
+| `glyphResting` | white 80 % | Navigation glyph at rest, over artwork |
 | `rating` | `#F5C518` | IMDb star |
 | `match` | `#46D369` | instant tag |
 | `info` | system cyan | Live status, current value of a setting, "Retour" hint |
+
+`danger`, the secondary and tertiary inks and `glyphResting` get stronger with the system's Increase Contrast.
 
 ## 3. Typography (SF Pro)
 
@@ -32,9 +36,13 @@ A Netflix-like, 10-foot interface for tvOS. Tokens live in [`Sources/Design/Them
 | `body` | 24 regular | Synopsis (max width 900 pt, 3–4 lines) |
 | `meta` | 24 medium, monospaced digits | "★ 7.8 · 2026 · 109 min · Horror" |
 | `cardTitle` | 25 semibold | Landscape cards, stream rows |
-| `caption` | 23 medium | Secondary info. The floor: nothing smaller except `badge` (20) |
+| `caption` | 23 medium | Secondary info. The floor: no text is smaller |
+| `badge` | 23 heavy | Tags and plan badges |
 | `displayTracking` | −0.8 pt | Applied to `pageTitle` and `billboardTitle` |
 | `rank` | 200 black, outlined | Top 10 numbers |
+| `glyph` | 20 bold | Smallest glyph that carries meaning: star, trophy, checkmark |
+
+On iPhone and iPad use text styles or `@ScaledMetric`, never these fixed sizes.
 
 ## 4. Spacing & shapes
 
@@ -61,7 +69,7 @@ A Netflix-like, 10-foot interface for tvOS. Tokens live in [`Sources/Design/Them
 
 ## 6. Screens
 
-- **Icon rail** (`NavRail`, ADR 0010, 0011): Accueil, Films, Séries, Ma liste, Recherche, Réglages, Profils. Icons only, no background of any kind, in the left margin; names slide in while the rail has focus (with a soft black gradient behind them). Vertical navigation is strictly clamped within the rail with elastic rubber-band resistance at boundaries (scrolling down past Profils remains locked on Profils without leaking onto the page). Exiting to the page happens explicitly by moving Right or pressing Menu (ADR 0012). Moving left from any card opens it (landing on the current page). States without boxes: **selected** = filled symbol, bold name, full white, red mark; **cursor** = white and enlarged; **others** = outline symbol, medium weight, 42 % white. Pages cross-fade and keep their state (ADR 0010, 0011).
+- **Icon rail** (`NavRail`, ADR 0010, 0011): Accueil, Films, Séries, Ma liste, Recherche, Réglages, Profils. Icons only, no background of any kind, in the left margin (66 pt targets ending before x = 80, where the system search keyboard starts); names slide in while the rail has focus (with a soft black gradient behind them). Vertical navigation is clamped within the rail with a small bounce at both ends. Moving left from any card or pressing Menu on a page's root opens it on the current page; moving right closes it when the page has a control at that height (otherwise the move is refused, a known gap: ADR 0034); Menu in the rail leaves the app. States: **selected** = quiet disc, bold glyph and name, full white; **cursor** = white, enlarged, brighter disc; **others** = filled symbol, semibold, 80 % white. Pages cross-fade and keep their state. A catalog that finishes loading gives focus to its main button (ADR 0034).
 - **Accueil / Films / Séries**: billboard → Reprendre la lecture → Ma liste → Top 10 → trending → genre rows.
 - **Profils**: the rail entry is named after the active profile. "Qui regarde ?" shows each profile as a 220 pt colored disc (8 colors) with a symbol (10), the active one wearing a white ring, over a page tinted with the focused profile's colour, plus a dashed "Ajouter un profil" disc. "Gérer les profils" puts a pencil badge on each card; the editor previews the avatar, and deletion asks for confirmation with Annuler as the default (ADR 0014).
 - **Welcome** (`WelcomeView`): while the Apple TV is not signed in to an account and the welcome was not dismissed, a full-screen cover offers "Se connecter" (the pairing sheet) or "Continuer sans compte". After a sign-out from the account's device list it says the device was disconnected, and its profiles and history stay (ADR 0022). Signing in on a device whose only profile is the untouched first-launch one replaces it with the account's profiles and opens "Qui regarde ?" (ADR 0023).
