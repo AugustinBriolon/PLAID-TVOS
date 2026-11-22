@@ -254,7 +254,7 @@ function renderDetail() {
   var usage = d.usage || { profiles: d.profiles.length, addons: d.addons.length, tv: 0, browser: 0 };
   var sources = d.sources || [];
   var winner = sources.filter(function (s) { return s.active && s.plan === d.plan; })[0];
-  var tvCap = !!limits.maxTVSessions && usage.tv >= limits.maxTVSessions;
+  var tvCap = limits.maxTVSessions != null && usage.tv >= limits.maxTVSessions;
   $('#drawer-title').textContent = d.email;
 
   var planOptions = ['free', 'pro', 'ultra'].map(function (p) {
@@ -282,7 +282,7 @@ function renderDetail() {
     '</form>' +
 
     '<div><div class="section-title"><h3 class="title-md">Appareils</h3>' + (d.devices.length ? '<button class="btn btn-sm btn-quiet" id="sign-out-all">' + icon('logout') + 'Tout déconnecter</button>' : '') + '</div>' +
-    '<p class="muted quota-line">Apps (TV, iPhone, iPad) ' + usage.tv + ' / ' + (limits.maxTVSessions || 0) + ' · Navigateurs ' + usage.browser + ' / ' + (limits.maxBrowserSessions || 0) + '</p>' +
+    '<p class="muted quota-line">Appareils Apple ' + usage.tv + (limits.maxTVSessions == null ? ' · illimité' : ' / ' + limits.maxTVSessions) + ' · Navigateurs ' + usage.browser + '</p>' +
     (tvCap ? '<p class="quota-note" data-tone="warn">Limite atteinte : une nouvelle connexion d’app déconnecte la plus ancienne.</p>' : '') +
     '<div class="list">' + (d.devices.length ? d.devices.map(function (dev) { return deviceRow(dev, false); }).join('') : '<p class="empty">Aucun appareil connecté.</p>') + '</div>' +
     (revoked.length ? '<details class="fold"><summary>Déconnectés récemment (' + revoked.length + ')</summary><div class="list revoked">' +

@@ -20,6 +20,7 @@ import {
   cleanLabel,
   MIN_PASSWORD_LENGTH,
   MAX_EXTENSIONS_PER_ACCOUNT,
+  DEVICE_FAIR_USE_CAP,
 } from './shared.ts';
 import { handleDemoExtension } from './demo-extension.ts';
 import { recomputePlan } from './entitlements.ts';
@@ -180,7 +181,7 @@ async function openSession(
   kind: SessionKind = 'browser'
 ): Promise<{ token: string; sessionId: string }> {
   const { limits } = await accountPlan(env, accountId);
-  const max = kind === 'tv' ? limits.maxTVSessions : limits.maxBrowserSessions;
+  const max = (kind === 'tv' ? limits.maxTVSessions : limits.maxBrowserSessions) ?? DEVICE_FAIR_USE_CAP;
   const active = await env.DB.prepare(
     `SELECT id FROM sessions
      WHERE account_id = ? AND revoked_at_ms IS NULL AND IFNULL(device_kind, 'tv') = ?

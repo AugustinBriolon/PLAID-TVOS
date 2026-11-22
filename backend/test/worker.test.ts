@@ -14,7 +14,7 @@ import { renderAdminPortal } from '../src/pages/admin-portal.ts';
 import { deviceType } from '../src/admin.ts';
 import { resetAdminLoginGate } from '../src/admin.ts';
 import { saleMessage } from '../src/alerts.ts';
-import { cleanLabel, hashPassword, verifyPassword } from '../src/shared.ts';
+import { cleanLabel, hashPassword, verifyPassword, limitsFor, DEVICE_FAIR_USE_CAP } from '../src/shared.ts';
 import { createAppleTestChain, opensslAvailable, transaction } from './apple-chain.ts';
 
 const SCHEMA = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
@@ -88,6 +88,19 @@ test('admin login locks after repeated failures', async () => {
   assert.ok(locked.data.retryAfterS > 0);
   // Another IP is unaffected.
   assert.equal((await call('/api/admin/login', { body: { password: ADMIN_PASSWORD }, ip: '198.51.100.2' })).status, 200);
+});
+
+test('plans: profiles bound the household, Apple devices grow with the plan, the website is never limited', () => {
+  assert.deepEqual([limitsFor('free'), limitsFor('pro'), limitsFor('ultra')].map((l) => [l.maxProfiles, l.maxTVSessions, l.maxBrowserSessions]),
+    [[1, 1, null], [3, 3, null], [6, null, null]]);
+});
+
+test('unlimited is still capped quietly against resold accounts', async () => {
+  await register();
+  const login = (deviceName: string) => call('/api/auth/login', { body: { email: 'ana@example.com', password: 'secret123', clientKind: 'browser', deviceName } });
+  for (let i = 0; i < DEVICE_FAIR_USE_CAP + 2; i++) assert.equal((await login(`Nav ${i}`)).status, 200);
+  const open: any = await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE revoked_at_ms IS NULL AND device_kind = 'browser'").first();
+  assert.equal(open.n, DEVICE_FAIR_USE_CAP);
 });
 
 test('admin detail shows TV quota and recently revoked overflow sessions', async () => {

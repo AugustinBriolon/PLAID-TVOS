@@ -100,8 +100,10 @@ export type SessionKind = 'tv' | 'browser';
 
 export interface PlanLimits {
   maxProfiles: number;
-  maxTVSessions: number;
-  maxBrowserSessions: number;
+  /** Apple devices: Apple TV, iPhone, iPad (the apps open "tv" sessions). `null`: no limit shown. */
+  maxTVSessions: number | null;
+  /** The account website. `null`: no limit shown. */
+  maxBrowserSessions: number | null;
   cloudSync: boolean;
   canRenameDevices: boolean;
 }
@@ -129,14 +131,21 @@ export function inferSessionKind(kind: unknown, name: unknown, model: unknown): 
 /** Silent anti-abuse ceiling; extensions are not a plan feature (ADR 0028). */
 export const MAX_EXTENSIONS_PER_ACCOUNT = 50;
 
+/** Silent anti-abuse ceiling behind "illimité": stops one account from being resold to many households. */
+export const DEVICE_FAIR_USE_CAP = 50;
+
+/**
+ * Plans (ADR 0036). Profiles are what keeps a plan to one household; devices cost Plaid nothing, so they are
+ * generous: the website is never limited, Free gets one Apple device of any kind, Ultra has no limit.
+ */
 export function limitsFor(plan: PlaidPlan): PlanLimits {
   switch (plan) {
     case 'pro':
-      return { maxProfiles: 3, maxTVSessions: 2, maxBrowserSessions: 1, cloudSync: true, canRenameDevices: true };
+      return { maxProfiles: 3, maxTVSessions: 3, maxBrowserSessions: null, cloudSync: true, canRenameDevices: true };
     case 'ultra':
-      return { maxProfiles: 6, maxTVSessions: 4, maxBrowserSessions: 2, cloudSync: true, canRenameDevices: true };
+      return { maxProfiles: 6, maxTVSessions: null, maxBrowserSessions: null, cloudSync: true, canRenameDevices: true };
     default:
-      return { maxProfiles: 1, maxTVSessions: 1, maxBrowserSessions: 1, cloudSync: false, canRenameDevices: false };
+      return { maxProfiles: 1, maxTVSessions: 1, maxBrowserSessions: null, cloudSync: false, canRenameDevices: false };
   }
 }
 

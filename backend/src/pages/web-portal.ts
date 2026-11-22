@@ -277,16 +277,16 @@ var AVATAR_SYMBOLS = {
 var SYMBOL_IDS = Object.keys(AVATAR_SYMBOLS);
 // Offer ids are the Apple product ids, also the Stripe price lookup keys (ADR 0030).
 var PLANS = [
-  { id: 'free', rank: 0, name: 'Free', price: 'Gratuit', features: '1 profil · 1 Apple TV', offers: [] },
-  { id: 'pro', rank: 1, name: 'Pro', price: '3,99 € / mois', features: '3 profils · 2 Apple TV · sync cloud', offers: [
+  { id: 'free', rank: 0, name: 'Free', price: 'Gratuit', features: '1 profil · 1 appareil Apple (TV, iPhone ou iPad)', offers: [] },
+  { id: 'pro', rank: 1, name: 'Pro', price: '3,99 € / mois', features: '3 profils · 3 appareils Apple · sync cloud', offers: [
     { id: 'plaid.pro.monthly', label: '3,99 € / mois' }, { id: 'plaid.pro.yearly', label: '30 € / an' }
   ] },
-  { id: 'ultra', rank: 2, name: 'Ultra', price: '7,99 € / mois', features: '6 profils · 4 Apple TV · sync cloud', offers: [
+  { id: 'ultra', rank: 2, name: 'Ultra', price: '7,99 € / mois', features: '6 profils · appareils illimités · sync cloud', offers: [
     { id: 'plaid.ultra.monthly', label: '7,99 € / mois' }, { id: 'plaid.ultra.yearly', label: '60 € / an' }, { id: 'plaid.ultra.lifetime', label: '99 € à vie' }
   ] }
 ];
 function planRank(id) { var hit = PLANS.find(function (p) { return p.id === id; }); return hit ? hit.rank : 0; }
-var DEFAULT_LIMITS = { maxProfiles: 1, maxTVSessions: 1, maxBrowserSessions: 1, cloudSync: false, canRenameDevices: false };
+var DEFAULT_LIMITS = { maxProfiles: 1, maxTVSessions: 1, maxBrowserSessions: null, cloudSync: false, canRenameDevices: false };
 var CLIENT_HEADERS = { 'X-Device-Name': 'Navigateur web', 'X-Device-Model': browserLabel(), 'X-Client-Kind': 'browser' };
 
 var state = { token: null, account: null, devices: [], editingProfileId: null, renamingDeviceId: null, draft: null, unplayableAddons: {} };
@@ -433,8 +433,8 @@ function renderMeters() {
   var a = state.account, lim = limits();
   $('#usage-meters').innerHTML =
     meter('Profils', (a.profiles || []).length, lim.maxProfiles) +
-    meter('Apple TV', deviceCount('tv'), lim.maxTVSessions) +
-    meter('Navigateurs', deviceCount('browser'), lim.maxBrowserSessions);
+    // A null limit is "illimité": no meter, just the count.
+    (lim.maxTVSessions == null ? '' : meter('Appareils Apple', deviceCount('tv'), lim.maxTVSessions));
 }
 
 function renderProfiles() {
@@ -481,7 +481,7 @@ function deviceActions(d, lim) {
 function renderDevices() {
   var lim = limits();
   var groups = [
-    { kind: 'tv', label: 'Apple TV', max: lim.maxTVSessions, glyph: 'tv' },
+    { kind: 'tv', label: 'Apple TV, iPhone, iPad', max: lim.maxTVSessions, glyph: 'tv' },
     { kind: 'browser', label: 'Navigateurs', max: lim.maxBrowserSessions, glyph: 'browser' }
   ];
   $('#device-groups').innerHTML = groups.map(function (g) {
@@ -492,7 +492,7 @@ function renderDevices() {
         (d.isCurrent ? ' <span class="tag">Cet appareil</span>' : '') + '</div><div class="row-sub">' + esc(sub) + '</div></div><div class="row-actions">' +
         deviceActions(d, lim) + '</div></div>';
     }).join('');
-    return '<div class="group-label"><span class="eyebrow">' + g.label + '</span><span class="faint num">' + list.length + ' / ' + g.max + '</span></div>' +
+    return '<div class="group-label"><span class="eyebrow">' + g.label + '</span><span class="faint num">' + list.length + (g.max == null ? ' · illimité' : ' / ' + g.max) + '</span></div>' +
       '<div class="list">' + (rows || '<p class="empty">Aucun appareil.</p>') + '</div>';
   }).join('');
   $('#device-caption').textContent = lim.canRenameDevices ? '' : 'Renommer les appareils : formule Pro ou Ultra.';
