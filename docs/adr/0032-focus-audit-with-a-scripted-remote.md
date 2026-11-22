@@ -21,7 +21,9 @@ it is now used for a navigation audit only) and restores the Menu rule of [ADR 0
   Profils and the profile editor, Recherche, the player, Accueil, a title page and the Menu chain. After each
   arrow press the focused element is read; when it did not change, the other enabled elements on screen decide:
   `TRAP` (one lies straight that way), `OFFAXIS` (one lies that way but off the axis: to be judged), `EDGE`
-  (nothing that way). Nothing destructive is ever selected; the editor is closed with Menu.
+  (nothing that way). Nothing destructive is ever selected (select is pressed only once the expected
+  element or screen is checked); films are played as bare links, which leave no history; the editor is closed with
+  Menu.
 - **Fixes the audit asked for:**
   - Réglages → Compte: the action row and the plan row are full-width focus sections. "Gérer l'offre" sits at the
     far right, so "down" from "Synchroniser" or "Déconnexion" was refused.

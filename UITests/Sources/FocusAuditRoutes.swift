@@ -63,7 +63,7 @@ final class FocusAuditRoutes: XCTestCase {
     }
 
     func testRoute4Player() {
-        launch(nil, route: "lecteur", extra: ["-plaidDebugPlay", "movie:tt1254207"])
+        launch(nil, route: "lecteur", extra: ["-plaidDebugPlayURL", Self.demoFilm])
         sleep(20)
         if app.alerts.count > 0 || app.buttons["OK"].exists {
             log("SKIPPED", "no playable source for the demo film on this account")
@@ -74,7 +74,7 @@ final class FocusAuditRoutes: XCTestCase {
         press(.down)
         sweep(.right, 3)
         sweep(.left, 3)
-        remote.press(.select)
+        guard select(whenFocusIs: "Audio") else { return }
         sleep(1)
         shot("lecteur-panel")
         sweep(.down, 4)
@@ -106,11 +106,14 @@ final class FocusAuditRoutes: XCTestCase {
             remote.press(.select)
             return
         }
-        if pauseFirst { remote.press(.select); sleep(1) }
+        if pauseFirst {
+            guard select(whenFocusIs: "") else { return }
+            sleep(1)
+        }
         press(.down)
         press(.right)
         press(.left)
-        remote.press(.select)
+        guard select(whenFocusIs: "Audio") else { return }
         sleep(2)
         shot("\(route)-panel")
         log("PANEL", "opened on \(focus()?.text ?? "-")")
@@ -122,6 +125,7 @@ final class FocusAuditRoutes: XCTestCase {
         press(.left)
         // Pick another audio track, then come back to the controls.
         press(.down)
+        guard app.buttons["Audio"].exists else { return log("SKIPPED", "the player closed: nothing selected") }
         remote.press(.select)
         sleep(2)
         shot("\(route)-after-choice")
@@ -130,13 +134,33 @@ final class FocusAuditRoutes: XCTestCase {
         sleep(1)
         log("CLOSED", "focus after Menu: \(focus()?.text ?? "-")")
         press(.right)
-        remote.press(.select)
+        guard select(whenFocusIs: "Sous-titres") else { return }
         sleep(2)
         log("PANEL", "from Sous-titres opened on \(focus()?.text ?? "-")")
         remote.press(.menu)
         sleep(1)
         press(.up)
         for _ in 0..<3 where app.state == .runningForeground && app.buttons["Audio"].exists { remote.press(.menu); sleep(1) }
+    }
+
+    /// Not a focus route: screenshots of subtitles as the player draws them, and of the settings that style them.
+    func testRoute7SubtitleLook() {
+        let link = "https://github.com/ietf-wg-cellar/matroska-test-files/raw/master/test_files/test5.mkv"
+        // Styles passed as launch arguments: they override the stored choice for this launch only.
+        let styles = ["defaut": [], "grande-fond": ["-app.preferences.subtitleSize", "large", "-app.preferences.subtitleBackground", "YES"]]
+        for (name, arguments) in styles.sorted(by: { $0.key < $1.key }) {
+            launch(nil, route: "sous-titres-\(name)", extra: ["-plaidDebugPlayURL", link] + arguments)
+            for index in 1...5 {
+                shot("sous-titres-\(name)-\(index)")
+                sleep(1)
+            }
+        }
+        launch("settings", route: "reglages-sous-titres")
+        sweep(.down, 2)
+        press(.right)
+        shot("reglages-lecture-haut")
+        sweep(.down, 6)
+        shot("reglages-lecture-bas")
     }
 
     func testRoute5HomeAndTitle() {
@@ -240,6 +264,8 @@ final class FocusAuditRoutes: XCTestCase {
         return Focus(label: element.label.isEmpty ? element.identifier : element.label, frame: element.frame)
     }
 
+    /// Played as a bare link: played by title, it was written into the profile's history.
+    private static let demoFilm = "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4"
     private static let sidebarTitles = ["Compte", "Métadonnées", "Lecture", "Extensions", "À propos"]
 
     /// Right edge of the navigation rail: its icons are never the target of a move inside a page.
@@ -268,6 +294,16 @@ final class FocusAuditRoutes: XCTestCase {
             }
             return beyond ? (Focus(label: element.label, frame: frame).text, aligned) : nil
         }
+    }
+
+    /// Presses select only on the expected element: a route that lost its way must not click whatever has the focus.
+    private func select(whenFocusIs label: String) -> Bool {
+        guard let focused = focus(), focused.label == label else {
+            log("SKIPPED", "focus is not on \"\(label)\": nothing selected")
+            return false
+        }
+        remote.press(.select)
+        return true
     }
 
     private func shot(_ name: String) {

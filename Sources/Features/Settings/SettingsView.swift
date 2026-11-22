@@ -178,6 +178,10 @@ struct SettingsView: View {
                         selectedCode: preferences.preferredSubtitleLanguage
                     ) { preferences.preferredSubtitleLanguage = $0 }
                 }
+                subtitleSizeMenuRow
+                subtitleBackgroundMenuRow
+                SubtitlePreview(style: preferences.subtitleStyle, screen: .television)
+                    .padding(.top, Theme.Spacing.xs)
             }
         case .extensions:
             extensionsContent
@@ -195,7 +199,6 @@ struct SettingsView: View {
                     accountIdentityRow
                     accountActionsRow
                     currentPlanSummary
-                    devicesList
                 }
             } else {
                 HStack(alignment: .center, spacing: Theme.Spacing.l) {
@@ -326,57 +329,6 @@ struct SettingsView: View {
     }
 
     /// Devices signed in to the account. Read-only here: they are signed out from the online account page.
-    private var devicesList: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("Appareils connectés")
-                .font(Theme.Typography.cardTitle)
-                .foregroundStyle(Theme.Palette.textPrimary)
-            if auth.devices.isEmpty {
-                Text("Les appareils connectés avant cette version n'apparaissent qu'après une nouvelle connexion.")
-                    .font(Theme.Typography.caption)
-                    .foregroundStyle(Theme.Palette.textSecondary)
-            }
-            ForEach(auth.devices) { device in
-                HStack(spacing: Theme.Spacing.s) {
-                    Image(systemName: device.systemSymbol)
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                        .frame(width: 36, alignment: .center)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                        Text(device.name)
-                            .font(Theme.Typography.body)
-                            .foregroundStyle(Theme.Palette.textPrimary)
-                        Text(deviceSubtitle(device))
-                            .font(Theme.Typography.caption)
-                            .foregroundStyle(Theme.Palette.textSecondary)
-                    }
-                    Spacer()
-                    if device.isCurrent {
-                        Text("Cet appareil")
-                            .font(Theme.Typography.caption)
-                            .foregroundStyle(Theme.Palette.info)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(device.name), \(deviceSubtitle(device))")
-            }
-            Text("Pour déconnecter un appareil, ouvrez votre espace en ligne : \(auth.apiBaseURL)")
-                .font(Theme.Typography.caption)
-                .foregroundStyle(Theme.Palette.textTertiary)
-        }
-        .padding(.top, Theme.Spacing.m)
-        .task { await auth.refreshDevices() }
-    }
-
-    private func deviceSubtitle(_ device: DeviceSession) -> String {
-        let kindLabel = device.isBrowser ? "Navigateur" : "Apple TV"
-        return [kindLabel, device.model, device.lastSeen.map { "Vu \($0.formatted(.relative(presentation: .named)))" }]
-            .compactMap { $0 }
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
-    }
-
     // MARK: - Sélecteurs de Langues (Menu natif tvOS avec options cachées)
 
     private func languageMenuRow(
@@ -385,15 +337,51 @@ struct SettingsView: View {
         selectedCode: String,
         onSelect: @escaping (String) -> Void
     ) -> some View {
+        optionMenuRow(
+            title: title, subtitle: subtitle, options: SupportedLanguage.all,
+            isSelected: { $0.code == selectedCode }, label: \.name
+        ) { onSelect($0.code) }
+    }
+
+    private var subtitleModeMenuRow: some View {
+        optionMenuRow(
+            title: "Activation des sous-titres", subtitle: subtitleModeDescription, options: SubtitlePreferenceMode.allCases,
+            isSelected: { $0 == preferences.subtitleMode }, label: \.title
+        ) { preferences.subtitleMode = $0 }
+    }
+
+    private var subtitleSizeMenuRow: some View {
+        optionMenuRow(
+            title: "Taille des sous-titres", subtitle: "Pour les sous-titres en texte, dès la prochaine lecture",
+            options: SubtitleSize.allCases, isSelected: { $0 == preferences.subtitleSize }, label: \.title
+        ) { preferences.subtitleSize = $0 }
+    }
+
+    private var subtitleBackgroundMenuRow: some View {
+        optionMenuRow(
+            title: "Fond des sous-titres", subtitle: "Une bande sombre derrière le texte, pour les images claires",
+            options: [false, true], isSelected: { $0 == preferences.subtitleBackground }, label: \.backgroundTitle
+        ) { preferences.subtitleBackground = $0 }
+    }
+
+    /// A settings row that opens a menu of choices and shows the current one.
+    private func optionMenuRow<Option: Hashable>(
+        title: String,
+        subtitle: String,
+        options: [Option],
+        isSelected: @escaping (Option) -> Bool,
+        label: KeyPath<Option, String>,
+        onSelect: @escaping (Option) -> Void
+    ) -> some View {
         Menu {
-            ForEach(SupportedLanguage.all) { lang in
+            ForEach(options, id: \.self) { option in
                 Button {
-                    onSelect(lang.code)
+                    onSelect(option)
                 } label: {
-                    if selectedCode == lang.code {
-                        Label(lang.name, systemImage: "checkmark")
+                    if isSelected(option) {
+                        Label(option[keyPath: label], systemImage: "checkmark")
                     } else {
-                        Text(lang.name)
+                        Text(option[keyPath: label])
                     }
                 }
             }
@@ -409,46 +397,7 @@ struct SettingsView: View {
                 }
                 Spacer()
                 HStack(spacing: 10) {
-                    Text(SupportedLanguage.name(for: selectedCode))
-                        .font(Theme.Typography.cardTitle)
-                        .foregroundStyle(Theme.Palette.info)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(Theme.Typography.caption)
-                        .foregroundStyle(Theme.Palette.textTertiary)
-                }
-            }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 16)
-        }
-        .buttonStyle(SettingsRowButtonStyle())
-    }
-
-    private var subtitleModeMenuRow: some View {
-        Menu {
-            ForEach(SubtitlePreferenceMode.allCases, id: \.self) { mode in
-                Button {
-                    preferences.subtitleMode = mode
-                } label: {
-                    if preferences.subtitleMode == mode {
-                        Label(mode.title, systemImage: "checkmark")
-                    } else {
-                        Text(mode.title)
-                    }
-                }
-            }
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Activation des sous-titres")
-                        .font(Theme.Typography.cardTitle)
-                        .foregroundStyle(.white)
-                    Text(subtitleModeDescription)
-                        .font(Theme.Typography.caption)
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                }
-                Spacer()
-                HStack(spacing: 10) {
-                    Text(preferences.subtitleMode.title)
+                    Text(options.first(where: isSelected).map { $0[keyPath: label] } ?? "")
                         .font(Theme.Typography.cardTitle)
                         .foregroundStyle(Theme.Palette.info)
                     Image(systemName: "chevron.up.chevron.down")
@@ -629,4 +578,9 @@ private struct SettingsRowButtonStyle: ButtonStyle {
             .animation(Theme.Motion.focus, value: isFocused)
             .animation(Theme.Motion.press, value: pressed)
     }
+}
+
+private extension Bool {
+    /// Label of the subtitle background choice.
+    var backgroundTitle: String { self ? "Avec fond" : "Sans fond" }
 }

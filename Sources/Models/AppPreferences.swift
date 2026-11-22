@@ -55,6 +55,8 @@ public final class AppPreferences {
         static let preferredSubtitleLanguage = "app.preferences.preferredSubtitleLanguage"
         static let tmdbApiKey = "app.preferences.tmdbApiKey"
         static let showWatchProviders = "app.preferences.showWatchProviders"
+        static let subtitleSize = "app.preferences.subtitleSize"
+        static let subtitleBackground = "app.preferences.subtitleBackground"
     }
 
     /// Clé API TMDB (v3) injectée au build via `Config/Secrets.xcconfig` → Info.plist (`TMDBApiKey`).
@@ -86,6 +88,18 @@ public final class AppPreferences {
         didSet { defaults.set(showWatchProviders, forKey: Keys.showWatchProviders) }
     }
 
+    /// Size of text subtitles, relative to the picture.
+    public var subtitleSize: SubtitleSize {
+        didSet { defaults.set(subtitleSize.rawValue, forKey: Keys.subtitleSize) }
+    }
+
+    /// A dark band behind text subtitles, for bright pictures.
+    public var subtitleBackground: Bool {
+        didSet { defaults.set(subtitleBackground, forKey: Keys.subtitleBackground) }
+    }
+
+    public var subtitleStyle: SubtitleStyle { SubtitleStyle(size: subtitleSize, hasBackground: subtitleBackground) }
+
     public var effectiveTMDBKey: String {
         Self.tmdbApiKey
     }
@@ -101,6 +115,8 @@ public final class AppPreferences {
             self.subtitleMode = .auto
         }
         self.preferredSubtitleLanguage = defaults.string(forKey: Keys.preferredSubtitleLanguage) ?? "fr"
+        self.subtitleSize = defaults.string(forKey: Keys.subtitleSize).flatMap(SubtitleSize.init(rawValue:)) ?? .medium
+        self.subtitleBackground = defaults.bool(forKey: Keys.subtitleBackground)
         if defaults.object(forKey: Keys.showWatchProviders) == nil {
             self.showWatchProviders = true
         } else {

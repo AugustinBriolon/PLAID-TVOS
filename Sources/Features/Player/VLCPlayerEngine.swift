@@ -28,7 +28,7 @@ final class VLCPlayerEngine: NSObject {
     @ObservationIgnored var onPlaying: (() -> Void)?
     @ObservationIgnored let videoView = UIView()
     @ObservationIgnored private(set) var currentURL: URL?
-    @ObservationIgnored private let player = VLCMediaPlayer()
+    @ObservationIgnored private let player: VLCMediaPlayer
     @ObservationIgnored private var lastTimeSample: Double?
     @ObservationIgnored private var didNotifyPlaying = false
     @ObservationIgnored private var probe = PlaybackProbe()
@@ -44,7 +44,35 @@ final class VLCPlayerEngine: NSObject {
         return networkCaching
     }
 
-    override init() {
+    /// What VLCKit starts its shared library with; a player created with options gets none of them unless repeated.
+    private static let libraryDefaults = [
+        "--no-color", "--no-osd", "--no-video-title-show", "--no-snapshot-preview",
+        "--http-reconnect", "--text-renderer=freetype", "--avi-index=3", "--audio-resampler=soxr",
+    ]
+
+    private static var cachedLibrary: (options: [String], library: VLCLibrary)?
+
+    /// One libVLC instance per style, not per player: SwiftUI builds a player each time the cover is re-evaluated,
+    /// and an instance is expensive.
+    private static func library(options: [String]) -> VLCLibrary {
+        if let cachedLibrary, cachedLibrary.options == options { return cachedLibrary.library }
+        let library: VLCLibrary = VLCLibrary(options: options)
+        cachedLibrary = (options, library)
+        return library
+    }
+
+    private static var screen: SubtitleStyle.Screen {
+        #if os(tvOS)
+        .television
+        #else
+        UIDevice.current.userInterfaceIdiom == .pad ? .tablet : .phone
+        #endif
+    }
+
+    /// The subtitle style is read once, when playback starts: libVLC only takes it when the player is created.
+    init(subtitles: SubtitleStyle? = nil) {
+        let style = subtitles ?? AppPreferences.shared.subtitleStyle
+        player = VLCMediaPlayer(library: Self.library(options: Self.libraryDefaults + style.rendererOptions(on: Self.screen)))
         super.init()
         videoView.backgroundColor = .black
         player.drawable = videoView

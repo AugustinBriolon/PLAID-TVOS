@@ -213,8 +213,23 @@ private struct MobilePlaybackSettings: View {
             } footer: {
                 Text(subtitleFooter)
             }
+            Section {
+                Picker("Taille", selection: $preferences.subtitleSize) {
+                    ForEach(SubtitleSize.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Toggle("Fond sombre", isOn: $preferences.subtitleBackground)
+                SubtitlePreview(style: preferences.subtitleStyle, screen: screen)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            } header: {
+                Text("Apparence des sous-titres")
+            } footer: {
+                Text("S’applique aux sous-titres en texte, à la prochaine lecture. Les sous-titres en image gardent leur taille d’origine. Aperçu à taille réelle en paysage.")
+            }
         }
     }
+
+    private var screen: SubtitleStyle.Screen { UIDevice.current.userInterfaceIdiom == .pad ? .tablet : .phone }
 
     private var subtitleFooter: String {
         switch preferences.subtitleMode {
