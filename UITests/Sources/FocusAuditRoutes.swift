@@ -197,6 +197,7 @@ final class FocusAuditRoutes: XCTestCase {
         sweep(.down, 6)
         sweep(.up, 6)
         press(.right)
+        XCTAssertGreaterThan(focus()?.frame.minX ?? 0, Self.railWidth, "right from the rail left the focus in it")
     }
 
     func testRoute5HomeAndTitle() {

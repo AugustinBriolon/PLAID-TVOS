@@ -98,7 +98,9 @@ struct NavRail: View {
         .focused(focus, equals: tab)
         // Local Apple HIG boundary handling: clamp terminal items without global side-effects
         .onMoveCommand { direction in
-            if direction == .down && tab == .profiles {
+            if direction == .right {
+                leaveIfStillInRail()
+            } else if direction == .down && tab == .profiles {
                 triggerBounce(offset: 4)
             } else if direction == .up && tab == .home {
                 triggerBounce(offset: -4)
@@ -106,6 +108,15 @@ struct NavRail: View {
         }
         .accessibilityLabel(tab == .profiles ? profileName : (isSubpageActive ? "Retour à \(tab.title)" : tab.title))
         .accessibilityAddTraits(isRootActive ? .isSelected : [])
+    }
+
+    /// "Right" must always leave the rail. The focus engine refuses the move when nothing on the page lies at that
+    /// height (the top of Accueil, a title page), and Menu in the rail leaves the app: hand focus back to the page.
+    private func leaveIfStillInRail() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(150))
+            if focus.wrappedValue != nil { onExitToPage?() }
+        }
     }
 
     private func triggerBounce(offset: CGFloat) {
