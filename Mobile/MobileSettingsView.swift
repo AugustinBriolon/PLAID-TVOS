@@ -32,11 +32,13 @@ struct MobileSettingsView: View {
                         Label("Offres et abonnement", systemImage: "sparkles")
                     }
                 }
-                Section {
-                    NavigationLink {
-                        MobileDownloadsView()
-                    } label: {
-                        Label("Téléchargements", systemImage: "arrow.down.circle")
+                if OfflineDownloads.isOffered {
+                    Section {
+                        NavigationLink {
+                            MobileDownloadsView()
+                        } label: {
+                            Label("Téléchargements", systemImage: "arrow.down.circle")
+                        }
                     }
                 }
                 Section {

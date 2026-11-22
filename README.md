@@ -21,6 +21,7 @@ Native Apple TV (tvOS) media library written in SwiftUI with a Netflix-like 10-f
 
 **What it does not do:**
 
+- No offline downloads in the iPhone and iPad app for now: App Review forbids saving media from third-party sources; they will return for allowed extensions only (ADR 0035).
 - No peer-to-peer engine: sources without a direct link are listed but not playable; use an extension that returns direct links.
 - No transcoding: playback uses libVLC (TVVLCKit), which plays MKV, DTS/TrueHD and embedded SRT/PGS subtitles, but 4K HEVC cannot be decoded in real time on an Apple TV HD; such sources are tried last. Direct play falls back to the next candidate (up to 3) on error or when no picture appears.
 

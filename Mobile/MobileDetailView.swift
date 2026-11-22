@@ -76,11 +76,11 @@ struct MobileDetailView: View {
                 videoID: target.videoID,
                 title: target.title,
                 initialStreams: model.prefetchedStreams(for: target.videoID),
-                onDownload: { stream in
+                onDownload: OfflineDownloads.isOffered ? { stream in
                     downloadTarget = target
                     downloadStream = stream
                     sourcePicker = nil
-                },
+                } : nil,
                 onSelect: { stream in
                     pickedStream = (target, stream)
                 }
@@ -187,7 +187,7 @@ struct MobileDetailView: View {
                     Button(sourcesButtonTitle, systemImage: "list.bullet") {
                         openSources(video: resume?.video, title: summary.name)
                     }
-                    if summary.type == .movie {
+                    if summary.type == .movie, OfflineDownloads.isOffered {
                         Button("Télécharger", systemImage: "arrow.down.circle") {
                             openSources(video: resume?.video, title: summary.name)
                         }
@@ -309,8 +309,10 @@ struct MobileDetailView: View {
                         Button("Choisir une source", systemImage: "list.bullet") {
                             openSources(video: episode, title: "\(summary.name) · \(episode.code)")
                         }
-                        Button("Télécharger", systemImage: "arrow.down.circle") {
-                            openSources(video: episode, title: "\(summary.name) · \(episode.code)")
+                        if OfflineDownloads.isOffered {
+                            Button("Télécharger", systemImage: "arrow.down.circle") {
+                                openSources(video: episode, title: "\(summary.name) · \(episode.code)")
+                            }
                         }
                         if let offline = downloads.record(forVideoID: episode.id),
                            let url = downloads.localFileURL(for: offline) {
