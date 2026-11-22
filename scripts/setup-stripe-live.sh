@@ -5,6 +5,7 @@
 # Before running: activate the account, and create two keys in the Dashboard (Developers → API keys):
 #   - a temporary secret key, used only by this script (roll it afterwards);
 #   - the Worker's restricted key: Customers, Checkout Sessions, Subscriptions, Customer portal write; Prices read.
+#     Accounts that cannot create restricted keys give the Worker a second, dedicated secret key instead.
 set -eu
 cd "$(dirname "$0")/../backend"
 
@@ -116,7 +117,14 @@ else
   echo "Webhook : créé, secret enregistré dans le Worker"
 fi
 
-read -s "WORKER_KEY?Clé restreinte du Worker (rk_live_…) : "; echo
-[[ "$WORKER_KEY" == rk_live_* ]] || { echo "Il faut la clé restreinte du mode réel (rk_live_…). Rien d'autre n'a été changé." >&2; exit 1; }
+read -s "WORKER_KEY?Clé du Worker (rk_live_…, ou une clé secrète sk_live_… dédiée) : "; echo
+case "$WORKER_KEY" in
+  rk_live_*) ;;
+  sk_live_*)
+    # The temporary key is rolled right after this script: stored in the Worker, it would stop working.
+    [ "$WORKER_KEY" != "$SETUP_KEY" ] || { echo "Créez une deuxième clé secrète pour le Worker : la clé temporaire va être révoquée." >&2; exit 1; }
+    echo "Attention : une clé secrète donne tous les droits sur le compte. Gardez-la uniquement dans le Worker." ;;
+  *) echo "Il faut une clé du mode réel (rk_live_… ou sk_live_…). Rien d'autre n'a été changé." >&2; exit 1 ;;
+esac
 printf '%s' "$WORKER_KEY" | eval "$WRANGLER secret put STRIPE_SECRET_KEY"
 echo "Clé du Worker enregistrée. Faites maintenant tourner la clé secrète temporaire dans le Dashboard."
