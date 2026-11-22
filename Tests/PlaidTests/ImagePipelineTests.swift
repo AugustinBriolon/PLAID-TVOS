@@ -13,6 +13,18 @@ struct ImagePipelineTests {
             }
     }
 
+    @Test func aMissingImageIsNotRetriedButAServerHiccupIs() {
+        #expect(ImagePipeline.classify(status: 200) == .success)
+        for status in [404, 403, 410] { #expect(ImagePipeline.classify(status: status) == .missing, "\(status)") }
+        for status in [500, 503, 429] { #expect(ImagePipeline.classify(status: status) == .retry, "\(status)") }
+    }
+
+    @Test func aFailedTileWaitsLongerBeforeEachNewTryThenSettles() {
+        #expect(RemoteImage.retryDelay(afterFailure: 1) == 2)
+        #expect(RemoteImage.retryDelay(afterFailure: 3) == 15)
+        #expect(RemoteImage.retryDelay(afterFailure: 50) == 30)
+    }
+
     @Test func downsampleLimitsTheLongestSideAndKeepsAspect() throws {
         let image = try #require(ImagePipeline.downsample(pngData(width: 2000, height: 1000), maxPixel: 500))
         #expect(max(image.size.width, image.size.height) <= 500)

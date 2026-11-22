@@ -141,7 +141,7 @@ struct MobilePosterGrid: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: Theme.Spacing.s)], spacing: Theme.Spacing.s) {
             ForEach(items) { item in
                 PosterLink(item: item, context: context) {
-                    RemoteImage(url: item.posterURL, maxPixel: sizeClass == .regular ? 600 : 400)
+                    RemoteImage(url: item.posterURL, maxPixel: Theme.Card.posterPixel)
                         .aspectRatio(2 / 3, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
                         .accessibilityLabel(item.name)

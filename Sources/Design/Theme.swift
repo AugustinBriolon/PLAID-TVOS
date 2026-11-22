@@ -105,6 +105,16 @@ enum Theme {
         static let episodeSize = CGSize(width: 360, height: 202)
         static let brandHubSize = CGSize(width: 260, height: 116)
         static let sagaSize = CGSize(width: 380, height: 214)
+
+        /// Longest side, in pixels, a poster card is decoded at. Cards and the home prefetch share it:
+        /// with two different values they miss each other's cache entry and every poster downloads twice.
+        @MainActor static var posterPixel: CGFloat {
+            #if os(tvOS)
+            posterSize.height * Theme.pixelScale
+            #else
+            UIDevice.current.userInterfaceIdiom == .pad ? 600 : 400
+            #endif
+        }
     }
 
     /// Pixels per point of the current output (2 on a 4K Apple TV, 1 on 1080p).

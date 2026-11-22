@@ -164,7 +164,7 @@ final class HomeViewModel {
     private func prefetchArtwork(top10: [MediaItem], shelves: [Shelf]) {
         // The first rows only: the rest are far below and would compete with what is on screen.
         let posters = (top10 + shelves.prefix(6).flatMap { $0.items.prefix(10) }).compactMap(\.posterURL)
-        let pixel = Theme.Card.posterSize.height * Theme.pixelScale
+        let pixel = Theme.Card.posterPixel
         let backdrop = billboard.flatMap(\.backgroundURL)
         Task(priority: .utility) {
             if let backdrop { _ = await ImagePipeline.shared.backdrop(for: backdrop, dimming: 0.3) }

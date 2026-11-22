@@ -9,7 +9,7 @@ struct PosterCard: View {
         // transition otherwise rasterize a transparent edge and square the corners.
         ZStack {
             Theme.Palette.surface
-            RemoteImage(url: item.posterURL, maxPixel: Theme.Card.posterSize.height * Theme.pixelScale)
+            RemoteImage(url: item.posterURL, maxPixel: Theme.Card.posterPixel)
         }
         .frame(width: Theme.Card.posterSize.width, height: Theme.Card.posterSize.height)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))

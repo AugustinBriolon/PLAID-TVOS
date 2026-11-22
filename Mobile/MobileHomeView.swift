@@ -219,7 +219,7 @@ struct MobilePoster: View {
     var body: some View {
         let width: CGFloat = sizeClass == .regular ? 152 : 112
         let height: CGFloat = sizeClass == .regular ? 228 : 168
-        RemoteImage(url: item.posterURL, maxPixel: sizeClass == .regular ? 600 : 400)
+        RemoteImage(url: item.posterURL, maxPixel: Theme.Card.posterPixel)
             .frame(width: width, height: height)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
             .accessibilityLabel(item.name)

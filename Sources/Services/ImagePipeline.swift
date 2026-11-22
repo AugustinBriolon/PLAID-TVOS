@@ -1,5 +1,15 @@
 import ImageIO
+import OSLog
 import UIKit
+
+/// What became of one artwork request.
+enum ImageOutcome {
+    case image(UIImage)
+    /// The server has no such image (4xx): asking again is pointless.
+    case missing
+    /// Time-out, dropped connection or server error: worth another try later.
+    case unavailable
+}
 
 /// Loads artwork off the main thread and decodes it already reduced to the size it is displayed at.
 ///
@@ -15,7 +25,7 @@ actor ImagePipeline {
         cache.totalCostLimit = 160 * 1024 * 1024
         return cache
     }()
-    private var inFlight: [String: Task<UIImage?, Never>] = [:]
+    private var inFlight: [String: Task<ImageOutcome, Never>] = [:]
 
     /// Own session: a disk cache so artwork seen once comes back without the network, and a short timeout so a
     /// stalled request fails (and is retried) instead of leaving a grey card for a minute.
@@ -30,6 +40,8 @@ actor ImagePipeline {
 
     /// Attempts per image: a dropped connection or a server error is tried again, a missing image (4xx) is not.
     private static let attempts = 3
+    /// One line per request outcome; read with `log stream --predicate 'subsystem == "com.h6245.plaid"'`.
+    private static let log = Logger(subsystem: "com.h6245.plaid", category: "artwork")
 
     nonisolated static func key(_ url: URL, _ maxPixel: CGFloat) -> NSString {
         "\(url.absoluteString)@\(Int(maxPixel))" as NSString
@@ -70,28 +82,61 @@ actor ImagePipeline {
     }
 
     func image(for url: URL, maxPixel: CGFloat) async -> UIImage? {
+        if case .image(let image) = await load(url, maxPixel: maxPixel) { return image }
+        return nil
+    }
+
+    /// Memory cache, then the session (disk cache or network), with a few quick attempts on a transient failure.
+    func load(_ url: URL, maxPixel: CGFloat) async -> ImageOutcome {
         let key = Self.key(url, maxPixel)
-        if let hit = cache.object(forKey: key) { return hit }
+        if let hit = cache.object(forKey: key) { return .image(hit) }
         if let running = inFlight[key as String] { return await running.value }
 
         let source = Self.sizedURL(url, maxPixel: maxPixel)
-        let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
+        let task = Task.detached(priority: .userInitiated) { () -> ImageOutcome in
+            let started = Date()
             for attempt in 1...Self.attempts {
                 if attempt > 1 { try? await Task.sleep(for: .milliseconds(400 * (attempt - 1))) }
-                guard let (data, response) = try? await Self.session.data(from: source) else { continue }
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 200
-                if (200..<300).contains(status) { return Self.downsample(data, maxPixel: maxPixel) }
-                if !(500..<600).contains(status) && status != 429 { return nil }
+                do {
+                    let (data, response) = try await Self.session.data(from: source)
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+                    switch Self.classify(status: status) {
+                    case .success:
+                        guard let image = Self.downsample(data, maxPixel: maxPixel) else {
+                            Self.log.error("undecodable \(source.lastPathComponent, privacy: .public)")
+                            return .missing
+                        }
+                        let ms = Int(Date().timeIntervalSince(started) * 1000)
+                        Self.log.debug("loaded \(source.lastPathComponent, privacy: .public) attempt \(attempt) in \(ms) ms")
+                        return .image(image)
+                    case .missing:
+                        Self.log.notice("missing \(status) \(source.lastPathComponent, privacy: .public)")
+                        return .missing
+                    case .retry:
+                        Self.log.notice("retry status \(status) \(source.lastPathComponent, privacy: .public) attempt \(attempt)")
+                    }
+                } catch {
+                    Self.log.notice("retry \((error as NSError).code) \(source.lastPathComponent, privacy: .public) attempt \(attempt)")
+                }
             }
-            return nil
+            Self.log.error("unavailable \(source.lastPathComponent, privacy: .public)")
+            return .unavailable
         }
         inFlight[key as String] = task
-        let image = await task.value
+        let outcome = await task.value
         inFlight[key as String] = nil
-        if let image {
+        if case .image(let image) = outcome {
             cache.setObject(image, forKey: key, cost: Int(image.size.width * image.size.height * 4))
         }
-        return image
+        return outcome
+    }
+
+    enum StatusClass { case success, missing, retry }
+
+    /// 2xx is an image, 5xx and 429 are worth another try, anything else means the image does not exist.
+    nonisolated static func classify(status: Int) -> StatusClass {
+        if (200..<300).contains(status) { return .success }
+        return (500..<600).contains(status) || status == 429 ? .retry : .missing
     }
 
     /// Warms the cache in the background, `concurrency` downloads at a time, so rows are already

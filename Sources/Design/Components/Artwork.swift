@@ -15,6 +15,13 @@ struct RemoteImage: View {
     @State private var loaded: (url: URL, image: UIImage)?
     @State private var failed = false
 
+    /// Seconds before each new try of an image that could not be fetched; the last value repeats.
+    static let retryDelays: [Double] = [2, 5, 15, 30]
+
+    static func retryDelay(afterFailure count: Int) -> Double {
+        retryDelays[min(max(count, 1), retryDelays.count) - 1]
+    }
+
     private var image: UIImage? {
         if let loaded, loaded.url == url { return loaded.image }
         return cachedImage
@@ -25,7 +32,8 @@ struct RemoteImage: View {
             if showsPlaceholder { Theme.Palette.surface }
             if let image {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
-            } else if failed, showsPlaceholder {
+            } else if url == nil || failed, showsPlaceholder {
+                // No artwork at all, or none yet: a symbol, never an anonymous grey tile.
                 Image(systemName: placeholderSymbol)
                     .font(.system(size: 40))
                     .foregroundStyle(Theme.Palette.textTertiary)
@@ -38,16 +46,28 @@ struct RemoteImage: View {
         url.flatMap { ImagePipeline.shared.cached($0, maxPixel: maxPixel) }
     }
 
+    /// Keeps trying while the view is on screen: a tile that failed on a bad connection fills in by itself
+    /// when the network is back, instead of staying empty until the page is reopened.
     private func load() async {
         failed = false
         guard let url else { loaded = nil; return }
         if cachedImage != nil { return }
-        let image = await ImagePipeline.shared.image(for: url, maxPixel: maxPixel)
-        guard !Task.isCancelled else { return }
-        if let image {
-            withAnimation(Theme.Motion.fade) { loaded = (url, image) }
-        } else {
-            failed = true
+        var failures = 0
+        while !Task.isCancelled {
+            switch await ImagePipeline.shared.load(url, maxPixel: maxPixel) {
+            case .image(let image):
+                guard !Task.isCancelled else { return }
+                failed = false
+                withAnimation(Theme.Motion.fade) { loaded = (url, image) }
+                return
+            case .missing:
+                failed = true
+                return
+            case .unavailable:
+                failed = true
+                failures += 1
+                try? await Task.sleep(for: .seconds(Self.retryDelay(afterFailure: failures)))
+            }
         }
     }
 }
