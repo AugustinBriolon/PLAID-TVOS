@@ -11,6 +11,7 @@ import { Script } from 'node:vm';
 import worker from '../src/index.ts';
 import { sanitizePairCode, renderWebPortal } from '../src/pages/web-portal.ts';
 import { renderAdminPortal } from '../src/pages/admin-portal.ts';
+import { deviceType } from '../src/admin.ts';
 import { resetAdminLoginGate } from '../src/admin.ts';
 import { cleanLabel, hashPassword, verifyPassword } from '../src/shared.ts';
 import { createAppleTestChain, opensslAvailable, transaction } from './apple-chain.ts';
@@ -137,6 +138,31 @@ test('admin lists accounts with counts, totals and search', async () => {
 
   const filtered = await call('/api/admin/accounts?q=BOB', { token: admin });
   assert.deepEqual(filtered.data.accounts.map((a: any) => a.email), ['bob@example.com']);
+});
+
+test('the admin names each device by the app or browser and its screen', () => {
+  assert.equal(deviceType('tv', 'Apple TV 4K (3e génération)'), 'appletv');
+  assert.equal(deviceType('tv', 'Apple TV HD'), 'appletv');
+  assert.equal(deviceType('tv', 'iPhone17,1'), 'iphone');
+  assert.equal(deviceType('tv', 'iPad16,1'), 'ipad');
+  assert.equal(deviceType('browser', 'Safari sur iPhone'), 'phone-browser');
+  assert.equal(deviceType('browser', 'Chrome sur Android'), 'phone-browser');
+  assert.equal(deviceType('browser', 'Safari sur iPad'), 'tablet-browser');
+  assert.equal(deviceType('browser', 'Chrome sur Mac'), 'browser');
+  assert.equal(deviceType('tv', null), 'appletv');
+});
+
+test('a grant below a paid plan reports the purchase that keeps the account on it', async () => {
+  const user = await register();
+  const admin = await adminToken();
+  await env.DB.prepare(
+    "INSERT INTO entitlements (account_id, source, product_id, plan, expires_at_ms, updated_at_ms) VALUES (?, 'apple', 'plaid.ultra.monthly', 'ultra', ?, ?)"
+  ).bind(user.accountId, Date.now() + 86400000, Date.now()).run();
+  const res = await call('/api/admin/account/plan', { token: admin, body: { id: user.accountId, plan: 'pro' } });
+  assert.equal(res.data.plan, 'ultra');
+  assert.equal(res.data.planSource, 'apple');
+  const detail = await call(`/api/admin/account?id=${user.accountId}`, { token: admin });
+  assert.deepEqual(detail.data.sources.map((x: any) => x.source).sort(), ['admin', 'apple']);
 });
 
 test('admin grants a plan that the account then sees, and refuses a past expiry', async () => {

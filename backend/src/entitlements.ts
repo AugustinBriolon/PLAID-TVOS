@@ -112,7 +112,7 @@ export async function removeEntitlement(env: Env, accountId: string, source: Ent
 }
 
 /** Writes the best active entitlement into `accounts.plan` and returns it. */
-export async function recomputePlan(env: Env, accountId: string, now = Date.now()): Promise<{ plan: PlaidPlan; expiresAtMs: number | null }> {
+export async function recomputePlan(env: Env, accountId: string, now = Date.now()): Promise<{ plan: PlaidPlan; expiresAtMs: number | null; source: EntitlementSource | null }> {
   const rows = (await env.DB.prepare('SELECT source, product_id, plan, expires_at_ms FROM entitlements WHERE account_id = ?')
     .bind(accountId).all()).results as any[];
   let best: any = null;
@@ -130,5 +130,5 @@ export async function recomputePlan(env: Env, accountId: string, now = Date.now(
   await env.DB.prepare(
     'UPDATE accounts SET plan = ?, plan_expires_at_ms = ?, plan_product_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
   ).bind(plan, expiresAtMs, productId, accountId).run();
-  return { plan, expiresAtMs };
+  return { plan, expiresAtMs, source: best?.source ?? null };
 }

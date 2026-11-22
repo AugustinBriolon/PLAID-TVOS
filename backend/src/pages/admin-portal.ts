@@ -55,6 +55,21 @@ const styles = String.raw`
 .drawer .addon-url { padding: 10px 12px; font-size: 13px; line-height: 1.4; color: var(--text-2); border-radius: 8px; background: rgb(0 0 0 / 0.25); overflow-wrap: anywhere; }
 .drawer .addon-url + .addon-url { margin-top: 8px; }
 .drawer .revoked .row-title { color: var(--text-2); }
+.drawer .summary { display: grid; gap: 6px; }
+.drawer .summary-plan { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.drawer .summary .badge { height: 26px; font-size: 14px; padding: 0 10px; }
+.badge-free { background: rgb(255 255 255 / 0.12); color: var(--text); }
+.drawer .quota-line { margin: -4px 0 10px; font-size: 14px; }
+.drawer .online { color: var(--ok); font-weight: 600; }
+.drawer .online::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
+.drawer details.fold { margin-top: 10px; }
+.drawer details.fold > summary { cursor: pointer; color: var(--text-2); font-size: 14px; font-weight: 600; padding: 6px 0; list-style-position: inside; }
+.drawer details.fold[open] > summary { margin-bottom: 8px; }
+.drawer details.sensitive { display: grid; gap: 12px; }
+.drawer details.sensitive > .card + .card { margin-top: 12px; }
+.drawer .sources { margin: 0 0 8px; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+.drawer .compact { display: grid; gap: 8px; }
+.drawer .footer-id { font-size: 12px; overflow-wrap: anywhere; }
 @media (min-width: 640px) {
   dialog.sheet.drawer { width: min(560px, 100%); }
 }
@@ -191,76 +206,92 @@ function absoluteTime(ms) {
   try { return new Date(ms).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); }
   catch (_) { return '—'; }
 }
-var SOURCE_LABELS = { apple: 'Apple', stripe: 'Stripe (web)', admin: 'Admin' };
-// The account keeps the best active source: listing them shows why a grant below a paid plan changes nothing.
-function sourceList(sources) {
-  if (!sources.length) return '';
-  return '<p class="muted">Sources : ' + sources.map(function (s) {
-    var plan = s.plan.charAt(0).toUpperCase() + s.plan.slice(1);
-    var end = s.expiresAtMs ? (s.active ? 'jusqu’au ' : 'terminée le ') + absoluteTime(s.expiresAtMs) : 'sans fin';
-    return esc(plan + ' · ' + (SOURCE_LABELS[s.source] || s.source) + ' · ' + end);
-  }).join(' — ') + '. La meilleure active s’applique.</p>';
+var DEVICE_TYPES = {
+  appletv: { label: 'App Apple TV', glyph: 'tv' },
+  iphone: { label: 'App iPhone', glyph: 'phone' },
+  ipad: { label: 'App iPad', glyph: 'tablet' },
+  'phone-browser': { label: 'Navigateur sur téléphone', glyph: 'phone' },
+  'tablet-browser': { label: 'Navigateur sur tablette', glyph: 'tablet' },
+  browser: { label: 'Navigateur', glyph: 'browser' }
+};
+var PLAN_LABELS = { free: 'Free', pro: 'Pro', ultra: 'Ultra' };
+var ONLINE_MS = 5 * 60 * 1000;
+
+function deviceInfo(dev) { return DEVICE_TYPES[dev.type] || DEVICE_TYPES[dev.kind === 'browser' ? 'browser' : 'appletv']; }
+
+function deviceRow(dev, revoked) {
+  var info = deviceInfo(dev);
+  var online = !revoked && dev.lastSeenAtMs && Date.now() - dev.lastSeenAtMs < ONLINE_MS;
+  var when = revoked
+    ? 'Déconnecté ' + relativeTime(dev.revokedAtMs)
+    : (online ? '<span class="online">En ligne</span>' : 'Vu ' + relativeTime(dev.lastSeenAtMs));
+  return '<div class="row"><span class="glyph">' + icon(info.glyph) + '</span><div class="row-main">' +
+    '<div class="row-title">' + esc(dev.name) + '</div>' +
+    '<div class="row-sub">' + esc(info.label) + (dev.model ? ' · ' + esc(dev.model) : '') + '<br>' + when + '</div></div>' +
+    (revoked ? '' : '<button class="btn btn-sm btn-quiet" data-revoke="' + esc(dev.id) + '">Déconnecter</button>') + '</div>';
 }
-function kindLabel(kind) { return kind === 'browser' ? 'Navigateur' : 'Apple TV'; }
+
+// The account keeps the best active source: listing them shows why a grant below a paid plan changes nothing.
+var SOURCE_LABELS = { apple: 'Achat Apple', stripe: 'Achat web (Stripe)', admin: 'Accordé par l’admin' };
+function sourceLine(s) {
+  var end = s.expiresAtMs ? (s.active ? 'jusqu’au ' : 'terminé le ') + absoluteTime(s.expiresAtMs) : 'sans fin';
+  return (PLAN_LABELS[s.plan] || s.plan) + ' · ' + (SOURCE_LABELS[s.source] || s.source) + ' · ' + end;
+}
 
 function renderDetail() {
   var d = state.detail;
   var limits = d.limits || {};
   var usage = d.usage || { profiles: d.profiles.length, addons: d.addons.length, tv: 0, browser: 0 };
+  var sources = d.sources || [];
+  var winner = sources.filter(function (s) { return s.active && s.plan === d.plan; })[0];
   var tvCap = !!limits.maxTVSessions && usage.tv >= limits.maxTVSessions;
   $('#drawer-title').textContent = d.email;
+
   var planOptions = ['free', 'pro', 'ultra'].map(function (p) {
-    return '<label><input type="radio" name="plan" value="' + p + '"' + (d.plan === p ? ' checked' : '') + '>' + { free: 'Free', pro: 'Pro', ultra: 'Ultra' }[p] + '</label>';
+    return '<label><input type="radio" name="plan" value="' + p + '"' + (d.plan === p ? ' checked' : '') + '>' + PLAN_LABELS[p] + '</label>';
   }).join('');
-  var devices = d.devices.length ? d.devices.map(function (dev) {
-    return '<div class="row"><span class="glyph">' + icon(dev.kind === 'browser' ? 'browser' : 'tv') + '</span><div class="row-main"><div class="row-title">' + esc(dev.name) + '<span class="kind">' + kindLabel(dev.kind) + '</span></div>' +
-      '<div class="row-sub">' + esc(dev.model || 'Modèle inconnu') + '<br>Vu ' + relativeTime(dev.lastSeenAtMs) + ' · ' + absoluteTime(dev.lastSeenAtMs) + '</div></div>' +
-      '<button class="btn btn-sm btn-quiet" data-revoke="' + esc(dev.id) + '">Déconnecter</button></div>';
-  }).join('') : '<p class="empty">Aucun appareil connecté.</p>';
-  var revoked = (d.recentlyRevoked || []).map(function (dev) {
-    return '<div class="row"><span class="glyph">' + icon(dev.kind === 'browser' ? 'browser' : 'tv') + '</span><div class="row-main"><div class="row-title">' + esc(dev.name) + '<span class="kind">' + kindLabel(dev.kind) + '</span></div>' +
-      '<div class="row-sub">Déconnecté ' + relativeTime(dev.revokedAtMs) + ' · ' + absoluteTime(dev.revokedAtMs) + '</div></div></div>';
-  }).join('');
-  var profiles = d.profiles.length ? d.profiles.map(function (p) { return '<span class="chip">' + esc(p.name) + '</span>'; }).join('') : '<span class="muted">Aucun profil</span>';
-  var addons = d.addons.length ? d.addons.map(function (u) { return '<div class="addon-url mono">' + esc(u) + '</div>'; }).join('') : '<span class="muted">Aucune extension</span>';
-  var quotaNote = tvCap
-    ? 'Limite Apple TV atteinte. Sur ' + (d.plan || 'free').toUpperCase() + ', une nouvelle connexion TV déconnecte automatiquement la précédente — d’où une seule TV visible.'
-    : 'Les sessions actives comptent dans la formule. Les appareils récemment évincés apparaissent ci-dessous s’il y en a.';
+  var revoked = d.recentlyRevoked || [];
+  var summary =
+    '<div class="summary"><div class="summary-plan"><span class="badge badge-' + esc(d.plan) + '">' + esc(PLAN_LABELS[d.plan] || d.plan) + '</span>' +
+    (winner ? '<span class="muted">' + esc(SOURCE_LABELS[winner.source] || winner.source) + (winner.expiresAtMs ? ' · jusqu’au ' + absoluteTime(winner.expiresAtMs) : '') + '</span>' : '') + '</div>' +
+    '<p class="muted">' + esc(d.nickname || 'Foyer sans nom') + ' · ' + usage.profiles + ' profil(s) · ' + d.devices.length + ' appareil(s) · ' + usage.addons + ' extension(s)</p></div>';
 
   $('#drawer-body').innerHTML =
-    '<dl class="kv"><dt>Foyer</dt><dd>' + esc(d.nickname || '—') + '</dd><dt>Créé le</dt><dd>' + esc(d.createdAt || '—') + '</dd>' +
-    '<dt>Identifiant</dt><dd class="mono">' + esc(d.id) + '</dd></dl>' +
+    summary +
 
-    '<div><h3 class="title-md section-title">Profils</h3><div class="chips">' + profiles + '</div></div>' +
-
-    '<div class="quota">' +
-      meter('Apple TV', usage.tv, limits.maxTVSessions || 0) +
-      meter('Navigateurs', usage.browser, limits.maxBrowserSessions || 0) +
-      '<p class="quota-note"' + (tvCap ? ' data-tone="warn"' : '') + '>' + quotaNote + '</p>' +
-    '</div>' +
-
-    '<form class="card form-stack" id="plan-form"><div class="section-title"><h3 class="title-md">Formule</h3>' +
-    (d.planSource ? '<span class="muted">' + esc(d.planSource === 'admin.grant' ? 'Attribuée par l’admin' : d.planSource) + '</span>' : '') + '</div>' +
-    sourceList(d.sources || []) +
+    '<form class="card form-stack" id="plan-form"><h3 class="title-md">Formule</h3>' +
     '<div class="seg" role="radiogroup" aria-label="Formule">' + planOptions + '</div>' +
     '<label class="field"><span>Expiration (facultatif)</span><input type="date" id="plan-expiry" value="' + dateInputValue(d.planExpiresAtMs) + '"></label>' +
-    '<div><button class="btn btn-primary" type="submit">Appliquer la formule</button></div></form>' +
+    '<div><button class="btn btn-primary" type="submit">Appliquer la formule</button></div>' +
+    (sources.length ? '<details class="fold"><summary>Sources de la formule (' + sources.length + ')</summary><ul class="sources">' +
+      sources.map(function (s) { return '<li' + (s.active ? '' : ' class="muted"') + '>' + esc(sourceLine(s)) + '</li>'; }).join('') +
+      '</ul><p class="muted">La meilleure source active s’applique : un achat passe avant un accord de l’admin.</p></details>' : '') +
+    '</form>' +
 
-    '<div><div class="section-title"><h3 class="title-md">Appareils actifs</h3>' + (d.devices.length ? '<button class="btn btn-sm btn-quiet" id="sign-out-all">' + icon('logout') + 'Tout déconnecter</button>' : '') + '</div>' +
-    '<div class="list">' + devices + '</div></div>' +
+    '<div><div class="section-title"><h3 class="title-md">Appareils</h3>' + (d.devices.length ? '<button class="btn btn-sm btn-quiet" id="sign-out-all">' + icon('logout') + 'Tout déconnecter</button>' : '') + '</div>' +
+    '<p class="muted quota-line">Apps (TV, iPhone, iPad) ' + usage.tv + ' / ' + (limits.maxTVSessions || 0) + ' · Navigateurs ' + usage.browser + ' / ' + (limits.maxBrowserSessions || 0) + '</p>' +
+    (tvCap ? '<p class="quota-note" data-tone="warn">Limite atteinte : une nouvelle connexion d’app déconnecte la plus ancienne.</p>' : '') +
+    '<div class="list">' + (d.devices.length ? d.devices.map(function (dev) { return deviceRow(dev, false); }).join('') : '<p class="empty">Aucun appareil connecté.</p>') + '</div>' +
+    (revoked.length ? '<details class="fold"><summary>Déconnectés récemment (' + revoked.length + ')</summary><div class="list revoked">' +
+      revoked.map(function (dev) { return deviceRow(dev, true); }).join('') + '</div></details>' : '') +
+    '</div>' +
 
-    (revoked ? '<div class="revoked"><div class="section-title"><h3 class="title-md">Récemment déconnectés</h3></div><div class="list">' + revoked + '</div></div>' : '') +
+    '<div class="compact"><h3 class="title-md">Profils</h3><div class="chips">' +
+      (d.profiles.length ? d.profiles.map(function (p) { return '<span class="chip">' + esc(p.name) + '</span>'; }).join('') : '<span class="muted">Aucun profil</span>') + '</div></div>' +
+    '<div class="compact"><h3 class="title-md">Extensions</h3>' + (d.addons.length
+      ? '<details class="fold"><summary>' + d.addons.length + ' extension(s)</summary>' + d.addons.map(function (u) { return '<div class="addon-url mono">' + esc(u) + '</div>'; }).join('') + '</details>'
+      : '<span class="muted">Aucune extension</span>') + '</div>' +
 
-    '<div><div class="section-title"><h3 class="title-md">Extensions</h3><span class="muted num">' + usage.addons + '</span></div>' + addons + '</div>' +
-
+    '<details class="fold sensitive"><summary>Actions sensibles</summary>' +
     '<form class="card form-stack" id="password-form"><h3 class="title-md">Réinitialiser le mot de passe</h3>' +
     '<p class="muted">Tous les appareils du compte seront déconnectés.</p>' +
     '<div class="inline-form"><label class="field"><span class="sr-only">Nouveau mot de passe</span><input id="reset-password" autocomplete="off" spellcheck="false" minlength="6" required placeholder="Nouveau mot de passe" class="mono"></label>' +
     '<button class="btn" type="button" id="generate-password">' + icon('key') + 'Générer</button></div>' +
     '<div><button class="btn btn-primary" type="submit">Réinitialiser</button></div></form>' +
-
     '<div class="card danger-zone"><div class="card-head" style="margin:0"><div><h3 class="title-md">Supprimer le compte</h3><p class="muted">Efface le compte et toutes ses données.</p></div>' +
-    '<button class="btn btn-danger" id="delete-account">Supprimer</button></div></div>';
+    '<button class="btn btn-danger" id="delete-account">Supprimer</button></div></div></details>' +
+
+    '<p class="muted footer-id">Créé le ' + esc(d.createdAt || '—') + ' · <span class="mono">' + esc(d.id) + '</span></p>';
 }
 
 function refreshAfter(message) {
@@ -322,7 +353,13 @@ $('#drawer-body').addEventListener('submit', function (e) {
     withBusy(e.submitter, function () {
       return admin('/api/admin/account/plan', { body: { id: d.id, plan: plan, expiresAtMs: expiresAtMs } }).then(function (res) {
         if (!res.ok) { toast(res.data.error || 'Action impossible.', 'error'); return; }
-        return refreshAfter('Formule mise à jour');
+        // A purchase outranks a grant: say so instead of "mis à jour" when the plan shown is not the one chosen.
+        if (res.data.plan === plan) return refreshAfter('Formule mise à jour');
+        var reason = { apple: 'un achat Apple', stripe: 'un achat web', admin: 'un accord de l’admin' }[res.data.planSource] || 'une autre source';
+        toast((plan === 'free' ? 'Accord retiré' : PLAN_LABELS[plan] + ' accordé') + ', mais le compte reste ' + PLAN_LABELS[res.data.plan] +
+          ' : ' + reason + ' actif' + (res.data.planExpiresAtMs ? ' jusqu’au ' + absoluteTime(res.data.planExpiresAtMs) : '') + ' passe avant.');
+        loadAccounts();
+        return openAccount(d.id);
       });
     });
   }

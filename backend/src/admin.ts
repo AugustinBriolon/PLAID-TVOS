@@ -71,6 +71,18 @@ function audit(action: string, accountId: string, detail: Record<string, unknown
   console.log(JSON.stringify({ audit: 'admin', action, accountId, ...detail, atMs: Date.now() }));
 }
 
+/** What the admin shows for a session: the app or browser, on which kind of screen. */
+export type DeviceType = 'appletv' | 'iphone' | 'ipad' | 'phone-browser' | 'tablet-browser' | 'browser';
+
+export function deviceType(kind: string, model: string | null): DeviceType {
+  const m = (model || '').toLowerCase();
+  const tablet = m.includes('ipad');
+  const phone = m.includes('iphone') || m.includes('android');
+  // The iPhone and iPad app open "tv" sessions (one session kind per app for now).
+  if (kind === 'tv') return tablet ? 'ipad' : phone ? 'iphone' : 'appletv';
+  return tablet ? 'tablet-browser' : phone ? 'phone-browser' : 'browser';
+}
+
 function mapDevice(d: any, revoked = false) {
   const name = cleanLabel(d.display_name || d.device_name, 'Appareil');
   const model = d.device_model ? cleanLabel(d.device_model, '') || null : null;
@@ -79,6 +91,7 @@ function mapDevice(d: any, revoked = false) {
     name,
     model,
     kind: inferSessionKind(d.device_kind, name, model),
+    type: deviceType(inferSessionKind(d.device_kind, name, model), model),
     createdAtMs: d.created_at_ms,
     lastSeenAtMs: d.last_seen_at_ms,
     ...(revoked ? { revokedAtMs: d.revoked_at_ms } : {}),
@@ -239,9 +252,10 @@ async function setPlan(env: Env, body: any): Promise<Response> {
   } else {
     await setEntitlement(env, account.id, { source: 'admin', productId: ADMIN_PRODUCT_ID, plan: granted, expiresAtMs: grantExpiresAtMs });
   }
-  const { plan, expiresAtMs } = await recomputePlan(env, account.id);
+  const { plan, expiresAtMs, source } = await recomputePlan(env, account.id);
   audit('set_plan', account.id, { from: account.plan, to: plan, granted, expiresAtMs: grantExpiresAtMs });
-  return json({ success: true, plan, planExpiresAtMs: expiresAtMs });
+  // `source` tells the admin when a purchase outranks the grant, so the plan shown is not the one chosen.
+  return json({ success: true, plan, planExpiresAtMs: expiresAtMs, planSource: source });
 }
 
 async function resetPassword(env: Env, body: any): Promise<Response> {

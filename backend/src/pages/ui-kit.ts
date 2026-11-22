@@ -9,7 +9,10 @@
 export const ICONS: Record<string, string> = {
   home: '<path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h13V9"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.5 3.5 5.2"/>',
-  tv: '<rect x="2.5" y="4.5" width="19" height="13" rx="2"/><path d="M8 21h8"/>',
+  // A screen playing something: the earlier plain rectangle read as a computer monitor.
+  tv: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M10.2 8v5l4.3-2.5z"/><path d="M7.5 20.5h9"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  tablet: '<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><path d="M11 18.5h2"/>',
   browser: '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
   blocks: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M17 13.5v7M13.5 17h7"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6"/>',
@@ -285,7 +288,8 @@ function toast(message, tone) {
   if (el.showPopover) { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover(); }
   el.classList.add('is-visible');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(function () { el.classList.remove('is-visible'); }, 3200);
+  // Long messages explain something: leave time to read them.
+  toastTimer = setTimeout(function () { el.classList.remove('is-visible'); }, Math.max(3200, message.length * 60));
 }
 
 /** JSON fetch that never throws: resolves { ok, status, data }. */
