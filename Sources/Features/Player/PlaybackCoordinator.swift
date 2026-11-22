@@ -28,6 +28,8 @@ struct PlaybackSession: Identifiable, Equatable {
 @Observable
 final class PlaybackCoordinator {
     private(set) var session: PlaybackSession?
+    /// Item id of a direct link played from the debug launch argument (focus audit, ADR 0032).
+    static let testLinkItemID = "debug:link"
     /// The title whose streams are being looked up, between the click on "Lecture" and the player opening.
     private(set) var resolvingItem: MediaItem?
     var isResolving: Bool { resolvingItem != nil }
@@ -120,7 +122,8 @@ final class PlaybackCoordinator {
 
     /// Saves progress; once an episode is finished the next one is queued in "Reprendre la lecture".
     func recordProgress(position: Double, duration: Double) {
-        guard let session else { return }
+        // A bare link played for a test is not a title: it must not appear in "Reprendre la lecture".
+        guard let session, session.item.id != Self.testLinkItemID else { return }
         library.updateProgress(item: session.item, video: session.video, position: position, duration: duration)
         if library.isWatched(session.videoID), let next = session.nextEpisode {
             library.queueNextEpisode(item: session.item, next: next)

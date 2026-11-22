@@ -30,6 +30,9 @@ it is now used for a navigation audit only) and restores the Menu rule of [ADR 0
     four-column grid that wrapped five and six slots onto a second, left-aligned row.
   - Profile editor: every row is a full-width focus section; a new profile opens on "Enregistrer" (name and
     avatar are proposed), an edited one on its name.
+  - Player: while the track panel is open the video surface and the transport buttons cannot take the focus
+    (the surface, left focusable beside the panel, took it on a move between the two columns); the panel closes
+    after 15 s without a move instead of 5. Menu closes it, as before.
   - Menu: the rail no longer catches it. Menu on a pushed screen goes back, on a page root opens the rail, in the
     rail leaves the app; moving right closes the rail.
 
@@ -43,7 +46,10 @@ it is now used for a navigation audit only) and restores the Menu rule of [ADR 0
 | Profile editor | not reached by the script | opens on "Enregistrer"; all four rows reachable up and down |
 | Menu from a title page | still in the app after 8 presses (page ↔ rail loop) | left the app after 3 presses |
 | Recherche | no trap (keyboard ↔ results both ways) | no trap |
-| Player | no trap | no trap |
+| Player, film with one audio track and no subtitles | no trap | no trap |
+| Player, track panel with 2 audio and 8 subtitle tracks: "right" from the audio column | lands on the video beside the panel; from there "down" refused 7 of 8 and "up" 11 of 11; only 3 of 9 subtitle rows reached | lands on the subtitles column; all 9 rows reached down and up |
+| Player, "down" from the last audio row | leaves the open panel for the "Sous-titres" button under it | stays in the panel |
+| Player, 10 subtitle tracks (Sintel) | not walked | all 11 rows reached down and up |
 
 ## Consequences
 
@@ -57,7 +63,8 @@ it is now used for a navigation audit only) and restores the Menu rule of [ADR 0
 - A full run takes 15 to 30 minutes on an Apple TV HD and occupies the television.
 - The script presses discrete arrows: it shows which element the focus can reach from where, not the feel of a
   trackpad swipe with inertia.
-- `OFFAXIS` and elements of a page hidden under a full-screen cover need a human reading; the player route only
-  exercised a film with one audio track and no subtitles; after the fix the Réglages route was re-run on the
+- `OFFAXIS` and elements of a page hidden under a full-screen cover need a human reading (the home page's
+  "Lecture" under the player is reported as a trap and is not one); the multi-track films are played as bare links
+  from a debug launch argument and paused, so nothing reaches the profile's history; after the fix the Réglages route was re-run on the
   Compte page only (the other pages showed no trap before it and were not changed).
 - Menu in the rail now leaves the app: closing the rail without choosing is done by moving right.

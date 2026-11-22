@@ -90,6 +90,55 @@ final class FocusAuditRoutes: XCTestCase {
         for _ in 0..<3 where app.state == .runningForeground { remote.press(.menu); sleep(1) }
     }
 
+    /// Freely licensed files with several tracks: the Matroska test file (2 audio, 8 subtitles) and Sintel
+    /// (1 audio, 10 subtitles). Paused first: the script is slower than the panel's idle timeout, and the first file
+    /// lasts 46 s. Played as bare links: nothing reaches the profile's history.
+    func testRoute4bPlayerTracks() {
+        walkTrackPanels(route: "pistes-audio", link: "https://github.com/ietf-wg-cellar/matroska-test-files/raw/master/test_files/test5.mkv", pauseFirst: true)
+        walkTrackPanels(route: "pistes-sous-titres", link: "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv", pauseFirst: true)
+    }
+
+    private func walkTrackPanels(route: String, link: String, pauseFirst: Bool) {
+        launch(nil, route: route, extra: ["-plaidDebugPlayURL", link])
+        sleep(14)
+        if app.alerts.count > 0 || app.buttons["OK"].exists {
+            log("SKIPPED", "the test film did not play")
+            remote.press(.select)
+            return
+        }
+        if pauseFirst { remote.press(.select); sleep(1) }
+        press(.down)
+        press(.right)
+        press(.left)
+        remote.press(.select)
+        sleep(2)
+        shot("\(route)-panel")
+        log("PANEL", "opened on \(focus()?.text ?? "-")")
+        sweep(.down, 4)
+        sweep(.up, 4)
+        press(.right)
+        sweep(.down, 11)
+        sweep(.up, 11)
+        press(.left)
+        // Pick another audio track, then come back to the controls.
+        press(.down)
+        remote.press(.select)
+        sleep(2)
+        shot("\(route)-after-choice")
+        log("CHOICE", "focus after choosing a track: \(focus()?.text ?? "-")")
+        remote.press(.menu)
+        sleep(1)
+        log("CLOSED", "focus after Menu: \(focus()?.text ?? "-")")
+        press(.right)
+        remote.press(.select)
+        sleep(2)
+        log("PANEL", "from Sous-titres opened on \(focus()?.text ?? "-")")
+        remote.press(.menu)
+        sleep(1)
+        press(.up)
+        for _ in 0..<3 where app.state == .runningForeground && app.buttons["Audio"].exists { remote.press(.menu); sleep(1) }
+    }
+
     func testRoute5HomeAndTitle() {
         launch("home", route: "accueil")
         sweep(.down, 7)
@@ -203,7 +252,8 @@ final class FocusAuditRoutes: XCTestCase {
         let elements = app.buttons.allElementsBoundByIndex + app.textFields.allElementsBoundByIndex + app.cells.allElementsBoundByIndex
         let origin = from.frame
         return elements.compactMap { element in
-            guard element.isEnabled else { return nil }
+            // The screen can change between the query and the read (a panel closing): skip what is gone.
+            guard element.exists, element.isEnabled else { return nil }
             let frame = element.frame
             guard !frame.isEmpty, screen.contains(frame), frame != origin, frame.maxX > Self.railWidth else { return nil }
             let overlapsColumn = frame.maxX > origin.minX && frame.minX < origin.maxX

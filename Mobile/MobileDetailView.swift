@@ -157,42 +157,11 @@ struct MobileDetailView: View {
                 .tint(Theme.Palette.match)
                 .foregroundStyle(.black)
             }
-            if model.availability.offersPlayback {
-                Button {
-                    Task {
-                        await playback.play(item: summary, video: resume?.video, episodes: model.detail?.videos)
-                    }
-                } label: {
-                    Label(resume?.resumeButtonTitle ?? "Lecture", systemImage: "play.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.Palette.textPrimary)
-                .foregroundStyle(Theme.Palette.canvas)
-                .disabled(playback.isResolving)
-            } else if let trailerURL {
-                // No source found: the trailer takes the primary place.
-                Button { openURL(trailerURL) } label: {
-                    Label("Bande-annonce", systemImage: "play.rectangle").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.Palette.textPrimary)
-                .foregroundStyle(Theme.Palette.canvas)
+            // One line: the main action and "Ma liste". Everything else lives in the top-right menu.
+            HStack(spacing: Theme.Spacing.s) {
+                primaryAction
+                myListButton
             }
-
-            // Movies: sources + download live in the top-right overflow menu.
-            if summary.type == .series, model.availability.offersPlayback {
-                Button {
-                    openSources(video: resume?.video, title: summary.name)
-                } label: {
-                    Label(sourcesButtonTitle, systemImage: "list.bullet")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .tint(Theme.Palette.textPrimary)
-            }
-
-            secondaryActions
 
             if let unavailableNote {
                 Text(unavailableNote)
@@ -206,41 +175,47 @@ struct MobileDetailView: View {
         .minimumScaleFactor(0.8)
     }
 
+    /// Everything that is not the main action or "Ma liste": one menu instead of a row of buttons.
     @ToolbarContentBuilder
     private var detailOverflowMenu: some ToolbarContent {
-        if summary.type == .movie, model.availability.offersPlayback || offline != nil {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    if model.availability.offersPlayback {
-                        Button(sourcesButtonTitle, systemImage: "list.bullet") {
-                            openSources(video: resume?.video, title: summary.name)
-                        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                if model.availability.offersPlayback {
+                    if let trailerURL {
+                        Button("Bande-annonce", systemImage: "play.rectangle") { openURL(trailerURL) }
+                    }
+                    Button(sourcesButtonTitle, systemImage: "list.bullet") {
+                        openSources(video: resume?.video, title: summary.name)
+                    }
+                    if summary.type == .movie {
                         Button("Télécharger", systemImage: "arrow.down.circle") {
                             openSources(video: resume?.video, title: summary.name)
                         }
                     }
-                    if let offline, let url = downloads.localFileURL(for: offline) {
-                        Button("Lire le téléchargement", systemImage: "arrow.down.circle.fill") {
-                            playback.playDownload(
-                                item: offline.item,
-                                video: offline.video,
-                                fileURL: url,
-                                episodes: model.detail?.videos ?? [],
-                                audioLanguage: offline.preferredAudioLanguage,
-                                subtitleLanguage: offline.preferredSubtitleLanguage,
-                                subtitleMode: offline.subtitleMode
-                            )
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Theme.Palette.textPrimary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Actions")
+                if let offline, let url = downloads.localFileURL(for: offline) {
+                    Button("Lire le téléchargement", systemImage: "arrow.down.circle.fill") {
+                        playback.playDownload(
+                            item: offline.item,
+                            video: offline.video,
+                            fileURL: url,
+                            episodes: model.detail?.videos ?? [],
+                            audioLanguage: offline.preferredAudioLanguage,
+                            subtitleLanguage: offline.preferredSubtitleLanguage,
+                            subtitleMode: offline.subtitleMode
+                        )
+                    }
+                }
+                // Feeds "Pourrait vous plaire": a liked title brings its neighbours, a disliked one is never suggested.
+                Section { FeedbackButtons(item: summary, aliases: model.idAliases) }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("Plus d’actions")
         }
     }
 
@@ -265,31 +240,42 @@ struct MobileDetailView: View {
         }
     }
 
-    private var secondaryActions: some View {
-        HStack(spacing: Theme.Spacing.s) {
+    @ViewBuilder
+    private var primaryAction: some View {
+        if model.availability.offersPlayback {
             Button {
-                library.toggleMyList(summary, aliases: model.idAliases)
+                Task { await playback.play(item: summary, video: resume?.video, episodes: model.detail?.videos) }
             } label: {
-                Label("Ma liste", systemImage: isInMyList ? "checkmark" : "plus")
-                    .frame(maxWidth: .infinity)
+                Label(resume?.resumeButtonTitle ?? "Lecture", systemImage: "play.fill").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .tint(Theme.Palette.surfaceRaised)
-            if let url = trailerURL, model.availability.offersPlayback {
-                Button { openURL(url) } label: {
-                    Label("Bande-annonce", systemImage: "play.rectangle").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .tint(Theme.Palette.textPrimary)
+            .tint(Theme.Palette.textPrimary)
+            .foregroundStyle(Theme.Palette.canvas)
+            .disabled(playback.isResolving)
+        } else if let trailerURL {
+            // No source found: the trailer takes the primary place.
+            Button { openURL(trailerURL) } label: {
+                Label("Bande-annonce", systemImage: "play.rectangle").frame(maxWidth: .infinity)
             }
-            // Feeds "Pourrait vous plaire": a liked title brings its neighbours, a disliked one is never suggested.
-            FeedbackButtons(item: summary, aliases: model.idAliases)
-                .buttonStyle(.bordered)
-                .tint(Theme.Palette.textPrimary)
+            .buttonStyle(.borderedProminent)
+            .tint(Theme.Palette.textPrimary)
+            .foregroundStyle(Theme.Palette.canvas)
         }
-        // Icons only: four labelled buttons do not fit a phone's width and their titles were cut.
-        // The titles stay as accessibility labels.
-        .labelStyle(.iconOnly)
+    }
+
+    /// A round icon beside the main action; with no main action it takes the line and shows its title.
+    private var myListButton: some View {
+        let standsAlone = !model.availability.offersPlayback && trailerURL == nil
+        return Button {
+            library.toggleMyList(summary, aliases: model.idAliases)
+        } label: {
+            Label("Ma liste", systemImage: isInMyList ? "checkmark" : "plus")
+                .labelStyle(standsAlone ? AnyLabelStyle(.titleAndIcon) : AnyLabelStyle(.iconOnly))
+                .frame(maxWidth: standsAlone ? .infinity : nil)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(standsAlone ? .capsule : .circle)
+        .tint(Theme.Palette.textPrimary)
         .foregroundStyle(Theme.Palette.textPrimary)
     }
 
@@ -481,4 +467,15 @@ private struct MobilePeopleRow: View {
             }
         }
     }
+}
+
+/// Lets one expression pick between two label styles.
+private struct AnyLabelStyle: LabelStyle {
+    private let make: (Configuration) -> AnyView
+
+    init<S: LabelStyle>(_ style: S) {
+        make = { configuration in AnyView(Label(configuration).labelStyle(style)) }
+    }
+
+    func makeBody(configuration: Configuration) -> some View { make(configuration) }
 }

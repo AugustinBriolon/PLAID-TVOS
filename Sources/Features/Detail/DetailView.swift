@@ -194,33 +194,38 @@ struct DetailView: View {
                 library.toggleMyList(model.summary, aliases: model.idAliases)
             }
 
-            if let trailerURL = model.trailerURL, model.availability.offersPlayback {
-                trailerButton(trailerURL)
-            }
-
-            if model.item.type == .movie, model.availability.offersPlayback {
-                Button("Choisir une source", systemImage: "list.bullet") {
-                    sourcePicker = SourcePickerTarget(video: nil, videoID: model.summary.id, title: model.summary.name)
+            // Three buttons at most: the main action, "Ma liste", and one menu for the rest.
+            Menu {
+                if model.availability.offersPlayback {
+                    if let trailerURL = model.trailerURL {
+                        Button("Bande-annonce", systemImage: "play.rectangle") { openTrailer(trailerURL) }
+                    }
+                    if model.item.type == .movie {
+                        Button("Choisir une source", systemImage: "list.bullet") {
+                            sourcePicker = SourcePickerTarget(video: nil, videoID: model.summary.id, title: model.summary.name)
+                        }
+                    }
                 }
-                .buttonStyle(PillButtonStyle())
+                // Feeds "Pourrait vous plaire": a liked title brings its neighbours, a disliked one is never suggested.
+                Section { FeedbackButtons(item: model.summary, aliases: model.idAliases) }
+            } label: {
+                Label("Plus", systemImage: "ellipsis")
             }
-
-            // Feeds "Pourrait vous plaire": a liked title brings its neighbours, a disliked one is never suggested.
-            FeedbackButtons(item: model.summary, aliases: model.idAliases)
-                .labelStyle(.iconOnly)
-                .buttonStyle(PillButtonStyle())
+            .buttonStyle(PillButtonStyle())
         }
         .padding(.top, Theme.Spacing.s)
         .animation(reduceMotion ? nil : Theme.Motion.fade, value: model.availability.offersPlayback)
     }
 
     private func trailerButton(_ url: URL, kind: PillButtonStyle.Kind = .secondary) -> some View {
-        Button("Bande-annonce", systemImage: "play.rectangle") {
-            openURL(url) { accepted in
-                if !accepted { showsYouTubeHint = true }
-            }
+        Button("Bande-annonce", systemImage: "play.rectangle") { openTrailer(url) }
+            .buttonStyle(PillButtonStyle(kind: kind))
+    }
+
+    private func openTrailer(_ url: URL) {
+        openURL(url) { accepted in
+            if !accepted { showsYouTubeHint = true }
         }
-        .buttonStyle(PillButtonStyle(kind: kind))
     }
 
     private var availabilityDotColor: Color {

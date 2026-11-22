@@ -152,6 +152,11 @@ struct RootView: View {
                     router.homePath = NavigationPath([MediaItem(id: parts[1], name: "", type: type)])
                 }
             }
+            // A direct https link: lets the focus audit play a freely licensed multi-track file.
+            if let link = UserDefaults.standard.string(forKey: "plaidDebugPlayURL") {
+                let item = MediaItem(id: PlaybackCoordinator.testLinkItemID, name: "Film de test", type: .movie)
+                Task { await playback.play(item: item, preferred: StreamItem(name: "Test", url: link)) }
+            }
             if let spec = UserDefaults.standard.string(forKey: "plaidDebugPlay") {
                 let parts = spec.split(separator: ":", maxSplits: 1).map(String.init)
                 if parts.count == 2, let type = MediaType(rawValue: parts[0]) {

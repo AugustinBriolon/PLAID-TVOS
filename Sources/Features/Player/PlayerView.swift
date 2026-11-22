@@ -40,9 +40,10 @@ struct PlayerView: View {
             .focused($focus, equals: .surface)
             .onMoveCommand(perform: handleMove)
             // Without this the full-screen surface also sits "below" the buttons and steals their focus.
-            // Keep the surface hittable while the track panel is open so a click beside it dismisses options.
             .padding(.bottom, isOverlayVisible ? Self.controlsBandHeight : 0)
-            .padding(.leading, panel == nil ? 0 : 580)
+            // While the track panel is open the focus stays inside it: left beside the panel, the surface took the
+            // focus on a move from the audio column to the subtitles one (focus audit, ADR 0032). Menu closes the panel.
+            .disabled(panel != nil)
             .transaction { $0.animation = nil }
             .ignoresSafeArea()
 
@@ -115,13 +116,14 @@ struct PlayerView: View {
         .onExitCommand(perform: handleExit)
         .task(id: lastInteraction) {
             // A newer interaction cancels this task: it must not hide anything then.
-            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            // A track list takes longer to read than the transport bar: it closed under the viewer after five seconds.
+            do { try await Task.sleep(for: .seconds(panel == nil ? 5 : 15)) } catch { return }
             guard engine.phase == .playing, !scrubber.isActive else { return }
             // Options and transport share the same idle timeout; a click beside the panel also peels it.
             if panel != nil || surfaceFocused {
                 panel = nil
                 controlsVisible = false
-                focus = .surface
+                moveFocus(to: .surface)
             }
         }
     }
@@ -220,7 +222,15 @@ struct PlayerView: View {
     private func closePanel() {
         let back: PlayerFocus = panel == .subtitles ? .subtitleButton : .audioButton
         panel = nil
-        focus = back
+        moveFocus(to: back)
+    }
+
+    /// The controls are disabled while the panel is open: let them come back before giving one the focus.
+    private func moveFocus(to target: PlayerFocus) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            focus = target
+        }
     }
 
     private func interact() {
@@ -290,14 +300,15 @@ struct PlayerView: View {
                 Button("Audio", systemImage: "speaker.wave.2") { openPanel(.audio) }
                     .buttonStyle(PillButtonStyle())
                     .focused($focus, equals: .audioButton)
-                    .disabled(!hasSelectableTracks(engine.audioTracks))
+                    .disabled(panel != nil || !hasSelectableTracks(engine.audioTracks))
                 Button("Sous-titres", systemImage: "captions.bubble") { openPanel(.subtitles) }
                     .buttonStyle(PillButtonStyle())
                     .focused($focus, equals: .subtitleButton)
-                    .disabled(!hasSelectableTracks(engine.subtitleTracks))
+                    .disabled(panel != nil || !hasSelectableTracks(engine.subtitleTracks))
                 if controller.showsNextEpisode, let next = controller.nextEpisode {
                     Button("Épisode suivant · \(next.code)", systemImage: "forward.end.fill") { controller.playNextEpisode() }
                         .buttonStyle(PillButtonStyle(kind: .primary))
+                        .disabled(panel != nil)
                 }
             }
             .focusSection()
