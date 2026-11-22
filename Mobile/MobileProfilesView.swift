@@ -3,21 +3,44 @@ import SwiftUI
 /// Touch « Qui regarde ? »: switch profile, or manage them (add, edit, delete).
 struct MobileProfilesView: View {
     @Environment(ProfileStore.self) private var profiles
+    @Environment(\.dismiss) private var dismiss
     let onSwitched: () -> Void
 
     @State private var isManaging = false
     @State private var editing: MobileProfileEditorTarget?
     @State private var showsPaywall = false
 
+    private static let slotWidth: CGFloat = 170
+    private var slotCount: Int { profiles.profiles.count + (profiles.canAdd ? 1 : 0) }
     private let columns = [GridItem(.adaptive(minimum: 120), spacing: Theme.Spacing.m)]
 
     var body: some View {
+        NavigationStack {
+            page
+                .toolbarBackground(.hidden, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Fermer", systemImage: "xmark") { dismiss() }
+                            .labelStyle(.iconOnly)
+                            .tint(Theme.Palette.textPrimary)
+                    }
+                }
+        }
+        .sheet(item: $editing) { target in
+            MobileProfileEditorView(target: target)
+        }
+        .fullScreenCover(isPresented: $showsPaywall) {
+            MobileSubscriptionPaywallView()
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(spacing: Theme.Spacing.xl) {
                 Text(isManaging ? "Gérer les profils" : "Qui regarde ?")
                     .font(.largeTitle.weight(.bold))
                     .foregroundStyle(Theme.Palette.textPrimary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .multilineTextAlignment(.center)
 
                 LazyVGrid(columns: columns, spacing: Theme.Spacing.l) {
                     ForEach(profiles.profiles) { profile in
@@ -38,18 +61,19 @@ struct MobileProfilesView: View {
                         MobileAddProfileCard { editing = .create }
                     }
                 }
+                // Only as wide as its cards need, so one or two profiles sit in the middle under the title.
+                .frame(maxWidth: CGFloat(slotCount) * Self.slotWidth)
 
-                HStack(spacing: Theme.Spacing.s) {
-                    Button(isManaging ? "Terminé" : "Gérer les profils") {
-                        isManaging.toggle()
-                    }
-                    .buttonStyle(.bordered)
+                VStack(spacing: Theme.Spacing.m) {
+                    manageButton
                     if !profiles.canAdd {
-                        Button("Débloquer plus de profils") { showsPaywall = true }
-                            .buttonStyle(.borderedProminent)
+                        Button("Débloquer plus de profils", systemImage: "sparkles") { showsPaywall = true }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.Palette.textSecondary)
+                            .frame(minHeight: 44)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
             .padding(Theme.Spacing.l)
             .frame(maxWidth: 720)
@@ -67,12 +91,22 @@ struct MobileProfilesView: View {
             }
             .ignoresSafeArea()
         }
-        .sheet(item: $editing) { target in
-            MobileProfileEditorView(target: target)
+    }
+
+    /// A quiet capsule at rest, filled white while managing, when "Terminé" is the thing to do.
+    private var manageButton: some View {
+        Button {
+            withAnimation(Theme.Motion.fade) { isManaging.toggle() }
+        } label: {
+            Label(isManaging ? "Terminé" : "Gérer les profils", systemImage: isManaging ? "checkmark" : "pencil")
+                .font(.headline)
+                .foregroundStyle(isManaging ? Theme.Palette.canvas : Theme.Palette.textPrimary)
+                .padding(.horizontal, Theme.Spacing.l)
+                .frame(minHeight: 50)
+                .background(isManaging ? Theme.Palette.textPrimary : Theme.Palette.surfaceRaised, in: Capsule())
+                .contentShape(Capsule())
         }
-        .fullScreenCover(isPresented: $showsPaywall) {
-            MobileSubscriptionPaywallView()
-        }
+        .buttonStyle(.plain)
     }
 }
 
