@@ -12,6 +12,9 @@ import { getEntitlement, setEntitlement, recomputePlan, planForProductId, isActi
 const STRIPE_API = 'https://api.stripe.com/v1';
 /** Pinned so event and object shapes do not change with the account's default version. */
 export const STRIPE_VERSION = '2026-08-26.dahlia';
+/** Micro-entreprise under the VAT franchise: every invoice must say so (French tax code, article 293 B). */
+export const INVOICE_FOOTER = 'TVA non applicable, art. 293 B du CGI';
+
 /** Tags portal checkouts in the Stripe Dashboard. */
 const INTEGRATION_IDENTIFIER = 'plaid-web-portal-qhzkmwtr';
 const SIGNATURE_TOLERANCE_S = 5 * 60;
@@ -100,7 +103,11 @@ async function accountFor(env: Env, customerId: string | null, metadataAccountId
 async function ensureCustomer(env: Env, accountId: string): Promise<string> {
   const account: any = await env.DB.prepare('SELECT email, stripe_customer_id FROM accounts WHERE id = ?').bind(accountId).first();
   if (account?.stripe_customer_id) return account.stripe_customer_id;
-  const customer = await stripe(env, 'POST', '/customers', { email: account?.email || '', 'metadata[account_id]': accountId });
+  const customer = await stripe(env, 'POST', '/customers', {
+    email: account?.email || '', 'metadata[account_id]': accountId,
+    // Subscription invoices take the customer's footer.
+    'invoice_settings[footer]': INVOICE_FOOTER,
+  });
   await env.DB.prepare('UPDATE accounts SET stripe_customer_id = ? WHERE id = ? AND stripe_customer_id IS NULL')
     .bind(customer.id, accountId).run();
   // A concurrent checkout may have stored its customer first: keep the stored one.
@@ -161,7 +168,11 @@ async function createCheckout(request: Request, env: Env, url: URL, accountId: s
     integration_identifier: INTEGRATION_IDENTIFIER,
     locale: 'fr',
   };
-  if (!lifetime) {
+  if (lifetime) {
+    // A one-time payment makes no invoice unless asked: the buyer gets one, with the VAT mention.
+    params['invoice_creation[enabled]'] = 'true';
+    params['invoice_creation[invoice_data][footer]'] = INVOICE_FOOTER;
+  } else {
     // Stripe's recommended billing mode: predictable prorations on portal plan changes.
     params['subscription_data[billing_mode][type]'] = 'flexible';
     params['subscription_data[metadata][account_id]'] = accountId;

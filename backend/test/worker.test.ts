@@ -736,12 +736,14 @@ test('checkout creates one Stripe customer, opens a pinned session, and refuses 
     assert.equal(res.data.url, 'https://checkout.stripe.test/s');
     assert.equal(calls[0].form.get('lookup_keys[]'), 'plaid.pro.yearly');
     assert.equal(calls[1].form.get('email'), 'ana@example.com');
+    assert.equal(calls[1].form.get('invoice_settings[footer]'), 'TVA non applicable, art. 293 B du CGI');
     const session = calls[2].form;
     assert.equal(session.get('mode'), 'subscription');
     assert.equal(session.get('customer'), 'cus_new');
     assert.equal(session.get('line_items[0][price]'), 'price_1');
     assert.equal(session.get('payment_method_types[]'), null);
     assert.equal(session.get('subscription_data[billing_mode][type]'), 'flexible');
+    assert.equal(session.get('invoice_creation[enabled]'), null, 'subscriptions invoice on their own');
     assert.match(session.get('integration_identifier') || '', /^plaid-web-portal-[a-z]{8}$/);
     assert.equal(session.get('success_url'), 'https://plaid.test/?billing=success#compte');
     assert.ok(calls.every((c) => c.headers['Stripe-Version'] === '2026-08-26.dahlia'));
@@ -758,6 +760,17 @@ test('checkout creates one Stripe customer, opens a pinned session, and refuses 
     assert.equal((await call('/api/account', { token: user.token })).data.plan, 'ultra');
     const again = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.ultra.yearly' } });
     assert.equal(again.status, 409);
+  });
+});
+
+test('a lifetime checkout asks Stripe for an invoice carrying the VAT mention', async () => {
+  const user = await register();
+  await withStripe(stripeStub, async (calls) => {
+    await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.ultra.lifetime' } });
+    const session = calls.find((c) => c.url.endsWith('/checkout/sessions'))!.form;
+    assert.equal(session.get('mode'), 'payment');
+    assert.equal(session.get('invoice_creation[enabled]'), 'true');
+    assert.equal(session.get('invoice_creation[invoice_data][footer]'), 'TVA non applicable, art. 293 B du CGI');
   });
 });
 
