@@ -79,7 +79,7 @@ struct PlayerView: View {
                     .padding(.leading, Theme.Spacing.gutter)
                     .padding(.bottom, Self.controlsBandHeight + Theme.Spacing.m)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    .transition(.opacity)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97, anchor: .bottomLeading)))
             }
         }
         .animation(Theme.Motion.panel, value: panel)
@@ -296,6 +296,7 @@ struct PlayerView: View {
             HStack(spacing: Theme.Spacing.m) {
                 Image(systemName: engine.phase == .paused && !scrubber.isActive ? "play.fill" : "pause.fill")
                     .font(.system(size: 26))
+                    .contentTransition(.symbolEffect(.replace))
                 Text("\(Self.format(displayedTime)) / \(Self.format(engine.duration))")
                     .font(Theme.Typography.meta)
                 Spacer()
@@ -320,6 +321,7 @@ struct PlayerView: View {
             }
             .focusSection()
             .opacity(scrubber.isActive ? 0 : 1)
+            .animation(Theme.Motion.panel, value: scrubber.isActive)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Theme.Spacing.gutter)

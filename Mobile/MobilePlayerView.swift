@@ -4,6 +4,7 @@ import SwiftUI
 /// Controls follow the same UX as the TV player: tap empty space to hide, auto-hide after idle playback.
 struct MobilePlayerView: View {
     @Environment(PlaybackCoordinator.self) private var playback
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var controller: PlayerController?
     @State private var controlsVisible = true
     @State private var lastInteraction = Date()
@@ -30,6 +31,7 @@ struct MobilePlayerView: View {
 
                 if controller.engine.phase == .opening {
                     ProgressView().controlSize(.large).tint(.white)
+                        .transition(.opacity)
                         .allowsHitTesting(false)
                 }
                 if controlsVisible {
@@ -38,6 +40,7 @@ struct MobilePlayerView: View {
             } else {
                 // The source is still being searched: the player is already there, closing it cancels the search.
                 ProgressView().controlSize(.large).tint(.white)
+                    .transition(.opacity)
                 VStack {
                     HStack(spacing: Theme.Spacing.s) {
                         Button {
@@ -59,6 +62,8 @@ struct MobilePlayerView: View {
                 .foregroundStyle(.white)
             }
         }
+        .animation(.easeOut(duration: 0.2), value: controller?.engine.phase == .opening)
+        .animation(.easeOut(duration: 0.2), value: controller == nil)
         .persistentSystemOverlays(.hidden)
         .statusBarHidden(controlsVisible == false)
         .task(id: playback.session?.id) {
@@ -147,6 +152,7 @@ struct MobilePlayerView: View {
             } label: {
                 Image(systemName: engine.phase == .paused ? "play.fill" : "pause.fill")
                     .font(.system(size: playGlyph))
+                    .contentTransition(.symbolEffect(.replace))
                     .frame(minWidth: 64, minHeight: 64)
                     .contentShape(Rectangle())
             }
@@ -170,9 +176,11 @@ struct MobilePlayerView: View {
                 .buttonStyle(.borderedProminent)
                 .foregroundStyle(Theme.Palette.canvas)
                 .frame(maxWidth: .infinity, alignment: .trailing)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
             }
             timeline(engine)
         }
+        .animation(Theme.Motion.fade, value: controller.showsNextEpisode)
     }
 
     private func timeline(_ engine: VLCPlayerEngine) -> some View {
@@ -254,8 +262,8 @@ private struct MobileVideoSurface: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
-/// A ±10 s button that answers the tap: the arrow turns in its direction and springs back, with a tick.
-/// Reduce Motion keeps the tick only.
+/// A ±10 s button that answers the tap: the arrow turns 30° in its direction and springs back, with a tick.
+/// Reduce Motion keeps the tick and a brief dip in opacity.
 private struct SkipButton: View {
     let symbol: String
     let label: String
@@ -263,24 +271,34 @@ private struct SkipButton: View {
     let turn: Double
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var angle: Double = 0
+    @State private var dimmed = false
     @State private var taps = 0
 
     var body: some View {
         Button {
             taps += 1
             action()
+            if reduceMotion {
+                dimmed = true
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(80))
+                    withAnimation(.easeOut(duration: 0.2)) { dimmed = false }
+                }
+            } else {
+                // Springs retarget from the current angle: tapping in bursts never restarts the turn from zero.
+                // Two transactions on purpose: both changes in one tap merged into no movement at all.
+                withAnimation(.spring(duration: 0.12, bounce: 0)) { angle = turn * 30 }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(110))
+                    withAnimation(.spring(duration: 0.5, bounce: 0.2)) { angle = 0 }
+                }
+            }
         } label: {
             Image(systemName: symbol)
                 .font(.title)
-                // Keyframes replay on every tap; two `withAnimation` calls in one tap merged into no movement at all.
-                .keyframeAnimator(initialValue: 0.0, trigger: taps) { content, angle in
-                    content.rotationEffect(.degrees(angle))
-                } keyframes: { _ in
-                    KeyframeTrack {
-                        CubicKeyframe(reduceMotion ? 0 : turn * 45, duration: 0.14)
-                        SpringKeyframe(0, duration: 0.45, spring: .bouncy)
-                    }
-                }
+                .rotationEffect(.degrees(angle))
+                .opacity(dimmed ? 0.5 : 1)
                 .frame(width: 56, height: 56)
                 .contentShape(Rectangle())
         }
