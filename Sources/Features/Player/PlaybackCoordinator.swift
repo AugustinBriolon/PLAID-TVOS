@@ -32,6 +32,7 @@ final class PlaybackCoordinator {
     static let testLinkItemID = "debug:link"
     /// The title whose streams are being looked up, between the click on "Lecture" and the player opening.
     private(set) var resolvingItem: MediaItem?
+    @ObservationIgnored private var resolveToken = 0
     var isResolving: Bool { resolvingItem != nil }
     var errorMessage: String?
 
@@ -52,8 +53,11 @@ final class PlaybackCoordinator {
         guard !isResolving else { return }
         // Drop any prior session first so a new PlayerView cannot overlap a live VLC instance.
         if session != nil { close() }
+        resolveToken += 1
+        let token = resolveToken
         resolvingItem = item
-        defer { resolvingItem = nil }
+        // `close()` during the search cancels it: its result must not open a player the viewer just left.
+        defer { if token == resolveToken { resolvingItem = nil } }
 
         var allEpisodes = episodes ?? []
         if item.type == .series, episodes == nil {
@@ -62,6 +66,7 @@ final class PlaybackCoordinator {
         let target = video ?? (item.type == .series
             ? library.resumeEntry(forTitle: item.id)?.video ?? allEpisodes.firstEpisode
             : nil)
+        guard token == resolveToken else { return }
         if item.type == .series, target == nil {
             return fail("Aucun épisode disponible pour cette série.")
         }
@@ -74,6 +79,7 @@ final class PlaybackCoordinator {
             let streams = await service.fetchStreams(type: item.type, id: videoID, extensionBaseURLs: extensions.activeURLs)
             candidates = StreamRanker.playbackCandidates(streams, device: device)
         }
+        guard token == resolveToken else { return }
         guard !candidates.isEmpty else {
             return fail(extensions.activeURLs.isEmpty
                 ? "Aucune extension active. Ajoutez-en depuis votre espace compte pour lire ce titre."
@@ -137,6 +143,8 @@ final class PlaybackCoordinator {
 
     func close() {
         session = nil
+        resolveToken += 1
+        resolvingItem = nil
     }
 
     private func fail(_ message: String) {

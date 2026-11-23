@@ -35,6 +35,28 @@ struct MobilePlayerView: View {
                 if controlsVisible {
                     controls(controller)
                 }
+            } else {
+                // The source is still being searched: the player is already there, closing it cancels the search.
+                ProgressView().controlSize(.large).tint(.white)
+                VStack {
+                    HStack(spacing: Theme.Spacing.s) {
+                        Button {
+                            playback.close()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.body.weight(.semibold))
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Fermer")
+                        Text(playback.resolvingItem?.name ?? "").font(.headline)
+                        Spacer(minLength: 0)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding()
+                .foregroundStyle(.white)
             }
         }
         .persistentSystemOverlays(.hidden)

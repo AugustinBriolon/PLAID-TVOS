@@ -20,15 +20,9 @@ struct MobileRootView: View {
             tab(.myList) { MobileMyListView() }
             tab(.search) { MobileSearchView() }
         }
-        .overlay {
-            if playback.isResolving {
-                ProgressView("Recherche d’une source…")
-                    .padding(Theme.Spacing.l)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-            }
-        }
+        // The player opens at once and searches for a source inside itself.
         .fullScreenCover(isPresented: Binding(
-            get: { playback.session != nil },
+            get: { playback.session != nil || playback.isResolving },
             set: { if !$0 { playback.close() } }
         )) {
             MobilePlayerView()

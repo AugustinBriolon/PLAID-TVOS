@@ -10,6 +10,7 @@ struct StubService: MediaProviding {
     var searchResults: [MediaType: [MediaItem]] = [:]
     var details: [String: MediaDetail] = [:]
     var streams: [String: [StreamItem]] = [:]
+    var streamDelay: Duration?
     var trailerKeys: [String: String] = [:]
     /// Keyed by `"movie/day"`, `"series/week"`…
     var trending: [String: [MediaItem]] = [:]
@@ -32,7 +33,8 @@ struct StubService: MediaProviding {
     }
 
     func fetchStreams(type: MediaType, id: String, extensionBaseURLs: [String]) async -> [StreamItem] {
-        streams[id] ?? []
+        if let streamDelay { try? await Task.sleep(for: streamDelay) }
+        return streams[id] ?? []
     }
 
     func fetchTrailerKey(type: MediaType, id: String) async -> String? { trailerKeys[id] }

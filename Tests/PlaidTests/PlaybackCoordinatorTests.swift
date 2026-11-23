@@ -39,6 +39,21 @@ struct PlaybackCoordinatorTests {
         #expect(coordinator.resolvingItem == nil)
     }
 
+    @Test func closingDuringTheSearchCancelsIt() async {
+        var service = StubService()
+        service.streams["tt9"] = [stream("[RD+]", "1080p", url: "https://ok")]
+        service.streamDelay = .milliseconds(150)
+        let coordinator = makeCoordinator(service)
+        let search = Task { await coordinator.play(item: movie("tt9")) }
+        try? await Task.sleep(for: .milliseconds(40))
+        #expect(coordinator.isResolving)
+        coordinator.close()
+        #expect(!coordinator.isResolving)
+        await search.value
+        #expect(coordinator.session == nil)
+        #expect(coordinator.errorMessage == nil)
+    }
+
     @Test func reportsWhenNothingIsPlayable() async {
         var service = StubService()
         service.streams["tt9"] = [stream("T", url: nil, infoHash: "h")]
