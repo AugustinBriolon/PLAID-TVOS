@@ -75,7 +75,7 @@ struct PlayerView: View {
             .allowsHitTesting(isOverlayVisible)
 
             if panel != nil {
-                TrackPanelView(engine: engine, focus: $focus) { interact() }
+                TrackPanelView(engine: engine, focus: $focus, selectAudio: controller.chooseAudio, selectSubtitle: controller.chooseSubtitle) { interact() }
                     .padding(.leading, Theme.Spacing.gutter)
                     .padding(.bottom, Self.controlsBandHeight + Theme.Spacing.m)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -171,9 +171,13 @@ struct PlayerView: View {
             // The buttons may not exist yet (controls hidden): show them first, focus after layout.
             controlsVisible = true
             lastInteraction = Date()
+            // A hidden button cannot take focus: go to the first one that exists, or stay on the picture.
+            let target: PlayerFocus? = hasSelectableTracks(engine.audioTracks) ? .audioButton
+                : hasSelectableTracks(engine.subtitleTracks) ? .subtitleButton : nil
+            guard let target else { break }
             Task { @MainActor in
                 await Task.yield()
-                focus = .audioButton
+                focus = target
             }
         default:
             interact()
@@ -305,14 +309,19 @@ struct PlayerView: View {
                     .foregroundStyle(Theme.Palette.textSecondary)
             }
             HStack(spacing: Theme.Spacing.m) {
-                Button("Audio", systemImage: "speaker.wave.2") { openPanel(.audio) }
-                    .buttonStyle(PillButtonStyle())
-                    .focused($focus, equals: .audioButton)
-                    .disabled(panel != nil || !hasSelectableTracks(engine.audioTracks))
-                Button("Sous-titres", systemImage: "captions.bubble") { openPanel(.subtitles) }
-                    .buttonStyle(PillButtonStyle())
-                    .focused($focus, equals: .subtitleButton)
-                    .disabled(panel != nil || !hasSelectableTracks(engine.subtitleTracks))
+                // A button that opens nothing is not shown: disabled, it stayed on screen but could not take focus.
+                if hasSelectableTracks(engine.audioTracks) {
+                    Button("Audio", systemImage: "speaker.wave.2") { openPanel(.audio) }
+                        .buttonStyle(PillButtonStyle())
+                        .focused($focus, equals: .audioButton)
+                        .disabled(panel != nil)
+                }
+                if hasSelectableTracks(engine.subtitleTracks) {
+                    Button("Sous-titres", systemImage: "captions.bubble") { openPanel(.subtitles) }
+                        .buttonStyle(PillButtonStyle())
+                        .focused($focus, equals: .subtitleButton)
+                        .disabled(panel != nil)
+                }
                 if controller.showsNextEpisode, let next = controller.nextEpisode {
                     Button("Épisode suivant · \(next.code)", systemImage: "forward.end.fill") { controller.playNextEpisode() }
                         .buttonStyle(PillButtonStyle(kind: .primary))

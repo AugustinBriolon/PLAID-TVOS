@@ -78,6 +78,11 @@ final class PlaybackCoordinator {
         } else {
             let streams = await service.fetchStreams(type: item.type, id: videoID, extensionBaseURLs: extensions.activeURLs)
             candidates = StreamRanker.playbackCandidates(streams, device: device)
+            // Resume on the source used last time: another release may lack the subtitles or the audio chosen then.
+            if let key = library.playbackChoice(for: videoID)?.sourceKey,
+               let same = streams.first(where: { $0.isPlayable && $0.sourceKey == key }) {
+                candidates = [same] + candidates.filter { $0.id != same.id }
+            }
         }
         guard token == resolveToken else { return }
         guard !candidates.isEmpty else {
@@ -134,6 +139,28 @@ final class PlaybackCoordinator {
         if library.isWatched(session.videoID), let next = session.nextEpisode {
             library.queueNextEpisode(item: session.item, next: next)
         }
+    }
+
+    /// The source that really started (a fallback may have replaced the first one).
+    func rememberSource(_ stream: StreamItem) {
+        guard let session, session.item.id != Self.testLinkItemID else { return }
+        library.rememberPlayback(for: session.videoID) { $0.sourceKey = stream.sourceKey }
+    }
+
+    /// The viewer picked a track in the player: the next resume of this title uses it again.
+    func rememberTracks(audioTitle: String? = nil, subtitleTitle: String? = nil, subtitlesOff: Bool? = nil) {
+        guard let session, session.item.id != Self.testLinkItemID else { return }
+        library.rememberPlayback(for: session.videoID) { choice in
+            if let audioTitle { choice.audioTitle = audioTitle }
+            if let subtitlesOff {
+                choice.subtitlesOff = subtitlesOff
+                choice.subtitleTitle = subtitlesOff ? nil : subtitleTitle
+            }
+        }
+    }
+
+    func rememberedChoice() -> PlaybackChoice? {
+        session.flatMap { library.playbackChoice(for: $0.videoID) }
     }
 
     /// Every candidate failed to open.

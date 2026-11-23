@@ -10,6 +10,14 @@ struct MediaTrack: Identifiable, Hashable, Sendable {
 /// French audio (VFF before VFQ, light codecs before DTS/TrueHD, never commentary/audio description);
 /// with French audio only forced subtitles, otherwise full French subtitles (text before PGS bitmaps).
 enum TrackSelector {
+    /// The track shown under `title` in the player (`TrackDisplay.titles`), for a choice remembered from last time.
+    static func track(titled title: String?, in tracks: [MediaTrack]) -> MediaTrack? {
+        guard let title else { return nil }
+        let shown = tracks.filter { $0.id >= 0 }
+        let titles = TrackDisplay.titles(for: shown)
+        return shown.first { titles[$0.id] == title }
+    }
+
     static func preferredAudio(_ tracks: [MediaTrack], language: String = "fr") -> MediaTrack? {
         tracks.filter { $0.id >= 0 }.max { audioScore($0, language) < audioScore($1, language) }
     }

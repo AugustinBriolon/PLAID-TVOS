@@ -10,6 +10,7 @@ Native Apple TV (tvOS) media library written in SwiftUI with a Netflix-like 10-f
 - List pages (Accueil, Films, Séries, Ma liste, Recherche) cross-fade their full-screen background to the backdrop of the focused title.
 - Shows title pages with directors and cast (each opens that person's filmography), seasons, episodes (with progress) and the titles TMDB recommends from this one; "Bande-annonce" opens the trailer in the YouTube app (ADR 0028).
 - Queries every enabled extension in parallel, ranks the results (codec the device decodes, instant, best quality the TV can display) and plays the best one directly; a manual source picker remains available.
+- Resumes a title on the source, the audio and the subtitles used last time by that profile, when they still exist (ADR 0041).
 - Picks French audio and subtitles automatically from the file's embedded tracks (forced subtitles with French audio, full subtitles otherwise); both can be changed from the player.
 - Draws text subtitles at a size suited to the screen; Réglages → Lecture & audio changes the size and adds a dark band, with a preview (ADR 0033). Image subtitles keep the file's look.
 - Suggests titles in a "Pourrait vous plaire" row, ranked on the device from what the profile watched and from the titles it marked "J'aime" or "Je n'aime pas" (long press on a suggestion, or the two buttons on a title page); these opinions stay on the device (ADR 0031).

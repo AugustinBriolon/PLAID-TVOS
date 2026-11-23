@@ -127,14 +127,14 @@ struct MobilePlayerView: View {
                 symbol: "speaker.wave.2",
                 tracks: controller.engine.audioTracks,
                 selected: controller.engine.selectedAudioID,
-                select: controller.engine.selectAudio
+                select: controller.chooseAudio
             )
             trackMenu(
                 "Sous-titres",
                 symbol: "captions.bubble",
                 tracks: controller.engine.subtitleTracks,
                 selected: controller.engine.selectedSubtitleID,
-                select: controller.engine.selectSubtitle
+                select: controller.chooseSubtitle
             )
         }
     }
@@ -214,7 +214,9 @@ struct MobilePlayerView: View {
         selected: Int32,
         select: @escaping (Int32) -> Void
     ) -> some View {
-        Menu {
+        // A menu with nothing to choose is not shown.
+        guard tracks.contains(where: { $0.id >= 0 }) else { return AnyView(EmptyView()) }
+        return AnyView(Menu {
             Picker(title, selection: Binding(
                 get: { selected },
                 set: { select($0); interact() }
@@ -228,8 +230,7 @@ struct MobilePlayerView: View {
                 .font(.title3)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
-        }
-        .disabled(tracks.isEmpty)
+        })
     }
 
     private func toggleControls() {

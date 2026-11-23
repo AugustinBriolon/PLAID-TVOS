@@ -17,6 +17,9 @@ enum TrackColumn: Equatable {
 struct TrackPanelView: View {
     let engine: VLCPlayerEngine
     let focus: FocusState<PlayerFocus?>.Binding
+    /// The viewer's pick: the controller applies it and remembers it for the next resume.
+    let selectAudio: (Int32) -> Void
+    let selectSubtitle: (Int32) -> Void
     /// Keeps the shared player idle timer alive while browsing or picking tracks.
     var onInteract: () -> Void = {}
 
@@ -24,12 +27,12 @@ struct TrackPanelView: View {
         HStack(alignment: .top, spacing: Theme.Spacing.l) {
             column("Audio", symbol: "speaker.wave.2", tracks: engine.audioTracks, selected: engine.selectedAudioID,
                    allowsOff: false, focusValue: { .audioTrack($0) }) {
-                engine.selectAudio($0)
+                selectAudio($0)
                 onInteract()
             }
             column("Sous-titres", symbol: "captions.bubble", tracks: engine.subtitleTracks, selected: engine.selectedSubtitleID,
                    allowsOff: true, focusValue: { .subtitleTrack($0) }) {
-                engine.selectSubtitle($0)
+                selectSubtitle($0)
                 onInteract()
             }
         }

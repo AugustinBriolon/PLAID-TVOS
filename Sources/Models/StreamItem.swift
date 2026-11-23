@@ -67,6 +67,12 @@ public struct StreamItem: Codable, Identifiable, Hashable, Sendable {
         self.extensionURL = extensionURL
     }
 
+    /// Names this source without its link (links embed keys): the file name, else its labels. Used to find the same
+    /// source again when a title is resumed (ADR 0041).
+    public var sourceKey: String {
+        behaviorHints?.filename ?? "\(name ?? "")|\(title ?? description ?? "")"
+    }
+
     /// Stable across renders and extensions: the same source always yields the same id.
     public var id: String {
         if let url { return url }

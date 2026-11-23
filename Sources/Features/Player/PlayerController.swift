@@ -14,6 +14,8 @@ final class PlayerController {
     @ObservationIgnored private let preferences: AppPreferences
     @ObservationIgnored private let language: String
     @ObservationIgnored private var appliedDefaultTracks = false
+    @ObservationIgnored private var appliedTrackCounts: [Int] = []
+    @ObservationIgnored private var appliedSelection: [Int32]?
     @ObservationIgnored private var lastSavedAt: Double = 0
     @ObservationIgnored private var monitor: Task<Void, Never>?
     @ObservationIgnored private var didClose = false
@@ -43,7 +45,13 @@ final class PlayerController {
         candidateIndex = 0
         // Pick the tracks the moment playback starts instead of on the next 1 s tick: every
         // millisecond of delay is a subtitle line libVLC has already skipped.
-        engine.onPlaying = { [weak self] in self?.applyDefaultTracksIfNeeded() }
+        engine.onPlaying = { [weak self] in
+            guard let self else { return }
+            if let session = self.session, self.candidateIndex < session.candidates.count {
+                self.playback.rememberSource(session.candidates[self.candidateIndex])
+            }
+            self.applyDefaultTracksIfNeeded()
+        }
         engine.onTracksKnown = { [weak self] in self?.applyDefaultTracksIfNeeded() }
         startCandidate(at: newSession.resumePosition)
         monitor?.cancel()
@@ -87,6 +95,7 @@ final class PlayerController {
             return
         }
         appliedDefaultTracks = false
+        appliedSelection = nil
         lastSavedAt = position ?? 0
         engine.open(url, startAt: position)
     }
@@ -116,24 +125,52 @@ final class PlayerController {
         }
     }
 
+    /// The viewer's pick in the track panel: applied, and remembered for the next resume of this title.
+    func chooseAudio(_ id: Int32) {
+        engine.selectAudio(id)
+        let shown = engine.audioTracks.filter { $0.id >= 0 }
+        playback.rememberTracks(audioTitle: TrackDisplay.titles(for: shown)[id])
+    }
+
+    func chooseSubtitle(_ id: Int32) {
+        engine.selectSubtitle(id)
+        let shown = engine.subtitleTracks.filter { $0.id >= 0 }
+        playback.rememberTracks(subtitleTitle: TrackDisplay.titles(for: shown)[id], subtitlesOff: id < 0)
+    }
+
     private func applyDefaultTracksIfNeeded() {
-        guard !appliedDefaultTracks, !engine.audioTracks.isEmpty else { return }
+        guard !engine.audioTracks.isEmpty else { return }
+        let known = [engine.audioTracks.count, engine.subtitleTracks.count]
+        if appliedDefaultTracks {
+            // libVLC can announce subtitle tracks after the audio ones: choose again while the film has barely started,
+            // unless the viewer already picked something else.
+            let untouched = appliedSelection.map { $0 == [engine.selectedAudioID, engine.selectedSubtitleID] } ?? false
+            guard known != appliedTrackCounts, engine.playedSeconds < 5, untouched else { return }
+        }
         appliedDefaultTracks = true
+        appliedTrackCounts = known
         let prefs = session?.trackPreferences
         let audioLang = prefs?.audioLanguage ?? preferences.preferredAudioLanguage
         let subLang = prefs?.subtitleLanguage ?? preferences.preferredSubtitleLanguage
         let subMode = prefs?.subtitleMode ?? preferences.subtitleMode
+        // What this profile chose last time on this title wins over the general preferences (ADR 0041).
+        let remembered = prefs == nil ? playback.rememberedChoice() : nil
 
-        let audio = TrackSelector.preferredAudio(engine.audioTracks, language: audioLang)
+        let audio = TrackSelector.track(titled: remembered?.audioTitle, in: engine.audioTracks)
+            ?? TrackSelector.preferredAudio(engine.audioTracks, language: audioLang)
         if let audio, audio.id != engine.selectedAudioID { engine.selectAudio(audio.id) }
-        let subtitle = TrackSelector.preferredSubtitle(
-            engine.subtitleTracks,
-            audio: audio,
-            mode: subMode,
-            language: subLang,
-            audioLanguage: audioLang
-        )
-        engine.selectSubtitle(subtitle?.id ?? -1)
+        let subtitleID: Int32
+        if remembered?.subtitlesOff == true {
+            subtitleID = -1
+        } else if let chosen = TrackSelector.track(titled: remembered?.subtitleTitle, in: engine.subtitleTracks) {
+            subtitleID = chosen.id
+        } else {
+            subtitleID = TrackSelector.preferredSubtitle(
+                engine.subtitleTracks, audio: audio, mode: subMode, language: subLang, audioLanguage: audioLang
+            )?.id ?? -1
+        }
+        engine.selectSubtitle(subtitleID)
+        appliedSelection = [audio?.id ?? engine.selectedAudioID, subtitleID]
     }
 
     private func saveProgress(force: Bool) {

@@ -27,6 +27,9 @@ public enum StorageKey {
     /// When each withdrawn opinion was withdrawn, so the withdrawal reaches the other screens (ADR 0040).
     public static func withdrawnFeedback(_ profileID: UUID) -> String { "library.\(profileID.uuidString).withdrawnFeedback.v1" }
 
+    /// The source and tracks a profile last used for each title (ADR 0041).
+    public static func playbackChoices(_ profileID: UUID) -> String { "library.\(profileID.uuidString).playbackChoices.v1" }
+
     /// Keys used before profiles existed (ADR 0004), stored in the standard defaults.
     public static let legacyMyList = "library.myList.v1"
     public static let legacyProgress = "library.progress.v1"

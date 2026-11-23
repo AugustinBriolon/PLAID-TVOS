@@ -129,3 +129,16 @@ struct TrackResyncTests {
         #expect(await VLCPlayerEngine.shouldResync(playedSeconds: 600))
     }
 }
+
+struct RememberedTrackTests {
+    private let tracks = [MediaTrack(id: -1, name: "Disable"), MediaTrack(id: 3, name: "VO - English"), MediaTrack(id: 4, name: "Européenne - [French]")]
+
+    @Test func aRememberedTitleFindsItsTrackAgain() {
+        #expect(TrackSelector.track(titled: "Français", in: tracks)?.id == 4)
+        #expect(TrackSelector.track(titled: "Anglais (VO)", in: tracks)?.id == 3)
+        // Another release without that language: the default rule applies instead.
+        #expect(TrackSelector.track(titled: "Coréen", in: tracks) == nil)
+        #expect(TrackSelector.track(titled: nil, in: tracks) == nil)
+    }
+}
+

@@ -41,6 +41,16 @@ struct LibraryStoreTests {
         #expect(makeStore().feedbackEntries.isEmpty)
     }
 
+    @Test func playbackChoicesPersistPerProfileAndAreErasedWithIt() {
+        let store = makeStore()
+        store.rememberPlayback(for: "tt1") { $0.sourceKey = "Film.mkv"; $0.subtitleTitle = "Français" }
+        #expect(makeStore().playbackChoice(for: "tt1")?.subtitleTitle == "Français")
+        store.switchProfile(to: UUID())
+        #expect(store.playbackChoice(for: "tt1") == nil)
+        LibraryStore.erase(profileID: LibraryStore.defaultProfileID, from: defaults)
+        #expect(makeStore().playbackChoice(for: "tt1") == nil)
+    }
+
     @Test func aWithdrawnOpinionIsRememberedForSync() {
         let store = makeStore()
         store.setFeedback(.liked, for: movie("tt1"))

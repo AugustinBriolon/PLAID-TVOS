@@ -39,6 +39,33 @@ struct PlaybackCoordinatorTests {
         #expect(coordinator.resolvingItem == nil)
     }
 
+    @Test func resumesOnTheSourceUsedLastTimeAndRemembersTracks() async {
+        var service = StubService()
+        let best = stream("[RD+] Best", "2160p", url: "https://best")
+        let yesterday = stream("[RD+] Subbed", "720p", url: "https://subbed")
+        service.streams["tt9"] = [best, yesterday]
+        let coordinator = makeCoordinator(service)
+
+        await coordinator.play(item: movie("tt9"))
+        #expect(coordinator.session?.candidates.first?.url == "https://best")
+        coordinator.rememberSource(yesterday)
+        coordinator.rememberTracks(audioTitle: "Coréen")
+        coordinator.rememberTracks(subtitleTitle: "Français", subtitlesOff: false)
+        coordinator.close()
+
+        await coordinator.play(item: movie("tt9"))
+        #expect(coordinator.session?.candidates.map(\.url) == ["https://subbed", "https://best"])
+        let choice = coordinator.rememberedChoice()
+        #expect(choice?.audioTitle == "Coréen")
+        #expect(choice?.subtitleTitle == "Français")
+        #expect(choice?.subtitlesOff == false)
+        coordinator.rememberTracks(subtitlesOff: true)
+        #expect(coordinator.rememberedChoice()?.subtitleTitle == nil)
+        #expect(coordinator.rememberedChoice()?.subtitlesOff == true)
+        // The link itself is never stored: only the source's name.
+        #expect(library.playbackChoice(for: "tt9")?.sourceKey?.contains("https") == false)
+    }
+
     @Test func closingDuringTheSearchCancelsIt() async {
         var service = StubService()
         service.streams["tt9"] = [stream("[RD+]", "1080p", url: "https://ok")]

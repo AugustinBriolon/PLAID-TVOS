@@ -18,6 +18,9 @@ public final class LibraryStore {
     private var deletedProgressByID: [String: Date] = [:]
     private var feedbackByID: [String: FeedbackEntry] = [:]
     private var withdrawnFeedbackByID: [String: Date] = [:]
+    private var playbackChoices: [String: PlaybackChoice] = [:]
+    /// A household watches a few hundred titles: the oldest choices are dropped beyond this.
+    static let maxPlaybackChoices = 300
     public private(set) var profileID: UUID
     /// Incremented on local user mutations so cloud sync schedules a push for both list and progress edits.
     public private(set) var syncRevision: Int = 0
@@ -55,6 +58,7 @@ public final class LibraryStore {
         defaults.removeObject(forKey: StorageKey.deletedProgress(profileID))
         defaults.removeObject(forKey: StorageKey.feedback(profileID))
         defaults.removeObject(forKey: StorageKey.withdrawnFeedback(profileID))
+        defaults.removeObject(forKey: StorageKey.playbackChoices(profileID))
     }
 
     private func load() {
@@ -67,6 +71,24 @@ public final class LibraryStore {
         let feedback = Self.decode([FeedbackEntry].self, from: defaults, key: StorageKey.feedback(profileID)) ?? []
         feedbackByID = Dictionary(feedback.map { ($0.id, $0) }, uniquingKeysWith: { $0.updatedAt > $1.updatedAt ? $0 : $1 })
         withdrawnFeedbackByID = Self.decode([String: Date].self, from: defaults, key: StorageKey.withdrawnFeedback(profileID)) ?? [:]
+        playbackChoices = Self.decode([String: PlaybackChoice].self, from: defaults, key: StorageKey.playbackChoices(profileID)) ?? [:]
+    }
+
+    // MARK: Playback choices (ADR 0041)
+
+    public func playbackChoice(for videoID: String) -> PlaybackChoice? { playbackChoices[videoID] }
+
+    /// Remembers the source or the tracks used for a title; stays on this device.
+    public func rememberPlayback(for videoID: String, _ change: (inout PlaybackChoice) -> Void) {
+        var choice = playbackChoices[videoID] ?? PlaybackChoice(updatedAt: now())
+        change(&choice)
+        choice.updatedAt = now()
+        playbackChoices[videoID] = choice
+        if playbackChoices.count > Self.maxPlaybackChoices {
+            let oldest = playbackChoices.sorted { $0.value.updatedAt < $1.value.updatedAt }.prefix(playbackChoices.count - Self.maxPlaybackChoices)
+            for (key, _) in oldest { playbackChoices.removeValue(forKey: key) }
+        }
+        persist(playbackChoices, key: StorageKey.playbackChoices(profileID))
     }
 
     // MARK: Feedback ("Pourrait vous plaire", ADR 0031)
