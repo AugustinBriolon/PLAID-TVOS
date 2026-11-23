@@ -7,6 +7,7 @@ import TVVLCKit
 import MobileVLCKit
 #endif
 import UIKit
+import AVFoundation
 
 /// libVLC-backed engine: plays Matroska, DTS/TrueHD and embedded SRT/PGS subtitles that AVPlayer cannot (see ADR 0007).
 @MainActor
@@ -51,12 +52,70 @@ final class VLCPlayerEngine: NSObject {
     ]
 
     private static var cachedLibrary: (options: [String], library: VLCLibrary)?
+    #if DEBUG
+    /// The handle libVLC's log is written through: markers share it, so they land in order among its lines.
+    private static var debugLogHandle: FileHandle?
+
+    private static func debugMark(_ text: String) {
+        let stamp = Date().formatted(.iso8601.time(includingFractionalSeconds: true))
+        let line = "### \(stamp) \(text) | \(audioSessionSummary())"
+        debugLogHandle?.write(Data((line + "\n").utf8))
+        print(line)
+    }
+
+    private static func audioSessionSummary() -> String {
+        let session = AVAudioSession.sharedInstance()
+        let outputs = session.currentRoute.outputs.map { "\($0.portType.rawValue):\($0.portName)" }.joined(separator: ",")
+        return "route=\(outputs) outputLatency=\(String(format: "%.3f", session.outputLatency))s ioBuffer=\(String(format: "%.3f", session.ioBufferDuration))s category=\(session.category.rawValue)/\(session.mode.rawValue)"
+    }
+
+    /// `PLAID_DEBUG_PAUSE_TEST=1`: once playing, pause for 4 s then resume. `=2`: seek, then tap pause at once, while
+    /// libVLC is still buffering. Each step is marked in the libVLC log.
+    private func runDebugPauseScript() {
+        let mode = ProcessInfo.processInfo.environment["PLAID_DEBUG_PAUSE_TEST"]
+        guard mode == "1" || mode == "2" else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(8))
+            if mode == "2" {
+                seek(to: 40)
+                try? await Task.sleep(for: .milliseconds(100))
+                Self.debugMark("TAP PAUSE during buffering: state \(player.state.rawValue) isPlaying \(player.isPlaying)")
+                togglePlayPause()
+                try? await Task.sleep(for: .seconds(3))
+                Self.debugMark("RESULT: state \(player.state.rawValue) (6 = paused) phase \(phase) clock \(currentTime)")
+                return
+            }
+            Self.debugMark("PAUSE requested, clock \(currentTime)")
+            player.pause()
+            try? await Task.sleep(for: .seconds(4))
+            Self.debugMark("PLAY requested, clock \(currentTime)")
+            player.play()
+            try? await Task.sleep(for: .seconds(8))
+            Self.debugMark("END, clock \(currentTime)")
+        }
+    }
+    #endif
 
     /// One libVLC instance per style, not per player: SwiftUI builds a player each time the cover is re-evaluated,
     /// and an instance is expensive.
     private static func library(options: [String]) -> VLCLibrary {
         if let cachedLibrary, cachedLibrary.options == options { return cachedLibrary.library }
         let library: VLCLibrary = VLCLibrary(options: options)
+        #if DEBUG
+        // `PLAID_VLC_LOG=console` or `=/path`: libVLC's own log, to read what audio and video do around a pause.
+        let logTarget = ProcessInfo.processInfo.environment["PLAID_VLC_LOG"]
+        if logTarget == "console" {
+            let logger = VLCConsoleLogger()
+            logger.level = .debug
+            library.loggers = [logger]
+        } else if let path = logTarget,
+           FileManager.default.createFile(atPath: path, contents: nil), let handle = FileHandle(forWritingAtPath: path) {
+            let logger = VLCFileLogger(fileHandle: handle)
+            logger.level = .debug
+            library.loggers = [logger]
+            debugLogHandle = handle
+        }
+        #endif
         cachedLibrary = (options, library)
         return library
     }
@@ -249,6 +308,9 @@ final class VLCPlayerEngine: NSObject {
         refreshTracks()
         guard !didNotifyPlaying else { return }
         didNotifyPlaying = true
+        #if DEBUG
+        runDebugPauseScript()
+        #endif
         onPlaying?()
     }
 }

@@ -42,6 +42,19 @@ struct MobileRootView: View {
                 showsProfiles = false
             }
         }
+        #if DEBUG
+        .onAppear {
+            // A bare link played at launch (`PLAID_DEBUG_PLAY_URL`), like `-plaidDebugPlayURL` on the Apple TV.
+            guard var link = ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAY_URL"] else { return }
+            // `documents:name.mp4`: a file copied into the app's Documents folder (`devicectl device copy to`).
+            if link.hasPrefix("documents:"), let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                link = documents.appendingPathComponent(String(link.dropFirst("documents:".count))).absoluteString
+            }
+            auth.dismissWelcome()
+            let item = MediaItem(id: PlaybackCoordinator.testLinkItemID, name: "Film de test", type: .movie)
+            Task { await playback.play(item: item, preferred: StreamItem(name: "Test", url: link)) }
+        }
+        #endif
         .alert("Lecture impossible", isPresented: Binding(
             get: { playback.errorMessage != nil },
             set: { if !$0 { playback.errorMessage = nil } }
