@@ -10,6 +10,9 @@ struct MobilePlayerView: View {
     @State private var lastInteraction = Date()
     /// Position under the finger while the slider is dragged; the engine seeks once on release.
     @State private var scrubPosition: Double?
+    /// The side that just skipped (−10 or 10), shown briefly; `skipCount` drives the haptic tick.
+    @State private var skipFlash: Double?
+    @State private var skipCount = 0
     @ScaledMetric(relativeTo: .largeTitle) private var playGlyph: CGFloat = 44
 
     private static let autoHideDelay: Duration = .seconds(5)
@@ -23,11 +26,16 @@ struct MobilePlayerView: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
 
-                // Always above the video so a tap can show controls again after they hide.
-                Color.clear
-                    .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture { toggleControls() }
+                // Always above the video so a tap can show controls again after they hide. The outer thirds also take
+                // a double tap to skip 10 s; the middle stays single-tap only, so it answers without the double-tap wait.
+                HStack(spacing: 0) {
+                    skipZone(-10, engine: controller.engine)
+                    Color.clear.contentShape(Rectangle()).onTapGesture { toggleControls() }
+                    skipZone(10, engine: controller.engine)
+                }
+                .ignoresSafeArea()
+                .sensoryFeedback(.impact(weight: .light), trigger: skipCount)
+                .accessibilityHidden(true) // VoiceOver has the two 10 s buttons.
 
                 if controller.engine.phase == .opening {
                     ProgressView().controlSize(.large).tint(.white)
@@ -231,6 +239,36 @@ struct MobilePlayerView: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         })
+    }
+
+    /// One outer third of the picture: double tap skips, single tap toggles the controls like the middle.
+    private func skipZone(_ seconds: Double, engine: VLCPlayerEngine) -> some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                engine.seek(to: engine.currentTime + seconds)
+                skipCount += 1
+                withAnimation(.easeOut(duration: 0.12)) { skipFlash = seconds }
+                let shown = skipCount
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(550))
+                    // A newer double tap keeps its own flash on screen.
+                    if shown == skipCount { withAnimation(.easeOut(duration: 0.25)) { skipFlash = nil } }
+                }
+            }
+            .onTapGesture { toggleControls() }
+            .overlay {
+                if skipFlash == seconds {
+                    Label(seconds < 0 ? "−10 s" : "+10 s", systemImage: seconds < 0 ? "gobackward.10" : "goforward.10")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, Theme.Spacing.m)
+                        .padding(.vertical, Theme.Spacing.s)
+                        .background(.black.opacity(0.55), in: Capsule())
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 
     private func toggleControls() {
