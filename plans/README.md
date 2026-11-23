@@ -11,6 +11,7 @@ Written by an audit of the player's motion at commit `14f634d`. Each plan is sel
 | 005 | [Fade the track buttons when a seek starts](005-tvos-track-buttons-fade.md) | Apple TV | MEDIUM | DONE |
 | 006 | [Track panel grows from its buttons](006-tvos-track-panel-origin.md) | Apple TV | LOW | DONE |
 | 007 | [Morph the Apple TV play/pause glyph](007-tvos-play-pause-symbol.md) | Apple TV | LOW | DONE |
+| 008 | [« Ma liste » button morphs, bounces and ticks](008-my-list-button-transition.md) | Both | MEDIUM | DONE |
 
 Plan 002 covers two audit findings (restart on every tap, no feedback under Reduce Motion): same struct, same fix.
 

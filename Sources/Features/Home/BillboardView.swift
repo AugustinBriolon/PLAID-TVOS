@@ -54,7 +54,8 @@ struct MyListButton: View {
     var onFocus: (() -> Void)?
 
     var body: some View {
-        Button(action: action) {
+        // The symbol replace only morphs inside an animation transaction.
+        Button { withAnimation(.snappy(duration: 0.25, extraBounce: 0)) { action() } } label: {
             Label("Ma liste", systemImage: isInMyList ? "checkmark" : "plus")
                 .contentTransition(.symbolEffect(.replace))
                 // A rare, deliberate action: the one place a bounce is earned.

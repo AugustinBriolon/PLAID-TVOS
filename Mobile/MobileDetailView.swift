@@ -210,13 +210,15 @@ struct MobileDetailView: View {
                 // Feeds "Pourrait vous plaire": a liked title brings its neighbours, a disliked one is never suggested.
                 Section { FeedbackButtons(item: summary, aliases: model.idAliases) }
             } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.Palette.textPrimary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                Label("Plus d’actions", systemImage: "ellipsis")
+                    .labelStyle(.iconOnly)
             }
-            .accessibilityLabel("Plus d’actions")
+            // Round like « Ma liste » beside it.
+            .menuStyle(.button)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
+            .tint(Theme.Palette.textPrimary)
+            .foregroundStyle(Theme.Palette.textPrimary)
         }
     }
 
@@ -268,9 +270,14 @@ struct MobileDetailView: View {
     private var myListButton: some View {
         let standsAlone = !model.availability.offersPlayback && trailerURL == nil
         return Button {
-            library.toggleMyList(summary, aliases: model.idAliases)
+            // The symbol replace only morphs inside an animation transaction (plan 008).
+            withAnimation(.snappy(duration: 0.25, extraBounce: 0)) {
+                library.toggleMyList(summary, aliases: model.idAliases)
+            }
         } label: {
             Label("Ma liste", systemImage: isInMyList ? "checkmark" : "plus")
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.bounce, value: isInMyList)
                 .labelStyle(standsAlone ? AnyLabelStyle(.titleAndIcon) : AnyLabelStyle(.iconOnly))
                 .frame(maxWidth: standsAlone ? .infinity : nil)
         }
@@ -278,6 +285,7 @@ struct MobileDetailView: View {
         .buttonBorderShape(standsAlone ? .capsule : .circle)
         .tint(Theme.Palette.textPrimary)
         .foregroundStyle(Theme.Palette.textPrimary)
+        .sensoryFeedback(trigger: isInMyList) { _, added in added ? .success : .impact(weight: .light) }
     }
 
     // MARK: - Episodes
