@@ -87,10 +87,11 @@ struct SearchView: View {
             PosterGrid(title: spotlight.studio == nil ? spotlight.title : "Films \(spotlight.title)", items: model.shownSpotlightWorks)
         }
         if !model.shownTitles.isEmpty {
-            PosterGrid(title: model.results.spotlight == nil ? model.filter == .all ? "Films et séries" : model.filter.rawValue : "Autres résultats",
+            PosterGrid(title: model.shownSpotlightWorks.isEmpty ? model.filter == .all ? "Films et séries" : model.filter.rawValue : "Autres résultats",
                        items: model.shownTitles)
         }
-        if model.filter == .all || model.filter == .people, !model.results.people.isEmpty {
+        // People show only when asked for: a query that names someone already brings their works.
+        if model.filter == .people, !model.results.people.isEmpty {
             ShelfRow("Personnes", items: model.results.people) { person in
                 NavigationLink(value: person.member) {
                     CastCard(member: CastMember(id: person.member.id, name: person.member.name, character: person.role, photo: person.member.photo))

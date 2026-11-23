@@ -63,6 +63,27 @@ public struct SearchResults: Sendable, Equatable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// How well a title's name answers the query: 0 the same name, 1 it starts with it, 2 it holds it as a word,
+    /// 3 anything else TMDB returned. The original title counts too (« Spirited Away » for « Le Voyage de Chihiro »).
+    public static func relevanceTier(query: String, name: String, originalName: String?) -> Int {
+        let wanted = fold(query)
+        guard !wanted.isEmpty else { return 3 }
+        return [name, originalName].compactMap { $0 }.map { candidate -> Int in
+            let folded = fold(candidate)
+            if folded == wanted { return 0 }
+            if folded.hasPrefix(wanted) { return 1 }
+            if " \(folded) ".contains(" \(wanted) ") || folded.contains(" \(wanted)") { return 2 }
+            return 3
+        }.min() ?? 3
+    }
+
+    /// A title's rank in the results: how well known it is, multiplied when its name is close to the query. A close
+    /// name alone must not win: « Spirited Away » is first the Ghibli film, known in French under another title, not
+    /// an obscure documentary of that exact name.
+    public static func relevanceScore(tier: Int, popularity: Double) -> Double {
+        max(popularity, 0.1) * [20, 8, 3, 1][min(max(tier, 0), 3)]
+    }
+
     /// The person the query names: their name typed in full, or the first result of the search when the query is
     /// the start of their name (« tom han »).
     public static func namedPerson(_ query: String, people: [SearchPerson], firstResultIsPerson: Bool) -> SearchPerson? {

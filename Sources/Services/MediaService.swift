@@ -117,11 +117,16 @@ public struct MediaService: MediaProviding {
                           background: credit.backdropPath.map { "https://image.tmdb.org/t/p/w1280\($0)" },
                           releaseInfo: credit.releaseDate.flatMap { $0.count >= 4 ? String($0.prefix(4)) : nil })
             }
-            results.spotlight = .init(title: "\(lead) \(person.member.name)", person: person.member, works: Array(works))
+            // A namesake with nothing to their name is not what the query meant.
+            if !works.isEmpty {
+                results.spotlight = .init(title: "\(lead) \(person.member.name)", person: person.member, works: Array(works))
+            }
         } else if let studio = SearchResults.namedStudio(term, studios: studios, titles: found.titles),
                   case .company(let companyID) = studio.querySource {
             let page = await fetchByCompany(companyID: companyID, language: language, page: 1)
-            results.spotlight = .init(title: studio.name, studio: studio, works: page.items)
+            if !page.items.isEmpty {
+                results.spotlight = .init(title: studio.name, studio: studio, works: page.items)
+            }
         }
         return results
     }

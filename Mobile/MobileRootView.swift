@@ -215,14 +215,7 @@ struct MobileSearchView: View {
     private var found: some View {
         if let spotlight = model.results.spotlight, !model.shownSpotlightWorks.isEmpty {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                if let person = spotlight.person {
-                    PersonLink(member: person, context: "search-spotlight", diameter: 56) {
-                        RemoteImage(url: person.photoURL, maxPixel: 200, placeholderSymbol: "person.fill")
-                            .frame(width: 56, height: 56)
-                            .clipShape(Circle())
-                    } caption: { EmptyView() }
-                    .padding(.horizontal, Theme.Spacing.m)
-                } else if let studio = spotlight.studio {
+                if let studio = spotlight.studio {
                     NavigationLink(value: studio) { MobileHubCard(hub: studio) }
                         .buttonStyle(.plain)
                         .padding(.horizontal, Theme.Spacing.m)
@@ -230,9 +223,10 @@ struct MobileSearchView: View {
                 section(spotlight.studio == nil ? spotlight.title : "Films \(spotlight.title)", model.shownSpotlightWorks)
             }
         }
-        section(model.results.spotlight == nil ? model.filter == .all ? "Films et séries" : model.filter.rawValue : "Autres résultats",
+        section(model.shownSpotlightWorks.isEmpty ? model.filter == .all ? "Films et séries" : model.filter.rawValue : "Autres résultats",
                 model.shownTitles)
-        if model.filter == .all || model.filter == .people, !model.results.people.isEmpty {
+        // People show only when asked for: a query that names someone already brings their works.
+        if model.filter == .people, !model.results.people.isEmpty {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 Text("Personnes").font(.headline).padding(.horizontal, Theme.Spacing.m)
                 ScrollView(.horizontal, showsIndicators: false) {

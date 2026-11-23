@@ -65,6 +65,7 @@ private struct TMDBMultiItem: Decodable {
     let vote_average: Double?
     let profile_path: String?
     let known_for_department: String?
+    let popularity: Double?
 }
 
 private struct TMDBCompanyItem: Decodable {
@@ -923,18 +924,21 @@ extension TMDBService {
         -> (titles: [MediaItem], people: [SearchPerson], firstIsPerson: Bool) {
         let page: TMDBPageResponse<TMDBMultiItem> = try await getJSON("search/multi", query: ["query": query, "include_adult": "false"],
                                                                       language: language, apiKey: apiKey)
-        var titles: [MediaItem] = []
+        var ranked: [(item: MediaItem, tier: Int, popularity: Double)] = []
         var people: [SearchPerson] = []
         for item in page.results {
+            let tier = SearchResults.relevanceTier(query: query, name: item.title ?? item.name ?? "", originalName: item.original_title ?? item.original_name)
             switch item.media_type {
             case "movie":
-                titles.append(TMDBMovieItem(id: item.id, title: item.title, original_title: item.original_title, overview: item.overview,
+                ranked.append((TMDBMovieItem(id: item.id, title: item.title, original_title: item.original_title, overview: item.overview,
                                             poster_path: item.poster_path, backdrop_path: item.backdrop_path,
-                                            release_date: item.release_date, vote_average: item.vote_average).toMediaItem())
+                                            release_date: item.release_date, vote_average: item.vote_average).toMediaItem(),
+                               tier, item.popularity ?? 0))
             case "tv":
-                titles.append(TMDBTVItem(id: item.id, name: item.name, original_name: item.original_name, overview: item.overview,
+                ranked.append((TMDBTVItem(id: item.id, name: item.name, original_name: item.original_name, overview: item.overview,
                                          poster_path: item.poster_path, backdrop_path: item.backdrop_path,
-                                         first_air_date: item.first_air_date, vote_average: item.vote_average).toMediaItem())
+                                         first_air_date: item.first_air_date, vote_average: item.vote_average).toMediaItem(),
+                               tier, item.popularity ?? 0))
             case "person":
                 guard let name = item.name else { continue }
                 let photo = item.profile_path.map { "https://image.tmdb.org/t/p/w276_and_h350_face\($0)" }
@@ -943,6 +947,13 @@ extension TMDBService {
                 continue
             }
         }
+        // Best known and closest in name first; a title without a poster is rarely the one wanted.
+        let titles = ranked.sorted {
+            let leftBare = $0.item.poster == nil, rightBare = $1.item.poster == nil
+            if leftBare != rightBare { return rightBare }
+            return SearchResults.relevanceScore(tier: $0.tier, popularity: $0.popularity)
+                > SearchResults.relevanceScore(tier: $1.tier, popularity: $1.popularity)
+        }.map(\.item)
         return (titles, people, page.results.first?.media_type == "person")
     }
 

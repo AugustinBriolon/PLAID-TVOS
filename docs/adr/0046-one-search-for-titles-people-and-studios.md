@@ -23,7 +23,14 @@ Accepted.
   spotlight keeps what they directed or created.
 - When the query names a studio and no title has that name, the studio's card (opening its catalog) and its films
   come first: « Dune » stays the film, not a studio called « Dùne ».
-- People and studios also get their own rows. Searching stays one debounced task; a newer query wins.
+- The person a query names is not shown: only their works are, under the heading. People appear under the
+  « Personnes » filter alone. Studios keep a row. (Owner's request, same day: a portrait above the results read as
+  noise.)
+- Titles are ranked by how well known they are, multiplied when their name or original name is close to the query
+  (the same name ×20, starts with it ×8, holds it as a word ×3). A close name alone does not win: « spirited away »
+  is first the Ghibli film, known in French as « Le Voyage de Chihiro ». Titles without a poster go last. A
+  namesake person or studio with no works is ignored.
+- Studios also get their own row. Searching stays one debounced task; a newer query wins.
 - A person's work leaves out self appearances and series where they are in two episodes or fewer, on the search
   spotlight and on person pages alike.
 

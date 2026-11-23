@@ -30,6 +30,23 @@ struct SearchResultsTests {
         #expect(SearchResults.namedStudio("dune", studios: [hub("Dùne")], titles: dune) == nil)
     }
 
+    @Test func theClosestNameRanksFirst() {
+        let tier = { (name: String, original: String?) in SearchResults.relevanceTier(query: "dune", name: name, originalName: original) }
+        #expect(tier("Dune", nil) == 0)
+        #expect(tier("Dune : Deuxième partie", nil) == 1)
+        #expect(tier("Les Enfants de Dune", nil) == 2)
+        #expect(tier("Anatomie d'une chute", nil) == 3) // « d'une » is not « dune »
+        #expect(SearchResults.relevanceTier(query: "spirited away", name: "Le Voyage de Chihiro", originalName: "Spirited Away") == 0)
+    }
+
+    @Test func aFamousTitleBeatsAnObscureExactName() {
+        let chihiro = SearchResults.relevanceScore(tier: 3, popularity: 90)  // known under another French title
+        let documentary = SearchResults.relevanceScore(tier: 0, popularity: 2)
+        #expect(chihiro > documentary)
+        // Among titles as well known, the closer name wins.
+        #expect(SearchResults.relevanceScore(tier: 0, popularity: 40) > SearchResults.relevanceScore(tier: 1, popularity: 40))
+    }
+
     @Test func guestAppearancesAreNotWork() {
         #expect(TMDBService.isSelfAppearance("Self"))
         #expect(TMDBService.isSelfAppearance("Self - Guest"))
