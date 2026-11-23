@@ -44,6 +44,7 @@ final class PlayerController {
         // Pick the tracks the moment playback starts instead of on the next 1 s tick: every
         // millisecond of delay is a subtitle line libVLC has already skipped.
         engine.onPlaying = { [weak self] in self?.applyDefaultTracksIfNeeded() }
+        engine.onTracksKnown = { [weak self] in self?.applyDefaultTracksIfNeeded() }
         startCandidate(at: newSession.resumePosition)
         monitor?.cancel()
         monitor = Task { [weak self] in

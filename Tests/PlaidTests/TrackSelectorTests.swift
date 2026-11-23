@@ -119,3 +119,13 @@ struct TrackDisplayTests {
         #expect(!TrackDisplay.title("   ").isEmpty)
     }
 }
+
+struct TrackResyncTests {
+    /// The defaults applied as playback starts must not seek: it froze the picture for 0.65 to 1.8 s.
+    @Test func onlyAChangeInTheMiddleOfAFilmResyncs() async {
+        #expect(!(await VLCPlayerEngine.shouldResync(playedSeconds: 0)))
+        #expect(!(await VLCPlayerEngine.shouldResync(playedSeconds: 2.9)))
+        #expect(await VLCPlayerEngine.shouldResync(playedSeconds: 3))
+        #expect(await VLCPlayerEngine.shouldResync(playedSeconds: 600))
+    }
+}

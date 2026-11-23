@@ -32,6 +32,8 @@ final class VLCPlayerEngine: NSObject {
     @ObservationIgnored private let player: VLCMediaPlayer
     @ObservationIgnored private var lastTimeSample: Double?
     @ObservationIgnored private var didNotifyPlaying = false
+    @ObservationIgnored var onTracksKnown: (() -> Void)?
+    @ObservationIgnored private var tracksKnownTask: Task<Void, Never>?
     @ObservationIgnored private var probe = PlaybackProbe()
 
     /// libVLC network buffer in milliseconds: the wait before playback starts, traded against stalls.
@@ -73,9 +75,20 @@ final class VLCPlayerEngine: NSObject {
     /// libVLC is still buffering. Each step is marked in the libVLC log.
     private func runDebugPauseScript() {
         let mode = ProcessInfo.processInfo.environment["PLAID_DEBUG_PAUSE_TEST"]
-        guard mode == "1" || mode == "2" else { return }
+        guard mode == "1" || mode == "2" || mode == "3" else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(8))
+            if mode == "3" {
+                // `=3`: switch to the other audio track and mark the clock every 500 ms for 8 s.
+                let other = audioTracks.first { $0.id >= 0 && $0.id != selectedAudioID }
+                Self.debugMark("SWITCH audio from \(selectedAudioID) to \(other?.id ?? -9), clock \(currentTime)")
+                if let other { selectAudio(other.id) }
+                for _ in 0..<16 {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    Self.debugMark("tick clock \(currentTime) state \(player.state.rawValue)")
+                }
+                return
+            }
             if mode == "2" {
                 seek(to: 40)
                 try? await Task.sleep(for: .milliseconds(100))
@@ -85,9 +98,11 @@ final class VLCPlayerEngine: NSObject {
                 Self.debugMark("RESULT: state \(player.state.rawValue) (6 = paused) phase \(phase) clock \(currentTime)")
                 return
             }
+            // `PLAID_DEBUG_PAUSE_SECONDS`: how long the pause lasts (4 by default).
+            let pause = ProcessInfo.processInfo.environment["PLAID_DEBUG_PAUSE_SECONDS"].flatMap(Double.init) ?? 4
             Self.debugMark("PAUSE requested, clock \(currentTime)")
             player.pause()
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(pause))
             Self.debugMark("PLAY requested, clock \(currentTime)")
             player.play()
             try? await Task.sleep(for: .seconds(8))
@@ -164,6 +179,9 @@ final class VLCPlayerEngine: NSObject {
     }
 
     func togglePlayPause() {
+        #if DEBUG
+        Self.debugMark("USER toggle: isPlaying \(player.isPlaying) state \(player.state.rawValue) clock \(currentTime)")
+        #endif
         player.isPlaying ? player.pause() : player.play()
     }
 
@@ -174,6 +192,9 @@ final class VLCPlayerEngine: NSObject {
     func seek(to seconds: Double) {
         guard player.isSeekable else { return }
         let target = max(0, min(seconds, max(duration - 1, 0)))
+        #if DEBUG
+        Self.debugMark("SEEK to \(target) from \(currentTime)")
+        #endif
         probe.clockInterrupted()
         player.time = VLCTime(int: Int32(target * 1000))
         currentTime = target
@@ -184,24 +205,44 @@ final class VLCPlayerEngine: NSObject {
     /// both come back in sync at once. (A fixed 350 ms pause-and-resume used to restart playback before the new audio
     /// was ready, and restarted it even when the viewer had paused meanwhile.)
     func selectAudio(_ id: Int32) {
+        #if DEBUG
+        Self.debugMark("AUDIO TRACK \(id)")
+        #endif
         selectedAudioID = id
         player.currentAudioTrackIndex = id
-        resyncAtCurrentPosition()
+        if resyncsAfterTrackChange { resyncAtCurrentPosition() }
+    }
+
+    /// Whether a track change seeks to the current position afterwards. Debug builds compare both with
+    /// `PLAID_DEBUG_TRACK_RESYNC=0`.
+    private var resyncsAfterTrackChange: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["PLAID_DEBUG_TRACK_RESYNC"] == "0" { return false }
+        #endif
+        return true
     }
 
     func selectSubtitle(_ id: Int32) {
+        #if DEBUG
+        Self.debugMark("SUBTITLE TRACK \(id)")
+        #endif
         player.currentVideoSubTitleIndex = id
         selectedSubtitleID = id
         // Turning subtitles off needs no resync.
-        if id >= 0 { resyncAtCurrentPosition() }
+        if id >= 0, resyncsAfterTrackChange { resyncAtCurrentPosition() }
     }
 
     private var resyncPending = false
 
     /// One seek for changes made together (the default audio and subtitles at start). The later of libVLC's time and
     /// ours, so a resume position read before libVLC reports its clock is never lost.
+    /// A seek makes libVLC reload the stream and decode again from the previous keyframe: measured at 0.65 s on a local
+    /// file and 1.8 s on a 4K stream, picture frozen. Worth it for a viewer's change in the middle of a film, never for
+    /// the defaults applied as it starts.
+    nonisolated static func shouldResync(playedSeconds: Double) -> Bool { playedSeconds >= 3 }
+
     private func resyncAtCurrentPosition() {
-        guard player.media != nil, !resyncPending else { return }
+        guard player.media != nil, !resyncPending, Self.shouldResync(playedSeconds: playedSeconds) else { return }
         resyncPending = true
         Task { @MainActor in
             resyncPending = false
@@ -250,6 +291,9 @@ final class VLCPlayerEngine: NSObject {
     }
 
     fileprivate func stateChanged() {
+        #if DEBUG
+        Self.debugMark("STATE \(player.state.rawValue) (1 opening, 2 buffering, 5 playing, 6 paused) clock \(currentTime)")
+        #endif
         switch player.state {
         case .opening, .buffering:
             if phase == .idle { phase = .opening }
@@ -265,6 +309,14 @@ final class VLCPlayerEngine: NSObject {
             phase = .failed
         case .esAdded:
             refreshTracks()
+            // Tracks are announced one by one within a few tens of ms: choose the defaults once all are known,
+            // before the first picture, when picking a track costs nothing.
+            tracksKnownTask?.cancel()
+            tracksKnownTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(200))
+                guard !Task.isCancelled else { return }
+                onTracksKnown?()
+            }
         case .stopped:
             break
         @unknown default:
