@@ -71,6 +71,11 @@ final class VLCPlayerEngine: NSObject {
         return "route=\(outputs) outputLatency=\(String(format: "%.3f", session.outputLatency))s ioBuffer=\(String(format: "%.3f", session.ioBufferDuration))s category=\(session.category.rawValue)/\(session.mode.rawValue)"
     }
 
+    private var audioStats: String {
+        guard let stats = player.media?.statistics else { return "no stats" }
+        return "decoded \(stats.decodedAudio) played \(stats.playedAudioBuffers) lost \(stats.lostAudioBuffers)"
+    }
+
     /// `PLAID_DEBUG_PAUSE_TEST=1`: once playing, pause for 4 s then resume. `=2`: seek, then tap pause at once, while
     /// libVLC is still buffering. Each step is marked in the libVLC log.
     private func runDebugPauseScript() {
@@ -100,12 +105,15 @@ final class VLCPlayerEngine: NSObject {
             }
             // `PLAID_DEBUG_PAUSE_SECONDS`: how long the pause lasts (4 by default).
             let pause = ProcessInfo.processInfo.environment["PLAID_DEBUG_PAUSE_SECONDS"].flatMap(Double.init) ?? 4
-            Self.debugMark("PAUSE requested, clock \(currentTime)")
-            player.pause()
+            Self.debugMark("PAUSE requested, clock \(currentTime) \(audioStats)")
+            togglePlayPause()
             try? await Task.sleep(for: .seconds(pause))
-            Self.debugMark("PLAY requested, clock \(currentTime)")
-            player.play()
-            try? await Task.sleep(for: .seconds(8))
+            Self.debugMark("PLAY requested, clock \(currentTime) \(audioStats)")
+            togglePlayPause()
+            for _ in 0..<24 {
+                try? await Task.sleep(for: .milliseconds(250))
+                Self.debugMark("tick clock \(currentTime) \(audioStats)")
+            }
             Self.debugMark("END, clock \(currentTime)")
         }
     }
@@ -182,7 +190,12 @@ final class VLCPlayerEngine: NSObject {
         #if DEBUG
         Self.debugMark("USER toggle: isPlaying \(player.isPlaying) state \(player.state.rawValue) clock \(currentTime)")
         #endif
-        player.isPlaying ? player.pause() : player.play()
+        guard player.isPlaying else { return player.play() }
+        player.pause()
+        // libVLC's iOS and tvOS audio output flushes its buffer on pause ("we lose 1-2 sec of audio when resuming",
+        // audiounit_ios.m): the picture restarted at once and the sound a second or two later. Seeking to the current
+        // position while paused reloads both, so they restart together.
+        if player.isSeekable { player.time = player.time }
     }
 
     func play() { player.play() }
