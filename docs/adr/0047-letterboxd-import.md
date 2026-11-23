@@ -1,0 +1,62 @@
+# 47. Letterboxd import
+
+Date: 2026-11-23
+
+## Status
+
+Accepted.
+
+## Context
+
+- The owner asked to connect Letterboxd so that what a profile logged there shapes "Pourrait vous plaire".
+- Letterboxd's API is private, open on invitation only. Two public doors exist: each member's diary as an RSS feed
+  (`letterboxd.com/<username>/rss/`), about the last fifty films with their TMDB id, rating and heart; and the
+  account's data export, CSV files with every film by name and year, no TMDB id.
+
+## Decision
+
+- iPhone settings get a « Letterboxd » page per profile: a username, « Importer mon journal » (the feed), and
+  « Importer un export complet » (the CSV files picked in Files).
+- The feed is read again at launch when a username is set and the last read is older than six hours. No password,
+  no account link: the profile must be public.
+- Each film found becomes « Déjà vu » (ADR 0045). A heart or 4 stars and more gives « J'aime », 2 stars or less
+  « Je n'aime pas ». An opinion already given in Plaid is kept; a film already seen stays as it is.
+- Feed films carry their TMDB id. CSV films are matched by TMDB's search on their name, keeping the result of the same
+  year; the page says how many could not be matched.
+- What the import writes is ordinary library data: it syncs to the Apple TV like any « Déjà vu » or opinion. The
+  username stays on the iPhone.
+
+## Options considered
+
+### Option A: public feed plus CSV export (chosen)
+
+- Pros: works today for any public profile; the export covers the whole history once.
+- Cons: the feed only shows recent films; the CSV needs a few manual steps.
+
+### Option B: Letterboxd's API
+
+- Pros: full history and live updates.
+- Cons: not available without an invitation.
+
+### Option C: sign in with the member's Letterboxd password and scrape their pages
+
+- Pros: private profiles.
+- Cons: handling a third party's password, fragile scraping, likely against their terms.
+
+## Consequences
+
+### Positive
+
+- A Letterboxd user teaches the suggestions everything they logged, in one tap.
+
+### Negative
+
+- Private profiles can only use the CSV import. A film logged under a title TMDB knows differently may be missed.
+
+### Neutral
+
+- Apple TV has no Letterboxd page: typing a username with a remote is poor, and the data syncs from the iPhone.
+
+## References
+
+- [ADR 0045](0045-seen-titles.md)

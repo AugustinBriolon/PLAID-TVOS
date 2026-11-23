@@ -14,6 +14,8 @@ struct StubService: MediaProviding {
     var trailerKeys: [String: String] = [:]
     /// Keyed by `"movie/day"`, `"series/week"`…
     var trending: [String: [MediaItem]] = [:]
+    /// Returned by `fetchCuratedTitles` when their id is asked for.
+    var curated: [MediaItem] = []
 
     static func catalogKey(_ type: MediaType, _ genre: String?) -> String { "\(type.rawValue)/\(genre ?? "top")" }
 
@@ -21,6 +23,10 @@ struct StubService: MediaProviding {
         let key = Self.catalogKey(type, genre)
         if failingCatalogs.contains(key) || failingCatalogs.contains("*") { throw StubError() }
         return catalogs[key] ?? []
+    }
+
+    func fetchCuratedTitles(tmdbIDs: [Int], type: MediaType, language: String) async -> [MediaItem] {
+        tmdbIDs.compactMap { id in curated.first { $0.id == "tmdb:\(id)" && $0.type == type } }
     }
 
     func searchCatalog(type: MediaType, query: String) async throws -> [MediaItem] {

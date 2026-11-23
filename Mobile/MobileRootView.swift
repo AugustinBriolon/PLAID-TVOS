@@ -58,6 +58,10 @@ struct MobileRootView: View {
             Text(playback.errorMessage ?? "")
         }
         // Each profile has its own list and progress: follow the active one.
+        // A Letterboxd diary linked to this profile is read again when it may have changed (ADR 0047).
+        .task(id: profiles.activeID) {
+            await LetterboxdSync.refreshIfDue(profileID: profiles.activeID, library: library)
+        }
         .onChange(of: profiles.activeID) { _, id in
             library.switchProfile(to: id)
             extensions.switchProfile(to: id)

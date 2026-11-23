@@ -44,6 +44,15 @@ struct MobileSettingsView: View {
                     }
                 }
                 Section {
+                    NavigationLink {
+                        MobileLetterboxdView()
+                    } label: {
+                        Label("Letterboxd", systemImage: "film.stack")
+                    }
+                } footer: {
+                    Text("Vos films vus et vos notes affinent « Pourrait vous plaire ».")
+                }
+                Section {
                     ForEach(SettingsSection.allCases) { section in
                         NavigationLink {
                             page(section).navigationTitle(section.title).navigationBarTitleDisplayMode(.inline)
