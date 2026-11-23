@@ -150,6 +150,10 @@ struct RootView: View {
                 let parts = spec.split(separator: ":", maxSplits: 1).map(String.init)
                 if parts.count == 2, let type = MediaType(rawValue: parts[0]) {
                     router.homePath = NavigationPath([MediaItem(id: parts[1], name: "", type: type)])
+                } else if parts.count == 2, parts[0] == "saga", let collectionID = Int(parts[1]) {
+                    // `saga:<TMDB collection id>`: the saga page, loaded from TMDB like from the home row.
+                    router.homePath = NavigationPath([SagaCollection(id: "collection:\(collectionID)", tmdbCollectionID: collectionID,
+                                                                     name: "", overview: nil, posterPath: nil, backdropPath: nil, partsCount: 0)])
                 }
             }
             // A direct https link: lets the focus audit play a freely licensed multi-track file.

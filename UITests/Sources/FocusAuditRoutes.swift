@@ -231,6 +231,17 @@ final class FocusAuditRoutes: XCTestCase {
         }
     }
 
+    /// A saga page: its hero, then the row of films walked both ways (ADR 0043).
+    func testRoute11Saga() {
+        launch(nil, route: "saga", extra: ["-plaidDebugTitle", "saga:10"])
+        sweep(.down, 2)
+        shot("saga-films")
+        sweep(.right, 4)
+        shot("saga-films-droite")
+        sweep(.left, 4)
+        sweep(.up, 3)
+    }
+
     /// Menu must first go back, then open the rail, then leave the app.
     func testRoute6MenuLeavesTheApp() {
         launch(nil, route: "menu", extra: ["-plaidDebugTitle", "movie:tt1254207"])

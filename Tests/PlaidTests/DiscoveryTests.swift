@@ -28,12 +28,10 @@ struct DiscoveryTests {
                                       posterPath: nil, backdropPath: "/b.jpg", partsCount: 3, parts: films)
         #expect(starWars.displayName == "Star Wars")
         #expect(starWars.yearSpan == "1977–2019")
-        #expect(starWars.accentColorHex == "#FFE81F")
         #expect(starWars.backdropItem.background == "https://image.tmdb.org/t/p/w1280/b.jpg")
         let unknown = SagaCollection(id: "collection:1", tmdbCollectionID: 1, name: "Dune Collection", overview: nil,
                                      posterPath: nil, backdropPath: nil, partsCount: 0)
         #expect(unknown.displayName == "Dune")
-        #expect(unknown.accentColorHex == nil)
         #expect(unknown.yearSpan == nil)
         let sample = SagaCollection(
             id: "collection:10",

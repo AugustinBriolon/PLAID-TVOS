@@ -1,24 +1,16 @@
 import SwiftUI
 
-/// Saga page: the saga's own artwork as a hero, then its films numbered in release order.
-/// Each curated saga carries an accent colour (`SagaCollection.curated`) used for the title rule
-/// and the film numbers; other collections use plain white.
+/// Saga page: the saga's own artwork as a hero, then a row of its films in release order (ADR 0043).
 struct SagaDetailView: View {
     @State private var saga: SagaCollection
     @State private var state: LoadState = .idle
+    /// The film with the focus; the page opens on the first one, not on whichever lies under the hero.
+    @FocusState private var focusedFilm: String?
     private let service: MediaProviding
-
-    private let columns = [
-        GridItem(.adaptive(minimum: Theme.Card.posterSize.width), spacing: Theme.Spacing.cardGap, alignment: .top)
-    ]
 
     init(saga: SagaCollection, service: MediaProviding = MediaService()) {
         self._saga = State(initialValue: saga)
         self.service = service
-    }
-
-    private var accent: Color {
-        saga.accentColorHex.map { Color(hex: $0) } ?? Theme.Palette.textPrimary
     }
 
     var body: some View {
@@ -32,7 +24,7 @@ struct SagaDetailView: View {
                     StateView(kind: .error(message) { Task { await load() } })
                         .frame(height: 360)
                 case .loaded:
-                    films.padding(.horizontal, Theme.Spacing.gutter)
+                    films
                 }
             }
             .padding(.bottom, Theme.Spacing.xxl)
@@ -40,15 +32,16 @@ struct SagaDetailView: View {
         .scrollIndicators(.hidden)
         .ignoresSafeArea(edges: .top)
         .background(Theme.Palette.canvas)
-        .task { await load() }
+        .task {
+            await load()
+            focusedFilm = saga.parts.first?.id
+        }
         .navigationDestination(for: MediaItem.self) { DetailView(item: $0) }
     }
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             Spacer(minLength: 0)
-            Capsule().fill(accent).frame(width: 72, height: 6)
-                .accessibilityHidden(true)
             Text(saga.displayName)
                 .font(Theme.Typography.billboardTitle)
                 .tracking(Theme.Typography.displayTracking)
@@ -81,12 +74,9 @@ struct SagaDetailView: View {
     }
 
     private var films: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Spacing.xl) {
-            ForEach(Array(saga.parts.enumerated()), id: \.element.id) { index, movie in
-                SagaMovieCard(number: index + 1, movie: movie, accent: accent)
-            }
+        ShelfRow("Dans l'ordre de sortie", items: Array(saga.parts.enumerated()), id: \.element.id) { index, movie in
+            SagaMovieCard(number: index + 1, movie: movie, focus: $focusedFilm)
         }
-        .focusSection()
     }
 
     private func load() async {
@@ -109,8 +99,8 @@ struct SagaDetailView: View {
 private struct SagaMovieCard: View {
     let number: Int
     let movie: MediaItem
-    let accent: Color
-    @FocusState private var isFocused: Bool
+    let focus: FocusState<String?>.Binding
+    private var isFocused: Bool { focus.wrappedValue == movie.id }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
@@ -118,12 +108,12 @@ private struct SagaMovieCard: View {
                 PosterCard(item: movie)
             }
             .buttonStyle(CardFocusStyle())
-            .focused($isFocused)
+            .focused(focus, equals: movie.id)
 
             HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
                 Text("\(number)")
                     .font(Theme.Typography.rowTitle.monospacedDigit())
-                    .foregroundStyle(accent)
+                    .foregroundStyle(Theme.Palette.textTertiary)
                 VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                     Text(movie.name)
                         .font(Theme.Typography.cardTitle)
@@ -136,7 +126,8 @@ private struct SagaMovieCard: View {
                     }
                 }
             }
-            .frame(width: Theme.Card.posterSize.width, alignment: .leading)
+            // Same height under every poster: the row aligns its cards by their bottom edge.
+            .frame(width: Theme.Card.posterSize.width, height: 96, alignment: .topLeading)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Film \(number) : \(movie.name)")

@@ -215,19 +215,16 @@ struct MobileHubCatalogView: View {
     }
 }
 
-/// A saga: its overview, then its films numbered in release order.
+/// A saga: its artwork with the title on it, its overview, then its films in release order (ADR 0043).
 struct MobileSagaView: View {
     @State private var saga: SagaCollection
     @State private var state: LoadState = .idle
-    @Environment(\.horizontalSizeClass) private var sizeClass
     private let service: MediaProviding
 
     init(saga: SagaCollection, service: MediaProviding = MediaService()) {
         _saga = State(initialValue: saga)
         self.service = service
     }
-
-    private var accent: Color { saga.accentColorHex.map { Color(hex: $0) } ?? Theme.Palette.textPrimary }
 
     private var summaryLine: String {
         let count = saga.parts.isEmpty ? saga.partsCount : saga.parts.count
@@ -236,41 +233,63 @@ struct MobileSagaView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                    Capsule().fill(accent).frame(width: 48, height: 4).accessibilityHidden(true)
-                    Text(summaryLine).font(.subheadline).foregroundStyle(Theme.Palette.textSecondary)
-                    if let overview = saga.overview, !overview.isEmpty {
-                        Text(overview).font(.callout).foregroundStyle(Theme.Palette.textPrimary)
-                    }
+            VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                hero
+                if let overview = saga.overview, !overview.isEmpty {
+                    Text(overview)
+                        .font(.callout)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                        .padding(.horizontal, Theme.Spacing.m)
                 }
-                .padding(.horizontal, Theme.Spacing.m)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeClass == .regular ? 140 : 104), spacing: Theme.Spacing.s, alignment: .top)], spacing: Theme.Spacing.m) {
-                    ForEach(Array(saga.parts.enumerated()), id: \.element.id) { index, film in
-                        PosterLink(item: film, context: "saga-\(saga.id)") {
-                            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                                RemoteImage(url: film.posterURL, maxPixel: Theme.Card.posterPixel)
-                                    .aspectRatio(2 / 3, contentMode: .fit)
-                                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
-                                Text("\(index + 1) · \(film.name)")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Theme.Palette.textPrimary)
-                                    .lineLimit(2)
-                            }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Film \(index + 1) : \(film.name)")
+                if !saga.parts.isEmpty {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                        Text("Dans l'ordre de sortie")
+                            .font(.headline)
+                            .foregroundStyle(Theme.Palette.textPrimary)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(Array(saga.parts.enumerated()), id: \.element.id) { index, film in
+                            PosterLink(item: film, context: "saga-\(saga.id)") { MobileSagaFilmRow(number: index + 1, film: film) }
                         }
                     }
+                    .padding(.horizontal, Theme.Spacing.m)
                 }
-                .padding(.horizontal, Theme.Spacing.m)
             }
-            .padding(.vertical, Theme.Spacing.m)
+            .padding(.bottom, Theme.Spacing.xl)
         }
+        .ignoresSafeArea(edges: .top)
         .overlay { MobileLoadOverlay(state: state) }
         .background(Theme.Palette.canvas)
+        // Named for the back button of the pages it opens; shown on the artwork, not in the bar.
         .navigationTitle(saga.displayName)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) } }
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .modifier(ClearTopEdge())
         .task { await load() }
+    }
+
+    private var hero: some View {
+        // A clear box sets the 4:3 frame; the artwork fills it without widening the page.
+        Color.clear
+            .aspectRatio(4 / 3, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .overlay { RemoteImage(url: saga.backdropURL ?? saga.posterURL, maxPixel: 1400) }
+            .clipped()
+            .overlay { LinearGradient(colors: [.clear, .clear, Theme.Palette.canvas], startPoint: .top, endPoint: .bottom) }
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                    Text(saga.displayName)
+                        .font(.largeTitle.weight(.bold))
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                        .lineLimit(2)
+                    Text(summaryLine)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                }
+                .padding(.horizontal, Theme.Spacing.m)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+            }
     }
 
     private func load() async {
@@ -281,6 +300,51 @@ struct MobileSagaView: View {
             state = .loaded
         } else {
             state = .failed("Impossible de charger les films de la saga.")
+        }
+    }
+}
+
+private struct MobileSagaFilmRow: View {
+    let number: Int
+    let film: MediaItem
+    @ScaledMetric(relativeTo: .headline) private var posterWidth: CGFloat = 76
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Theme.Spacing.m) {
+            RemoteImage(url: film.posterURL, maxPixel: Theme.Card.posterPixel)
+                .frame(width: posterWidth, height: posterWidth * 1.5)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
+            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                Text(["Film \(number)", film.releaseInfo].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.Palette.textTertiary)
+                Text(film.name)
+                    .font(.headline)
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .multilineTextAlignment(.leading)
+                if let overview = film.description, !overview.isEmpty {
+                    Text(overview)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Film \(number) : \(film.name)")
+    }
+}
+
+/// iOS 26 blurs the top of a scroll view under the bar; on artwork that reads as a smudge.
+private struct ClearTopEdge: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            content
         }
     }
 }
