@@ -56,6 +56,8 @@ const styles = String.raw`
 .drawer .addon-url + .addon-url { margin-top: 8px; }
 .drawer .revoked .row-title { color: var(--text-2); }
 .topbar-actions { display: flex; gap: 8px; align-items: center; }
+.metrics-title { margin: 24px 0 10px; }
+#metrics-caption { margin: 8px 0 24px; }
 .downloads { display: grid; gap: 12px; margin-top: 32px; }
 .downloads .row { padding: 12px 14px; gap: 12px; align-items: center; }
 .downloads .row-title { font-size: 14px; overflow-wrap: anywhere; }
@@ -103,6 +105,9 @@ const body = `
   <main class="wrap">
     <h1 class="title-xl">Comptes</h1>
     <div class="stats" id="stats"></div>
+    <h2 class="title-md metrics-title">30 derniers jours</h2>
+    <div class="stats" id="metrics"></div>
+    <p class="faint" id="metrics-caption"></p>
     <label class="field search"><span class="sr-only">Rechercher</span>${icon('search')}<input id="search" type="search" placeholder="Rechercher par e-mail ou nom de foyer" autocomplete="off"></label>
     <div class="list">
       <div class="acc-cols"><span>Compte</span><span>Formule</span><span>Profils</span><span>Appareils</span><span>Ext.</span><span>Dernière activité</span><span></span></div>
@@ -158,6 +163,7 @@ function showConsole() {
   $('#login-screen').hidden = true;
   $('#console-screen').hidden = false;
   loadAccounts();
+  loadMetrics();
   loadDownloads();
 }
 
@@ -179,6 +185,17 @@ function renderDownloads(prefixes) {
     return '<div class="row"><div class="row-main"><div class="row-title mono">' + esc(p) + '</div></div>' +
       '<button class="btn btn-sm btn-quiet" data-disallow="' + esc(p) + '">Retirer</button></div>';
   }).join('') : '<p class="empty">Aucune extension : le bouton Télécharger est masqué partout.</p>';
+}
+function loadMetrics() {
+  return admin('/api/admin/metrics?days=30').then(function (res) {
+    if (!res.ok) return;
+    var m = res.data;
+    var pct = function (v) { return v == null ? '—' : v + ' %'; };
+    $('#metrics').innerHTML = stat('Nouveaux comptes', m.newAccounts) + stat('Ventes réelles', m.sales) +
+      stat('Conversion', pct(m.conversionPercent)) + stat('Part de Pro', pct(m.proSharePercent)) +
+      stat('Paiements web lancés', m.checkoutsStarted) + stat('Bloqués par une limite', m.limitKicks);
+    $('#metrics-caption').textContent = 'Conversion : comptes payants sur nouveaux comptes. Achats de test à part : ' + m.testSales + '.';
+  });
 }
 function loadDownloads() {
   return admin('/api/admin/downloads').then(function (res) { if (res.ok) renderDownloads(res.data.prefixes); });

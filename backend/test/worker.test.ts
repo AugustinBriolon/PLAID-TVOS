@@ -110,6 +110,34 @@ test('download allowlist: prefixes are normalized, served with the account, and 
   assert.deepEqual((await call('/api/account', { token: user.token })).data.downloadAllowlist, ['https://ex.org/x']);
 });
 
+test('launch measurements: checkouts, limit kicks and sales are logged; test sales are counted apart', async () => {
+  const user = await register();
+  const admin = await adminToken();
+  await withStripe(stripeStub, async () => {
+    await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.pro.monthly' } });
+  });
+  // Free allows one Apple device: a second one signs the first out.
+  const tv = (deviceName: string) => call('/api/auth/login', { body: { email: 'ana@example.com', password: 'secret123', clientKind: 'tv', deviceName } });
+  await tv('Salon');
+  await tv('Chambre');
+  const sale = (productId: string, test: boolean) => env.DB.prepare("INSERT INTO events (name, account_id, detail, at_ms) VALUES ('sale', ?, ?, ?)")
+    .bind(user.accountId, JSON.stringify({ productId, source: 'apple', test }), Date.now()).run();
+  await sale('plaid.pro.monthly', false);
+  await sale('plaid.ultra.yearly', false);
+  await sale('plaid.ultra.monthly', true);
+
+  const m = (await call('/api/admin/metrics?days=30', { token: admin })).data;
+  assert.equal(m.newAccounts, 1);
+  assert.equal(m.sales, 2);
+  assert.equal(m.payingAccounts, 1);
+  assert.equal(m.conversionPercent, 100);
+  assert.equal(m.proSharePercent, 50);
+  assert.equal(m.testSales, 1);
+  assert.equal(m.checkoutsStarted, 1);
+  assert.equal(m.limitKicks, 1);
+  assert.equal((await call('/api/admin/metrics')).status, 401);
+});
+
 test('plans: profiles bound the household, Apple devices grow with the plan, the website is never limited', () => {
   assert.deepEqual([limitsFor('free'), limitsFor('pro'), limitsFor('ultra')].map((l) => [l.maxProfiles, l.maxTVSessions, l.maxBrowserSessions]),
     [[1, 1, null], [3, 3, null], [6, null, null]]);
@@ -341,6 +369,8 @@ appleTest('the owner is told once about a sale, and a chat service that is down 
     await buy(); // the app posts the same purchase at every launch
     assert.equal(alerts.length, 1);
     assert.match(alerts[0].text, /Vente de test/);
+    const logged: any = await env.DB.prepare("SELECT detail FROM events WHERE name = 'sale'").first();
+    assert.deepEqual(JSON.parse(logged.detail), { productId: 'plaid.pro.monthly', source: 'apple', test: true });
     assert.match(alerts[0].text, /Pro mensuel/);
     assert.match(alerts[0].text, /App Store/);
     assert.equal(alerts[0].content, alerts[0].text);

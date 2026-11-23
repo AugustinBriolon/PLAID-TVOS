@@ -6,6 +6,7 @@
  */
 
 import { json } from './shared.ts';
+import { recordEvent } from './metrics.ts';
 import type { Env } from './shared.ts';
 import { getEntitlement, setEntitlement, recomputePlan, planForProductId, isActive } from './entitlements.ts';
 
@@ -178,6 +179,7 @@ async function createCheckout(request: Request, env: Env, url: URL, accountId: s
     params['subscription_data[metadata][account_id]'] = accountId;
     params['subscription_data[metadata][product_id]'] = productId;
   }
+  await recordEvent(env, 'checkout_started', accountId, { productId });
   try {
     return json({ url: (await stripe(env, 'POST', '/checkout/sessions', params)).url });
   } catch (error) {

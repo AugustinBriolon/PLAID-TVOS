@@ -4,7 +4,8 @@
  */
 
 import { parsePlan } from './shared.ts';
-import { alertOwner, saleMessage } from './alerts.ts';
+import { alertOwner, isTest, saleMessage } from './alerts.ts';
+import { recordEvent } from './metrics.ts';
 import type { Env, PlaidPlan } from './shared.ts';
 
 export type EntitlementSource = 'apple' | 'stripe' | 'admin';
@@ -78,6 +79,7 @@ export async function setEntitlement(env: Env, accountId: string, e: Entitlement
     e.updatedAtMs ?? Date.now()
   ).run();
   if (isNewSale) {
+    await recordEvent(env, 'sale', accountId, { productId: e.productId, source: e.source, test: isTest(e.environment) });
     await alertOwner(env, saleMessage({ productId: e.productId, source: e.source, environment: e.environment, accountId }));
   }
 }

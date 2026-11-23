@@ -26,7 +26,7 @@ Edited in App Store Connect and submitted with these versions:
 | `plaid.pro.yearly` | 3 profils, 3 appareils Apple et sync cloud, à l’année. |
 | `plaid.ultra.monthly` | 6 profils, appareils illimités et sync cloud. |
 | `plaid.ultra.yearly` | 6 profils, appareils illimités et sync cloud, à l’année. |
-| `plaid.ultra.lifetime` | Ultra à vie : 6 profils, appareils illimités et sync cloud. |
+| `plaid.ultra.lifetime` | Ultra à vie : 6 profils, appareils illimités et sync cloud. (Price: 149,99 € since 2026-11-23.) |
 
 ## Review notes, iPhone 1.1 addition
 

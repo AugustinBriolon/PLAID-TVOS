@@ -28,6 +28,7 @@ import { verifyAppleTransaction } from './apple-jws.ts';
 import { applyAppleTransaction, appleVerifyOptions, handleAppleNotification } from './apple-billing.ts';
 import { probeExtensionPlayback } from './extension-probe.ts';
 import { downloadAllowlist } from './downloads.ts';
+import { recordEvent } from './metrics.ts';
 import { handleStripeApi, cancelStripeSubscription, stripeBillingState } from './stripe.ts';
 import type { Env, PlaidPlan, PlanLimits, SessionKind } from './shared.ts';
 
@@ -190,6 +191,7 @@ async function openSession(
   ).bind(accountId, kind).all();
   const overflow = (active.results?.length || 0) + 1 - max;
   if (overflow > 0) {
+    await recordEvent(env, 'limit_kick', accountId, { kind });
     const now = Date.now();
     for (let i = 0; i < overflow; i++) {
       const id = (active.results[i] as any)?.id;

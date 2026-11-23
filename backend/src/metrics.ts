@@ -1,0 +1,45 @@
+/**
+ * Launch measurements (ADR 0038): a small event log, and the figures the admin reads from it. Recording never
+ * throws: a failed insert must not undo a sale or a sign-in.
+ */
+import { json } from './shared.ts';
+import type { Env } from './shared.ts';
+
+export type EventName = 'sale' | 'checkout_started' | 'limit_kick';
+
+export async function recordEvent(env: Env, name: EventName, accountId: string | null, detail: Record<string, unknown> = {}): Promise<void> {
+  try {
+    await env.DB.prepare('INSERT INTO events (name, account_id, detail, at_ms) VALUES (?, ?, ?, ?)')
+      .bind(name, accountId, JSON.stringify(detail), Date.now()).run();
+  } catch (error) {
+    console.error(JSON.stringify({ metrics: 'record_failed', name, error: String(error) }));
+  }
+}
+
+/** Figures for the last `days` days. Test purchases (TestFlight, Stripe test) are counted apart. */
+export async function metrics(env: Env, days: number, now = Date.now()): Promise<Response> {
+  const since = now - days * 86_400_000;
+  const row: any = await env.DB.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM accounts WHERE created_at >= datetime(? / 1000, 'unixepoch')) AS new_accounts,
+       (SELECT COUNT(*) FROM events WHERE name = 'sale' AND at_ms >= ? AND json_extract(detail, '$.test') = 0) AS sales,
+       (SELECT COUNT(*) FROM events WHERE name = 'sale' AND at_ms >= ? AND json_extract(detail, '$.test') = 0 AND json_extract(detail, '$.productId') LIKE 'plaid.pro.%') AS pro_sales,
+       (SELECT COUNT(DISTINCT account_id) FROM events WHERE name = 'sale' AND at_ms >= ? AND json_extract(detail, '$.test') = 0) AS paying_accounts,
+       (SELECT COUNT(*) FROM events WHERE name = 'sale' AND at_ms >= ? AND json_extract(detail, '$.test') = 1) AS test_sales,
+       (SELECT COUNT(*) FROM events WHERE name = 'checkout_started' AND at_ms >= ?) AS checkouts_started,
+       (SELECT COUNT(*) FROM events WHERE name = 'limit_kick' AND at_ms >= ?) AS limit_kicks`
+  ).bind(since, since, since, since, since, since, since).first();
+  const ratio = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : null);
+  return json({
+    days,
+    newAccounts: row.new_accounts,
+    sales: row.sales,
+    payingAccounts: row.paying_accounts,
+    // Paying accounts over accounts created in the window: a launch proxy, not a cohort.
+    conversionPercent: ratio(row.paying_accounts, row.new_accounts),
+    proSharePercent: ratio(row.pro_sales, row.sales),
+    testSales: row.test_sales,
+    checkoutsStarted: row.checkouts_started,
+    limitKicks: row.limit_kicks,
+  });
+}
