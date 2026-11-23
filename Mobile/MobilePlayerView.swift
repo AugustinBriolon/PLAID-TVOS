@@ -203,7 +203,9 @@ struct MobilePlayerView: View {
                 get: { selected },
                 set: { select($0); interact() }
             )) {
-                ForEach(tracks) { Text($0.name).tag($0.id) }
+                // VLC lists "Disable" as id -1: shown as « Désactivés » like on Apple TV.
+                let titles = TrackDisplay.titles(for: tracks.filter { $0.id >= 0 })
+                ForEach(tracks) { Text($0.id < 0 ? "Désactivés" : titles[$0.id] ?? $0.name).tag($0.id) }
             }
         } label: {
             Image(systemName: symbol)

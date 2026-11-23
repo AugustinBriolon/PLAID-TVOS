@@ -107,7 +107,8 @@ final class FocusAuditRoutes: XCTestCase {
             return
         }
         if pauseFirst {
-            guard select(whenFocusIs: "") else { return }
+            // The video surface reads « Pause » to VoiceOver while playing (ADR 0034).
+            guard select(whenFocusIs: "Pause") else { return }
             sleep(1)
         }
         press(.down)

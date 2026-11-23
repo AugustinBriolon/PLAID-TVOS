@@ -78,24 +78,40 @@ struct TrackSelectorTests {
     }
 }
 
-/// Names taken from real files returned by the user's extension.
+/// Names taken from real files returned by the user's extension: the language in French, then only what changes the
+/// choice (VO, Québec, audiodescription, forced, hearing impaired, commentary).
 struct TrackDisplayTests {
     @Test(arguments: [
-        ("DTS-HD Master Audio 5.1 - Français (VFF) @ 3584 kb/s - [French]", "DTS-HD Master Audio 5.1 - Français (VFF)"),
-        ("EAC3 / Dolby Digital Plus Atmos - Anglais (VO) @ 768 kbps - [English]", "EAC3 / Dolby Digital Plus Atmos - Anglais (VO)"),
-        ("TrueHD Atmos 7.1 - Anglais (VO) @ 3462 kb/s - [English]", "TrueHD Atmos 7.1 - Anglais (VO)"),
-        ("PGS Français (VFF) [Forced] - [French]", "PGS Français (VFF) [Forced]"),
-        ("SRT Anglais [SDH] - [English]", "SRT Anglais [SDH]"),
-        ("English", "English"),
-        ("Track 1 - [French]", "Français · Piste 1"),
-        ("Track 4 - [French]", "Français · Piste 4"),
-        ("European - [Spanish]", "Espagnol (Européen)"),
-        ("Forced - [French]", "Français (Forcés)"),
+        ("Européenne - [French]", "Français"),
+        ("Européenne descriptive [French]", "Français · Audiodescription"),
+        ("VO - English", "Anglais (VO)"),
+        ("Descriptive VO - English", "Anglais (VO) · Audiodescription"),
+        ("DTS-HD Master Audio 5.1 - Français (VFF) @ 3584 kb/s - [French]", "Français"),
+        ("EAC3 / Dolby Digital Plus Atmos - Anglais (VO) @ 768 kbps - [English]", "Anglais (VO)"),
+        ("Français (VFQ) - [French]", "Français (Québec)"),
+        ("PGS Français (VFF) [Forced] - [French]", "Français · Forcés"),
+        ("SRT Anglais [SDH] - [English]", "Anglais · Malentendants"),
+        ("Commentary - [English]", "Anglais · Commentaires"),
+        ("English", "Anglais"),
+        ("Track 1 - [French]", "Français"),
+        ("European - [Spanish]", "Espagnol"),
+        ("Forced - [French]", "Français · Forcés"),
         ("Track 4", "Piste 4"),
-        ("European", "Européen"),
+        ("Stereo", "Stereo"),
     ])
-    func formatsTrackNamesWithoutLosingLanguage(raw: String, expected: String) {
+    func keepsTheLanguageAndWhatMatters(raw: String, expected: String) {
         #expect(TrackDisplay.title(raw) == expected)
+    }
+
+    @Test func tracksWithTheSameTitleAreToldApartByFormatThenNumber() {
+        let titles = TrackDisplay.titles(for: [
+            MediaTrack(id: 1, name: "DTS-HD Master Audio 5.1 - Français (VFF) - [French]"),
+            MediaTrack(id: 2, name: "AC3 5.1 - Français (VFF) - [French]"),
+            MediaTrack(id: 3, name: "VO - English"),
+            MediaTrack(id: 4, name: "Track 4 - [German]"),
+            MediaTrack(id: 5, name: "Track 5 - [German]"),
+        ])
+        #expect(titles == [1: "Français · DTS-HD", 2: "Français · AC3", 3: "Anglais (VO)", 4: "Allemand · Piste 1", 5: "Allemand · Piste 2"])
     }
 
     @Test func neverReturnsAnEmptyTitle() {

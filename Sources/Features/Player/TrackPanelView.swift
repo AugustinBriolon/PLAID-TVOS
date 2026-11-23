@@ -51,8 +51,10 @@ struct TrackPanelView: View {
                     if allowsOff {
                         row("Désactivés", isSelected: selected < 0, focusValue: focusValue(-1)) { select(-1) }
                     }
-                    ForEach(tracks.filter { $0.id >= 0 }) { track in
-                        row(TrackDisplay.title(track.name), isSelected: track.id == selected, focusValue: focusValue(track.id)) {
+                    let shown = tracks.filter { $0.id >= 0 }
+                    let titles = TrackDisplay.titles(for: shown)
+                    ForEach(shown) { track in
+                        row(titles[track.id] ?? track.name, isSelected: track.id == selected, focusValue: focusValue(track.id)) {
                             select(track.id)
                         }
                     }
