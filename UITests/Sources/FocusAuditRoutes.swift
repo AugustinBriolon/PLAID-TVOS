@@ -242,6 +242,33 @@ final class FocusAuditRoutes: XCTestCase {
         sweep(.up, 3)
     }
 
+    /// A search that names a director: the filter pills, then his works first (ADR 0046).
+    func testRoute13SearchResults() {
+        launch("search", route: "resultats", extra: ["-plaidDebugSearch", "Christopher Nolan"])
+        sleep(6)
+        shot("resultats-nolan")
+        // Down from the keyboard lands on the pill under the focused key, whichever it is.
+        let pills = ["Tout", "Films", "Séries", "Personnes"]
+        var presses = 0
+        while !pills.contains(focus()?.label ?? ""), presses < 6 {
+            press(.down)
+            presses += 1
+        }
+        XCTAssertTrue(pills.contains(focus()?.label ?? ""), "the filter pills never took focus below the keyboard")
+        sweep(.right, 3)
+        XCTAssertEqual(focus()?.label, "Personnes")
+        remote.press(.select)
+        sleep(2)
+        shot("resultats-personnes")
+        sweep(.left, 3)
+        XCTAssertEqual(focus()?.label, "Tout")
+        remote.press(.select)
+        sleep(2)
+        press(.down)
+        shot("resultats-oeuvres")
+        XCTAssertEqual(focus()?.label, "L'Odyssée", "down from « Tout » did not land on the first work")
+    }
+
     /// Star Wars and Marvel: up to the order pills, pick the story order, back down to its first title (ADR 0044).
     func testRoute12SagaStoryOrder() {
         for (collection, first) in [("10", "1 : Star Wars, épisode I"), ("86311", "1 : Les Yeux du Wakanda")] {

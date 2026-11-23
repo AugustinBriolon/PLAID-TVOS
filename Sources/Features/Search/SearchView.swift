@@ -31,7 +31,13 @@ struct SearchView: View {
             .navigationDestination(for: CastMember.self) { PersonDetailView(member: $0) }
             .navigationDestination(for: BrandHub.self) { HubCatalogView(hub: $0) }
         }
-        .task { await model.loadSuggestions() }
+        .task {
+            #if DEBUG
+            // `-plaidDebugSearch "<query>"`: opens on that search, for the focus audit (typing with the remote is slow).
+            if model.query.isEmpty, let preset = UserDefaults.standard.string(forKey: "plaidDebugSearch") { model.query = preset }
+            #endif
+            await model.loadSuggestions()
+        }
         .onChange(of: path.count) { _, count in atRoot = count == 0 }
     }
 
