@@ -114,17 +114,10 @@ struct MobilePlayerView: View {
 
     private func transport(_ engine: VLCPlayerEngine) -> some View {
         HStack(spacing: Theme.Spacing.xl) {
-            Button {
+            SkipButton(symbol: "gobackward.10", label: "Reculer de 10 secondes", turn: -1) {
                 engine.seek(to: engine.currentTime - 10)
                 interact()
-            } label: {
-                Image(systemName: "gobackward.10")
-                    .font(.title)
-                    .frame(width: 56, height: 56)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Reculer de 10 secondes")
 
             Button {
                 engine.togglePlayPause()
@@ -138,17 +131,10 @@ struct MobilePlayerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(engine.phase == .paused ? "Lecture" : "Pause")
 
-            Button {
+            SkipButton(symbol: "goforward.10", label: "Avancer de 10 secondes", turn: 1) {
                 engine.seek(to: engine.currentTime + 10)
                 interact()
-            } label: {
-                Image(systemName: "goforward.10")
-                    .font(.title)
-                    .frame(width: 56, height: 56)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Avancer de 10 secondes")
         }
     }
 
@@ -244,4 +230,42 @@ private struct MobileVideoSurface: UIViewRepresentable {
     let view: UIView
     func makeUIView(context: Context) -> UIView { view }
     func updateUIView(_ uiView: UIView, context: Context) {}
+}
+
+/// A ±10 s button that answers the tap: the arrow turns a little in its direction and settles back, with a tick.
+/// Reduce Motion keeps the tick and a brief dip in opacity instead of the movement.
+private struct SkipButton: View {
+    let symbol: String
+    let label: String
+    /// -1 turns the arrow counter-clockwise (back), 1 clockwise (forward).
+    let turn: Double
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var angle: Double = 0
+    @State private var dipped = false
+    @State private var taps = 0
+
+    var body: some View {
+        Button {
+            taps += 1
+            action()
+            if reduceMotion {
+                dipped = true
+                withAnimation(.easeOut(duration: 0.25)) { dipped = false }
+            } else {
+                withAnimation(.spring(duration: 0.12, bounce: 0)) { angle = turn * 35 }
+                withAnimation(.spring(duration: 0.4, bounce: 0.45).delay(0.1)) { angle = 0 }
+            }
+        } label: {
+            Image(systemName: symbol)
+                .font(.title)
+                .rotationEffect(.degrees(angle))
+                .opacity(dipped ? 0.5 : 1)
+                .frame(width: 56, height: 56)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+        .accessibilityLabel(label)
+    }
 }
