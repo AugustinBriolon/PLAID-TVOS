@@ -981,9 +981,13 @@ extension TMDBService {
         ], language: language, apiKey: apiKey)
 
         let imdbID = detail.external_ids?.imdb_id.flatMap { $0.hasPrefix("tt") ? $0 : nil }
-        let videos = type == .series
+        var videos = type == .series
             ? await fetchEpisodes(tmdbID: tmdbID, imdbID: imdbID, seasons: detail.seasons?.map(\.season_number) ?? [], language: language, apiKey: apiKey)
             : nil
+        // Add-ons number episodes as IMDb does: follow Cinemeta where TMDB splits the seasons differently (ADR 0048).
+        if let tmdbEpisodes = videos, let imdbID {
+            videos = EpisodeNumbering.align(tmdb: tmdbEpisodes, cinemeta: await EpisodeNumbering.cinemetaEpisodes(imdbID: imdbID, session: session))
+        }
         let providersEnabled = await MainActor.run { AppPreferences.shared.showWatchProviders }
         let providers = providersEnabled
             ? await fetchWatchProviders(tmdbID: tmdbID, type: type, region: Self.watchRegion(for: language), apiKey: apiKey)
