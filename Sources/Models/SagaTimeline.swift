@@ -73,6 +73,8 @@ public struct SagaTimeline: Equatable, Sendable {
     public let title: String?
     /// Replaces the collection's overview when that one only covers part of the universe.
     public let overview: String?
+    /// A word on which order to pick, shown under the choice: Star Wars is best discovered in release order.
+    public let advice: String?
     /// « Ordre de l'histoire » for a chronology, « Ordre conseillé » for a recommended first viewing.
     public let storyLabel: String
     /// Where the order comes from, kept for the next update.

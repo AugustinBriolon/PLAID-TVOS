@@ -34,6 +34,12 @@ struct SagaDetailView: View {
                         .frame(height: 360)
                 case .loaded:
                     if story != nil { orderPicker }
+                    if let advice = story?.timeline.advice {
+                        Label(advice, systemImage: "lightbulb")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(Theme.Palette.textSecondary)
+                            .padding(.horizontal, Theme.Spacing.gutter)
+                    }
                     films
                 }
             }

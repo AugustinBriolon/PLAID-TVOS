@@ -258,6 +258,11 @@ struct MobileSagaView: View {
                                 Text(story?.timeline.storyLabel ?? "").tag(SagaOrder.story)
                             }
                             .pickerStyle(.segmented)
+                            if let advice = story?.timeline.advice {
+                                Label(advice, systemImage: "lightbulb")
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.Palette.textSecondary)
+                            }
                         } else {
                             Text("Dans l'ordre de sortie")
                                 .font(.headline)

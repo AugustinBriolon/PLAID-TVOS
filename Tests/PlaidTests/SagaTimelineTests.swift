@@ -38,6 +38,7 @@ struct SagaTimelineTests {
         #expect(matrix?.storyLabel == "Ordre conseillé")
         #expect(matrix?.entries.first?.importance == .essential)
         #expect(matrix?.entries.contains { $0.game != nil } == true)
+        #expect(SagaTimeline.forCollection(10)?.advice?.contains("ordre de sortie") == true)
     }
 
     @Test func assemblesSeasonsGamesAndMissingTitles() {

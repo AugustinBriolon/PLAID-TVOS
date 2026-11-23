@@ -8,6 +8,7 @@ extension SagaTimeline {
             collections: [10],
             title: nil,
             overview: nil,
+            advice: "Première découverte : regardez dans l'ordre de sortie, pour garder intacte la grande révélation de L'Empire contre-attaque.",
             storyLabel: "Ordre de l'histoire",
             source: "StarWars.com, Star Wars Movies and Series Viewing Guide (2026), films only",
             entries: [
@@ -30,6 +31,7 @@ extension SagaTimeline {
             collections: [86311],
             title: "Univers Marvel",
             overview: "Les films, séries et courts métrages de Marvel Studios, des origines de Captain America aux héros d'aujourd'hui.",
+            advice: nil,
             storyLabel: "Ordre de l'histoire",
             source: "marvel.com, See the Complete MCU Timeline on Disney+ (2026-10-22), Netflix series removed",
             entries: [
@@ -108,6 +110,7 @@ extension SagaTimeline {
             collections: [119, 121938],
             title: "La Terre du Milieu",
             overview: "Du Deuxième Âge des Anneaux de pouvoir à la quête de l'Anneau unique, toute la Terre du Milieu adaptée à l'écran.",
+            advice: nil,
             storyLabel: "Ordre de l'histoire",
             source: "Tolkien's Tale of Years (The Lord of the Rings, Appendix B): Second Age, then T.A. 2758, 2941 and 3018",
             entries: [
@@ -126,6 +129,7 @@ extension SagaTimeline {
             collections: [2344],
             title: nil,
             overview: nil,
+            advice: nil,
             storyLabel: "Ordre conseillé",
             source: "Owner's first-viewing order (2026-11-23): Animatrix shorts and games where they carry the story",
             entries: [
@@ -151,6 +155,7 @@ extension SagaTimeline {
             collections: [1241],
             title: nil,
             overview: nil,
+            advice: nil,
             storyLabel: "Ordre de l'histoire",
             source: "Fantastic Beasts (1926–1945) before Harry Potter (1991–1998)",
             entries: [
@@ -172,6 +177,7 @@ extension SagaTimeline {
             collections: [9485],
             title: nil,
             overview: nil,
+            advice: nil,
             storyLabel: "Ordre de l'histoire",
             source: "Tokyo Drift is set after Fast & Furious 6, as Furious 7 shows; Hobbs & Shaw after The Fate of the Furious",
             entries: [
@@ -193,6 +199,7 @@ extension SagaTimeline {
             collections: [84],
             title: nil,
             overview: nil,
+            advice: nil,
             storyLabel: "Ordre de l'histoire",
             source: "Temple of Doom (1935) is set a year before Raiders of the Lost Ark (1936)",
             entries: [
@@ -208,6 +215,7 @@ extension SagaTimeline {
             collections: [8091],
             title: nil,
             overview: nil,
+            advice: nil,
             storyLabel: "Ordre de l'histoire",
             source: "Prometheus (2093), Covenant (2104), Alien (2122), Romulus (2142), Aliens (2179)",
             entries: [
@@ -225,6 +233,7 @@ extension SagaTimeline {
             collections: [131635],
             title: nil,
             overview: nil,
+            advice: nil,
             storyLabel: "Ordre de l'histoire",
             source: "10th Hunger Games, 50th, then the 74th",
             entries: [
@@ -241,6 +250,7 @@ extension SagaTimeline {
             collections: [8945],
             title: nil,
             overview: nil,
+            advice: nil,
             storyLabel: "Ordre de l'histoire",
             source: "Furiosa is set before Fury Road",
             entries: [
@@ -256,6 +266,7 @@ extension SagaTimeline {
             collections: [404609],
             title: nil,
             overview: nil,
+            advice: nil,
             storyLabel: "Ordre de l'histoire",
             source: "Ballerina is set during Chapter 3 – Parabellum, before Chapter 4",
             entries: [

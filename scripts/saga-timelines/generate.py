@@ -84,6 +84,7 @@ def main():
             collections: {universe["collections"]},
             title: {optional("title")},
             overview: {optional("overview")},
+            advice: {optional("advice")},
             storyLabel: {swift_string(universe["storyLabel"])},
             source: {swift_string(universe["source"])},
             entries: [
