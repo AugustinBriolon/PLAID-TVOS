@@ -40,8 +40,22 @@ final class ThumbnailProvider: NSObject {
         cached.min { abs($0 - bucket) < abs($1 - bucket) }
     }
 
+    /// The source link the player opened; previews use the address it redirects to, read once (ADR 0049).
+    @ObservationIgnored private var sourceURL: URL?
+
     func reset(url: URL?) {
-        self.url = url
+        sourceURL = url
+        // No preview until the final address is known: opening the source link again would ask the debrid
+        // service for one more unlock per frame.
+        self.url = nil
+        if let url {
+            Task { [weak self] in
+                let resolved = await LinkResolver.finalURL(of: url)
+                guard let self, self.sourceURL == url else { return }
+                self.url = resolved
+                self.fetchNext()
+            }
+        }
         cache = [:]
         image = nil
         wantedBucket = nil
