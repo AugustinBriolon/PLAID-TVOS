@@ -120,26 +120,34 @@ final class VLCPlayerEngine: NSObject {
         currentTime = target
     }
 
-    /// Switching the audio track makes libVLC drop about 8 video frames while it restarts the decoder
-    /// (measured on Apple TV HD). Doing it while paused turns that stutter into a short, intentional pause.
+    /// libVLC switches tracks on the fly: the new audio decoder starts a second or two after the picture (silence),
+    /// and an embedded subtitle only shows from its next line. Seeking to the current position flushes the decoders, so
+    /// both come back in sync at once. (A fixed 350 ms pause-and-resume used to restart playback before the new audio
+    /// was ready, and restarted it even when the viewer had paused meanwhile.)
     func selectAudio(_ id: Int32) {
         selectedAudioID = id
-        guard player.isPlaying else {
-            player.currentAudioTrackIndex = id
-            return
-        }
-        player.pause()
         player.currentAudioTrackIndex = id
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
-            // A newer switch schedules its own resume.
-            if selectedAudioID == id { player.play() }
-        }
+        resyncAtCurrentPosition()
     }
 
     func selectSubtitle(_ id: Int32) {
         player.currentVideoSubTitleIndex = id
         selectedSubtitleID = id
+        // Turning subtitles off needs no resync.
+        if id >= 0 { resyncAtCurrentPosition() }
+    }
+
+    private var resyncPending = false
+
+    /// One seek for changes made together (the default audio and subtitles at start). The later of libVLC's time and
+    /// ours, so a resume position read before libVLC reports its clock is never lost.
+    private func resyncAtCurrentPosition() {
+        guard player.media != nil, !resyncPending else { return }
+        resyncPending = true
+        Task { @MainActor in
+            resyncPending = false
+            seek(to: max(Double(player.time.intValue) / 1000, currentTime))
+        }
     }
 
     private func refreshTracks() {
