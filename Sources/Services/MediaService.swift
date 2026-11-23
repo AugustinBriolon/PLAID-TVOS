@@ -110,7 +110,12 @@ public struct MediaService: MediaProviding {
             for (index, base) in extensionBaseURLs.enumerated() {
                 group.addTask {
                     let response: StreamsResponse? = try? await get("\(base)/stream/\(type.rawValue)/\(canonicalID).json", timeout: 15)
-                    return (index, response?.streams ?? [])
+                    let streams = (response?.streams ?? []).map { stream in
+                        var tagged = stream
+                        tagged.extensionURL = base
+                        return tagged
+                    }
+                    return (index, streams)
                 }
             }
             var byExtension: [(Int, [StreamItem])] = []

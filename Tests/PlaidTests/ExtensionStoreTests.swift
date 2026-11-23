@@ -45,6 +45,31 @@ struct ExtensionStoreTests {
         #expect(storage.load() == [])
     }
 
+    @Test func downloadsFollowTheAccountAllowlistByWholePathSegment() {
+        let allow = ["https://plaid-tv.pages.dev/demo"]
+        #expect(ExtensionStore.isAllowed("https://plaid-tv.pages.dev/demo", by: allow))
+        #expect(ExtensionStore.isAllowed("https://PLAID-TV.pages.dev/demo/manifest.json", by: allow))
+        #expect(ExtensionStore.isAllowed("https://plaid-tv.pages.dev/demo/sub", by: allow))
+        #expect(!ExtensionStore.isAllowed("https://plaid-tv.pages.dev/demo2", by: allow))
+        #expect(!ExtensionStore.isAllowed("http://plaid-tv.pages.dev/demo", by: allow))
+        #expect(!ExtensionStore.isAllowed("https://evil.example/demo", by: allow))
+        #expect(!ExtensionStore.isAllowed(nil, by: allow))
+        #expect(!ExtensionStore.isAllowed("https://plaid-tv.pages.dev/demo", by: []))
+    }
+
+    @Test func offersDownloadsOnlyWhenAnActiveExtensionIsAllowed() {
+        let (store, _) = makeStore(["https://plaid-tv.pages.dev/demo", "https://other.example/x"])
+        #expect(!store.offersDownloads)
+        store.mirrorDownloadAllowlist(["https://plaid-tv.pages.dev/demo"])
+        #expect(store.offersDownloads)
+        #expect(store.allowsDownload(StreamItem(url: "https://cdn/x.mkv", extensionURL: "https://plaid-tv.pages.dev/demo")))
+        #expect(!store.allowsDownload(StreamItem(url: "https://cdn/y.mkv", extensionURL: "https://other.example/x")))
+        store.toggle("https://plaid-tv.pages.dev/demo")
+        #expect(!store.offersDownloads)
+        store.reset()
+        #expect(store.downloadAllowlist.isEmpty)
+    }
+
     @Test func cleanURLNormalisesManifestLinks() {
         #expect(ExtensionStore.cleanURL("  https://a.io/key/manifest.json/ ") == "https://a.io/key")
     }

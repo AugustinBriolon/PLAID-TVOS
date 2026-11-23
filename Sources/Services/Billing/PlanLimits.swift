@@ -7,53 +7,34 @@ public enum PlaidPlan: String, Codable, Sendable, CaseIterable {
     case ultra
 }
 
-/// Hard caps for a plan.
+/// What a plan includes (ADR 0036). The Worker enforces the device limits; the apps only describe them.
 public struct PlanLimits: Equatable, Sendable {
     public let maxProfiles: Int
-    public let maxTVSessions: Int
-    public let maxBrowserSessions: Int
+    /// Apple TV, iPhone and iPad together. `nil`: no limit.
+    public let maxAppleDevices: Int?
     public let cloudSync: Bool
     public let canRenameDevices: Bool
 
     public static func forPlan(_ plan: PlaidPlan) -> PlanLimits {
         switch plan {
         case .free:
-            PlanLimits(
-                maxProfiles: 1,
-                maxTVSessions: 1,
-                maxBrowserSessions: 1,
-                cloudSync: false,
-                canRenameDevices: false
-            )
+            PlanLimits(maxProfiles: 1, maxAppleDevices: 1, cloudSync: false, canRenameDevices: false)
         case .pro:
-            PlanLimits(
-                maxProfiles: 3,
-                maxTVSessions: 2,
-                maxBrowserSessions: 1,
-                cloudSync: true,
-                canRenameDevices: true
-            )
+            PlanLimits(maxProfiles: 3, maxAppleDevices: 3, cloudSync: true, canRenameDevices: true)
         case .ultra:
-            PlanLimits(
-                maxProfiles: 6,
-                maxTVSessions: 4,
-                maxBrowserSessions: 2,
-                cloudSync: true,
-                canRenameDevices: true
-            )
+            PlanLimits(maxProfiles: 6, maxAppleDevices: nil, cloudSync: true, canRenameDevices: true)
         }
     }
 
     public func canAddProfile(currentCount: Int) -> Bool { currentCount < maxProfiles }
-    public func canOpenTVSession(activeCount: Int) -> Bool { activeCount < maxTVSessions }
-    public func canOpenBrowserSession(activeCount: Int) -> Bool { activeCount < maxBrowserSessions }
 
-    /// How many oldest sessions of a kind to revoke so that opening one more stays within the cap.
-    public func sessionsToRevokeBeforeOpen(activeCount: Int, kind: SessionKind) -> Int {
-        let cap = kind == .tv ? maxTVSessions : maxBrowserSessions
-        let overflow = activeCount + 1 - cap
-        return Swift.max(0, overflow)
+    /// « 1 appareil Apple », « 3 appareils Apple » or « Appareils illimités », as the plans are sold.
+    public var appleDevicesLabel: String {
+        guard let maxAppleDevices else { return "Appareils illimités" }
+        return maxAppleDevices == 1 ? "1 appareil Apple" : "\(maxAppleDevices) appareils Apple"
     }
+
+    public var profilesLabel: String { maxProfiles == 1 ? "1 profil" : "\(maxProfiles) profils" }
 }
 
 public enum SessionKind: String, Codable, Sendable {

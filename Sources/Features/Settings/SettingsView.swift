@@ -334,7 +334,7 @@ struct SettingsView: View {
     private func planSummary(_ plan: PlaidPlan) -> String {
         let limits = PlanLimits.forPlan(plan)
         let sync = limits.cloudSync ? "sync cloud" : "local uniquement"
-        return "\(limits.maxProfiles) profils · \(limits.maxTVSessions) Apple TV · \(limits.maxBrowserSessions) navigateur · \(sync)"
+        return "\(limits.profilesLabel) · \(limits.appleDevicesLabel) · \(sync)"
     }
 
     /// Devices signed in to the account. Read-only here: they are signed out from the online account page.

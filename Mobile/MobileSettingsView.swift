@@ -4,6 +4,8 @@ import SwiftUI
 struct MobileSettingsView: View {
     @Environment(AuthService.self) private var auth
     @Environment(ProfileStore.self) private var profiles
+    @Environment(ExtensionStore.self) private var extensions
+    @Environment(DownloadStore.self) private var downloads
     @Environment(\.dismiss) private var dismiss
     @State private var showsProfiles = false
     @State private var showsPaywall = false
@@ -32,7 +34,7 @@ struct MobileSettingsView: View {
                         Label("Offres et abonnement", systemImage: "sparkles")
                     }
                 }
-                if OfflineDownloads.isOffered {
+                if extensions.offersDownloads || !downloads.downloads.isEmpty {
                     Section {
                         NavigationLink {
                             MobileDownloadsView()

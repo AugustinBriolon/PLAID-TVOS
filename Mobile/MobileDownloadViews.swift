@@ -1,11 +1,5 @@
 import SwiftUI
 
-/// Offline downloads stay hidden in iPhone 1.0: App Review guideline 5.2.3 forbids saving media from third-party
-/// sources. They come back limited to extensions the server allows (ADR 0035). Files already downloaded still play.
-enum OfflineDownloads {
-    static let isOffered = false
-}
-
 /// Confirms audio / subtitle prefs before starting a download (Netflix-style profile prefs).
 struct MobileDownloadConfirmView: View {
     let item: MediaItem

@@ -119,8 +119,8 @@ struct MobileSubscriptionPaywallView: View {
                 Text(priceLabel(plan: plan, product: product))
                     .font(.headline.monospacedDigit())
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                    Label("\(limits.maxProfiles) profil\(limits.maxProfiles > 1 ? "s" : "")", systemImage: "checkmark")
-                    Label("\(limits.maxTVSessions) Apple TV · \(limits.maxBrowserSessions) navigateur", systemImage: "checkmark")
+                    Label(limits.profilesLabel, systemImage: "checkmark")
+                    Label("\(limits.appleDevicesLabel) : Apple TV, iPhone, iPad", systemImage: "checkmark")
                     Label(limits.cloudSync ? "Sync cloud foyer" : "Données locales uniquement", systemImage: "checkmark")
                 }
                 .font(.subheadline)

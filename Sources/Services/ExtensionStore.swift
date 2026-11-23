@@ -65,6 +65,10 @@ public final class ExtensionStore {
     private let defaults: UserDefaults
 
     static let disabledByProfileKey = "extensions.disabledByProfile"
+    static let downloadAllowlistKey = "extensions.downloadAllowlist"
+
+    /// Extension prefixes whose streams may be saved offline (ADR 0037), set by the account.
+    public private(set) var downloadAllowlist: [String]
 
     /// Household plan, shown in Settings.
     public var plan: PlaidPlan = .free
@@ -85,6 +89,37 @@ public final class ExtensionStore {
         let loaded = Self.sanitized(storage.load() ?? [])
         self.urls = loaded
         self.disabledURLs = Self.loadDisabled(for: profileID, urls: loaded, defaults: defaults)
+        self.downloadAllowlist = defaults.stringArray(forKey: Self.downloadAllowlistKey) ?? []
+    }
+
+    public func mirrorDownloadAllowlist(_ remote: [String]) {
+        guard remote != downloadAllowlist else { return }
+        downloadAllowlist = remote
+        defaults.set(remote, forKey: Self.downloadAllowlistKey)
+    }
+
+    /// Whether this stream may be saved offline: it came from an allowed extension.
+    public func allowsDownload(_ stream: StreamItem) -> Bool {
+        Self.isAllowed(stream.extensionURL, by: downloadAllowlist)
+    }
+
+    /// At least one of the profile's extensions allows downloads: the "Télécharger" entries are worth showing.
+    public var offersDownloads: Bool {
+        activeURLs.contains { Self.isAllowed($0, by: downloadAllowlist) }
+    }
+
+    /// https only; the prefix matches whole path segments, so `/demo` does not allow `/demo2`.
+    nonisolated static func isAllowed(_ extensionURL: String?, by allowlist: [String]) -> Bool {
+        guard let extensionURL, let target = segmentKey(extensionURL) else { return false }
+        return allowlist.contains { prefix in
+            guard let base = segmentKey(prefix) else { return false }
+            return target == base || target.hasPrefix(base + "/")
+        }
+    }
+
+    private nonisolated static func segmentKey(_ raw: String) -> String? {
+        guard let url = URL(string: cleanURL(raw)), url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else { return nil }
+        return host + url.path
     }
 
     /// Same pattern as `LibraryStore.switchProfile`: reload this profile's enable/disable set.
@@ -124,6 +159,8 @@ public final class ExtensionStore {
         urls = []
         plan = .free
         disabledURLs = []
+        downloadAllowlist = []
+        defaults.removeObject(forKey: Self.downloadAllowlistKey)
         storage.save(urls)
         defaults.removeObject(forKey: Self.disabledByProfileKey)
     }

@@ -107,6 +107,7 @@ public final class CloudSyncEngine {
               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let remote = json["addons"] as? [String] else { return }
         extensions.mirror(remote)
+        extensions.mirrorDownloadAllowlist(json["downloadAllowlist"] as? [String] ?? [])
     }
 
     // MARK: - Pull (Téléchargement des données distantes)

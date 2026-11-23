@@ -171,8 +171,8 @@ struct SubscriptionPaywallView: View {
                     .monospacedDigit()
 
                 VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                    featureRow("\(limits.maxProfiles) profil\(limits.maxProfiles > 1 ? "s" : "")")
-                    featureRow("\(limits.maxTVSessions) Apple TV · \(limits.maxBrowserSessions) navigateur")
+                    featureRow(limits.profilesLabel)
+                    featureRow("\(limits.appleDevicesLabel) : Apple TV, iPhone, iPad")
                     featureRow(limits.cloudSync ? "Sync cloud foyer" : "Données locales uniquement")
                     featureRow(limits.canRenameDevices ? "Renommer les appareils" : "Noms appareils fixes")
                 }

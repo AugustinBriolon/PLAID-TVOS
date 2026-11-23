@@ -126,7 +126,7 @@ struct MobileStreamsView: View {
                         .buttonStyle(.borderedProminent)
                         .tint(Theme.Palette.textPrimary)
                         .foregroundStyle(Theme.Palette.canvas)
-                        if let onDownload {
+                        if let onDownload, extensions.allowsDownload(stream) {
                             Button("Télécharger", systemImage: "arrow.down.circle") {
                                 onDownload(stream)
                             }

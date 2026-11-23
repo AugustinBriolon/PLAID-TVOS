@@ -76,11 +76,12 @@ struct MobileDetailView: View {
                 videoID: target.videoID,
                 title: target.title,
                 initialStreams: model.prefetchedStreams(for: target.videoID),
-                onDownload: OfflineDownloads.isOffered ? { stream in
+                // The sheet shows "Télécharger" only on streams from allowed extensions (ADR 0037).
+                onDownload: { stream in
                     downloadTarget = target
                     downloadStream = stream
                     sourcePicker = nil
-                } : nil,
+                },
                 onSelect: { stream in
                     pickedStream = (target, stream)
                 }
@@ -187,7 +188,7 @@ struct MobileDetailView: View {
                     Button(sourcesButtonTitle, systemImage: "list.bullet") {
                         openSources(video: resume?.video, title: summary.name)
                     }
-                    if summary.type == .movie, OfflineDownloads.isOffered {
+                    if summary.type == .movie, extensions.offersDownloads {
                         Button("Télécharger", systemImage: "arrow.down.circle") {
                             openSources(video: resume?.video, title: summary.name)
                         }
@@ -309,7 +310,7 @@ struct MobileDetailView: View {
                         Button("Choisir une source", systemImage: "list.bullet") {
                             openSources(video: episode, title: "\(summary.name) · \(episode.code)")
                         }
-                        if OfflineDownloads.isOffered {
+                        if extensions.offersDownloads {
                             Button("Télécharger", systemImage: "arrow.down.circle") {
                                 openSources(video: episode, title: "\(summary.name) · \(episode.code)")
                             }

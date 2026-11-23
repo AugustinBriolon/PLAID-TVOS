@@ -47,11 +47,14 @@ public struct StreamItem: Codable, Identifiable, Hashable, Sendable {
     public let fileIdx: Int?
     public let externalUrl: String?
     public let behaviorHints: StreamBehaviorHints?
+    /// The extension this stream came from, set by `MediaService` (absent from the extension's own JSON).
+    /// Downloads are offered only for allowed extensions (ADR 0037).
+    public var extensionURL: String?
 
     public init(
         name: String? = nil, title: String? = nil, description: String? = nil, url: String? = nil,
         infoHash: String? = nil, fileIdx: Int? = nil, externalUrl: String? = nil,
-        behaviorHints: StreamBehaviorHints? = nil
+        behaviorHints: StreamBehaviorHints? = nil, extensionURL: String? = nil
     ) {
         self.name = name
         self.title = title
@@ -61,6 +64,7 @@ public struct StreamItem: Codable, Identifiable, Hashable, Sendable {
         self.fileIdx = fileIdx
         self.externalUrl = externalUrl
         self.behaviorHints = behaviorHints
+        self.extensionURL = extensionURL
     }
 
     /// Stable across renders and extensions: the same source always yields the same id.
