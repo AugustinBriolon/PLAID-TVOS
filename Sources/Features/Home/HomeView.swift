@@ -139,6 +139,7 @@ struct HomeView: View {
                 .focused($focused, equals: "resume-\(entry.item.id)")
                 // Long press on the clickpad.
                 .contextMenu {
+                    Button("Voir la fiche", systemImage: "info.circle") { path.append(entry.item) }
                     Button("Retirer de Reprendre la lecture", systemImage: "xmark.circle", role: .destructive) {
                         removeContinueWatching(entry, from: resumable)
                     }

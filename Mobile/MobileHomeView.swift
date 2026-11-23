@@ -143,6 +143,7 @@ struct MobileContinueShelf: View {
     let entries: [PlaybackProgress]
     let onPlay: (PlaybackProgress) -> Void
     var onRemove: ((PlaybackProgress) -> Void)?
+    @Environment(\.openTitle) private var openTitle
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
@@ -160,6 +161,7 @@ struct MobileContinueShelf: View {
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
+                                Button("Voir la fiche", systemImage: "info.circle") { openTitle?(entry.item) }
                                 Button("Retirer de Reprendre la lecture", systemImage: "xmark.circle", role: .destructive) {
                                     onRemove?(entry)
                                 }
