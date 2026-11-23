@@ -64,6 +64,7 @@ final class VLCPlayerEngine: NSObject {
         let line = "### \(stamp) \(text) | \(audioSessionSummary())"
         debugLogHandle?.write(Data((line + "\n").utf8))
         print(line)
+        fflush(stdout) // a console capture reads a pipe: without this, a few lines wait in the buffer forever
     }
 
     private static func audioSessionSummary() -> String {
@@ -81,9 +82,25 @@ final class VLCPlayerEngine: NSObject {
     /// libVLC is still buffering. Each step is marked in the libVLC log.
     private func runDebugPauseScript() {
         let mode = ProcessInfo.processInfo.environment["PLAID_DEBUG_PAUSE_TEST"]
-        guard mode == "1" || mode == "2" || mode == "3" else { return }
+        guard mode == "1" || mode == "2" || mode == "3" || mode == "4" else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(8))
+            if mode == "4" {
+                // `=4`: three +10 s skips, each timed until the clock runs again past its target.
+                for round in 1...3 {
+                    let target = currentTime + 10
+                    let start = Date()
+                    seek(to: target)
+                    var resumed: Double?
+                    for _ in 0..<120 {
+                        try? await Task.sleep(for: .milliseconds(50))
+                        if currentTime > target + 0.2 { resumed = Date().timeIntervalSince(start); break }
+                    }
+                    Self.debugMark("SKIP \(round): playing again after \(resumed.map { String(format: "%.2f", $0) } ?? ">6") s")
+                    try? await Task.sleep(for: .seconds(3))
+                }
+                return
+            }
             if mode == "3" {
                 // `=3`: switch to the other audio track and mark the clock every 500 ms for 8 s.
                 let other = audioTracks.first { $0.id >= 0 && $0.id != selectedAudioID }
@@ -169,6 +186,12 @@ final class VLCPlayerEngine: NSObject {
         currentURL = url
         let media = VLCMedia(url: url)
         media.addOption(":network-caching=\(Self.effectiveNetworkCaching)")
+        #if DEBUG
+        // `PLAID_DEBUG_MEDIA_OPTIONS=":a,:b"`: extra libVLC options, to compare settings on the same film.
+        for option in (ProcessInfo.processInfo.environment["PLAID_DEBUG_MEDIA_OPTIONS"] ?? "").split(separator: ",") {
+            media.addOption(String(option))
+        }
+        #endif
         probe.opened(at: Date())
         if let seconds, seconds > 0 { media.addOption(":start-time=\(Int(seconds))") }
         currentTime = seconds ?? 0
