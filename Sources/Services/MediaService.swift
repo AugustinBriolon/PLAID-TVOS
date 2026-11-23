@@ -33,6 +33,8 @@ public protocol MediaProviding: Sendable {
     func fetchByNetwork(networkID: Int, language: String, page: Int) async -> DiscoverPage
     func fetchCollection(collectionID: Int, language: String) async -> SagaCollection?
     func fetchCuratedTitles(tmdbIDs: [Int], type: MediaType, language: String) async -> [MediaItem]
+    /// Films, series, people and studios for one query (ADR 0046).
+    func searchAll(query: String) async throws -> SearchResults
 }
 
 public extension MediaProviding {
@@ -58,6 +60,13 @@ public extension MediaProviding {
     }
     func fetchCollection(collectionID: Int, language: String) async -> SagaCollection? { nil }
     func fetchCuratedTitles(tmdbIDs: [Int], type: MediaType, language: String) async -> [MediaItem] { [] }
+
+    /// Films then series from the per-type search, for services without a combined one.
+    func searchAll(query: String) async throws -> SearchResults {
+        async let movies = searchCatalog(type: .movie, query: query)
+        async let series = searchCatalog(type: .series, query: query)
+        return SearchResults(titles: try await movies + series)
+    }
 }
 
 public struct MediaService: MediaProviding {
@@ -77,6 +86,44 @@ public struct MediaService: MediaProviding {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         return try await tmdbService.search(type: type, query: trimmed, language: await language(), apiKey: AppPreferences.tmdbApiKey)
+    }
+
+    public func searchAll(query: String) async throws -> SearchResults {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return SearchResults() }
+        let language = await language()
+        let key = AppPreferences.tmdbApiKey
+        async let multi = tmdbService.searchMulti(query: term, language: language, apiKey: key)
+        // A failed studio search must not hide the titles.
+        async let companies = (try? tmdbService.searchCompanies(query: term, language: language, apiKey: key)) ?? []
+        let found = try await multi
+        let studios = await companies
+        var results = SearchResults(titles: found.titles, people: found.people, studios: Array(studios.prefix(10)))
+        if let person = SearchResults.namedPerson(term, people: found.people, firstResultIsPerson: found.firstIsPerson),
+           let personID = Int(person.member.id),
+           let detail = await fetchPerson(personID: personID, language: language) {
+            let lead = switch person.department {
+            case "Directing": "Réalisé par"
+            case "Writing": "Écrit par"
+            default: "Avec"
+            }
+            // A director's spotlight is what they directed or created, not where they appeared.
+            let credits = person.department == "Directing"
+                ? detail.credits.filter { ["Réalisation", "Création"].contains($0.character ?? "") }
+                : detail.credits
+            let works = credits.prefix(30).map { credit in
+                MediaItem(id: credit.id, name: credit.title, type: credit.type,
+                          poster: credit.posterPath.map { "https://image.tmdb.org/t/p/w500\($0)" },
+                          background: credit.backdropPath.map { "https://image.tmdb.org/t/p/w1280\($0)" },
+                          releaseInfo: credit.releaseDate.flatMap { $0.count >= 4 ? String($0.prefix(4)) : nil })
+            }
+            results.spotlight = .init(title: "\(lead) \(person.member.name)", person: person.member, works: Array(works))
+        } else if let studio = SearchResults.namedStudio(term, studios: studios, titles: found.titles),
+                  case .company(let companyID) = studio.querySource {
+            let page = await fetchByCompany(companyID: companyID, language: language, page: 1)
+            results.spotlight = .init(title: studio.name, studio: studio, works: page.items)
+        }
+        return results
     }
 
     public func fetchDetails(type: MediaType, id: String) async throws -> MediaDetail {

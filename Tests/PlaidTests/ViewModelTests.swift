@@ -177,6 +177,12 @@ struct SearchViewModelTests {
         await model.waitForPendingSearch()
         #expect(model.movies.map(\.id) == ["m"])
         #expect(model.series.map(\.id) == ["s"])
+        // « Tout » mixes them, the filters split them.
+        #expect(model.shownTitles.map(\.id) == ["m", "s"])
+        model.filter = .series
+        #expect(model.shownTitles.map(\.id) == ["s"])
+        model.filter = .people
+        #expect(model.shownTitles.isEmpty)
         model.query = "  "
         #expect(!model.hasResults)
         #expect(model.state == .idle)

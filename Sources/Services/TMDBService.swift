@@ -49,6 +49,30 @@ private struct TMDBMovieItem: Decodable {
     }
 }
 
+/// One result of `search/multi`: a film, a series or a person.
+private struct TMDBMultiItem: Decodable {
+    let id: Int
+    let media_type: String?
+    let title: String?
+    let original_title: String?
+    let name: String?
+    let original_name: String?
+    let overview: String?
+    let poster_path: String?
+    let backdrop_path: String?
+    let release_date: String?
+    let first_air_date: String?
+    let vote_average: Double?
+    let profile_path: String?
+    let known_for_department: String?
+}
+
+private struct TMDBCompanyItem: Decodable {
+    let id: Int
+    let name: String
+    let logo_path: String?
+}
+
 private struct TMDBTVItem: Decodable {
     let id: Int
     let name: String?
@@ -198,6 +222,8 @@ private struct TMDBPersonCreditItem: Decodable {
     let vote_count: Int?
     let popularity: Double?
     let overview: String?
+    /// Series only: how many episodes the person is in.
+    let episode_count: Int?
 }
 
 private struct TMDBExternalIDsResponse: Decodable {
@@ -456,7 +482,11 @@ public struct TMDBService: Sendable {
             return nil
         }
 
-        let acted = person.combined_credits?.cast ?? []
+        // Talk shows and award ceremonies list a guest as « Self »: not part of anyone's work.
+        // A series counts when the person is in more than a couple of episodes: one-episode guest roles are cameos.
+        let acted = (person.combined_credits?.cast ?? []).filter {
+            !Self.isSelfAppearance($0.character) && ($0.media_type != "tv" || ($0.episode_count ?? 0) > Self.guestEpisodeLimit)
+        }
         let directed = (person.combined_credits?.crew ?? []).filter { Self.directorLabel(job: $0.job) != nil }
         // A title someone both directed and played in is listed once, under their main trade.
         let rawCredits = person.known_for_department == "Directing" ? directed + acted : acted + directed
@@ -887,6 +917,45 @@ extension TMDBService {
         return try await fetchItems("discover/\(Self.path(for: type))", type: type, query: query, language: language, apiKey: apiKey)
     }
 
+    /// `search/multi` (ADR 0046): films and series in TMDB's order of relevance, the people it matched, and whether
+    /// a person came first.
+    public func searchMulti(query: String, language: String, apiKey: String) async throws
+        -> (titles: [MediaItem], people: [SearchPerson], firstIsPerson: Bool) {
+        let page: TMDBPageResponse<TMDBMultiItem> = try await getJSON("search/multi", query: ["query": query, "include_adult": "false"],
+                                                                      language: language, apiKey: apiKey)
+        var titles: [MediaItem] = []
+        var people: [SearchPerson] = []
+        for item in page.results {
+            switch item.media_type {
+            case "movie":
+                titles.append(TMDBMovieItem(id: item.id, title: item.title, original_title: item.original_title, overview: item.overview,
+                                            poster_path: item.poster_path, backdrop_path: item.backdrop_path,
+                                            release_date: item.release_date, vote_average: item.vote_average).toMediaItem())
+            case "tv":
+                titles.append(TMDBTVItem(id: item.id, name: item.name, original_name: item.original_name, overview: item.overview,
+                                         poster_path: item.poster_path, backdrop_path: item.backdrop_path,
+                                         first_air_date: item.first_air_date, vote_average: item.vote_average).toMediaItem())
+            case "person":
+                guard let name = item.name else { continue }
+                let photo = item.profile_path.map { "https://image.tmdb.org/t/p/w276_and_h350_face\($0)" }
+                people.append(SearchPerson(member: CastMember(id: "\(item.id)", name: name, photo: photo), department: item.known_for_department))
+            default:
+                continue
+            }
+        }
+        return (titles, people, page.results.first?.media_type == "person")
+    }
+
+    /// `search/company`: studios and producers, as hubs that open their catalog page.
+    public func searchCompanies(query: String, language: String, apiKey: String) async throws -> [BrandHub] {
+        let page: TMDBPageResponse<TMDBCompanyItem> = try await getJSON("search/company", query: ["query": query], language: language, apiKey: apiKey)
+        return page.results.map { company in
+            BrandHub(id: "company-\(company.id)", name: company.name, subtitle: "Studio", category: .studio,
+                     querySource: .company(company.id), type: .movie, accentColorHex: "#FFFFFF", systemSymbol: "building.2",
+                     logoPath: company.logo_path)
+        }
+    }
+
     public func search(type: MediaType, query: String, language: String, apiKey: String) async throws -> [MediaItem] {
         try await fetchItems("search/\(Self.path(for: type))", type: type, query: ["query": query, "include_adult": "false"], language: language, apiKey: apiKey)
     }
@@ -936,6 +1005,16 @@ extension TMDBService {
     }
 
     /// French credit label for a directing job, nil for any other crew job.
+    /// At most this many episodes of a series is a guest role.
+    static let guestEpisodeLimit = 2
+
+    /// « Self », « Himself », « Self - Guest », « Lui-même »: a person appearing as themself.
+    static func isSelfAppearance(_ character: String?) -> Bool {
+        guard let character else { return false }
+        let folded = character.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        return ["self", "himself", "herself", "themselves", "themself", "lui-meme", "elle-meme"].contains { folded.hasPrefix($0) }
+    }
+
     static func directorLabel(job: String?) -> String? {
         switch job?.lowercased() {
         case "director", "series director": "Réalisation"

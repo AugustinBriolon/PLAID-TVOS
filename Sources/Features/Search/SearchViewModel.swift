@@ -1,15 +1,24 @@
 import Foundation
 import Observation
 
-/// Debounced live search over movies and series; a newer query always wins.
+/// What the results show (ADR 0046).
+enum SearchFilter: String, CaseIterable, Identifiable {
+    case all = "Tout"
+    case movies = "Films"
+    case series = "Séries"
+    case people = "Personnes"
+    var id: Self { self }
+}
+
+/// Debounced live search over films, series, people and studios; a newer query always wins.
 @MainActor
 @Observable
 final class SearchViewModel {
     var query = "" {
         didSet { if query != oldValue { scheduleSearch() } }
     }
-    private(set) var movies: [MediaItem] = []
-    private(set) var series: [MediaItem] = []
+    var filter: SearchFilter = .all
+    private(set) var results = SearchResults()
     private(set) var suggestions: [MediaItem] = []
     private(set) var state: LoadState = .idle
 
@@ -23,7 +32,30 @@ final class SearchViewModel {
     }
 
     var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    var hasResults: Bool { !movies.isEmpty || !series.isEmpty }
+    var hasResults: Bool { !results.isEmpty }
+    var movies: [MediaItem] { results.titles.filter { $0.type == .movie } }
+    var series: [MediaItem] { results.titles.filter { $0.type == .series } }
+
+    /// The titles the filter keeps, films and series mixed for « Tout ».
+    var shownTitles: [MediaItem] {
+        switch filter {
+        case .all: results.titles
+        case .movies: movies
+        case .series: series
+        case .people: []
+        }
+    }
+
+    /// The spotlight's works the filter keeps; « Personnes » keeps none.
+    var shownSpotlightWorks: [MediaItem] {
+        guard let works = results.spotlight?.works else { return [] }
+        switch filter {
+        case .all: return works
+        case .movies: return works.filter { $0.type == .movie }
+        case .series: return works.filter { $0.type == .series }
+        case .people: return []
+        }
+    }
 
     func loadSuggestions() async {
         guard suggestions.isEmpty else { return }
@@ -39,8 +71,7 @@ final class SearchViewModel {
         searchTask?.cancel()
         let term = trimmedQuery
         guard !term.isEmpty else {
-            movies = []
-            series = []
+            results = SearchResults()
             state = .idle
             return
         }
@@ -53,22 +84,14 @@ final class SearchViewModel {
 
     private func search(_ term: String) async {
         state = .loading
-        async let movieResults = Result { try await service.searchCatalog(type: .movie, query: term) }
-        async let seriesResults = Result { try await service.searchCatalog(type: .series, query: term) }
-        let (foundMovies, foundSeries) = await (movieResults, seriesResults)
-        guard !Task.isCancelled, term == trimmedQuery else { return }
-        movies = (try? foundMovies.get()) ?? []
-        series = (try? foundSeries.get()) ?? []
-        if case .failure(let error) = foundMovies, case .failure = foundSeries {
-            state = .failure(error)
-        } else {
+        do {
+            let found = try await service.searchAll(query: term)
+            guard !Task.isCancelled, term == trimmedQuery else { return }
+            results = found
             state = .loaded
+        } catch {
+            guard !Task.isCancelled, term == trimmedQuery else { return }
+            state = .failure(error)
         }
-    }
-}
-
-private extension Result where Failure == Error {
-    init(catching body: () async throws -> Success) async {
-        do { self = .success(try await body()) } catch { self = .failure(error) }
     }
 }

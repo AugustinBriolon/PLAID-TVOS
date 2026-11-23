@@ -186,9 +186,13 @@ struct MobileSearchView: View {
             LazyVStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 if model.trimmedQuery.isEmpty {
                     section("Suggestions", model.suggestions)
-                } else {
-                    section("Films", model.movies)
-                    section("Séries", model.series)
+                } else if model.hasResults {
+                    Picker("Afficher", selection: $model.filter) {
+                        ForEach(SearchFilter.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, Theme.Spacing.m)
+                    found
                 }
             }
         }
@@ -197,9 +201,61 @@ struct MobileSearchView: View {
                 ContentUnavailableView.search(text: model.trimmedQuery)
             }
         }
-        .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Films, séries")
+        .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Films, séries, acteurs, studios")
         .navigationTitle(AppTab.search.title)
         .task { await model.loadSuggestions() }
+    }
+
+    /// The person or studio the query names first, then the titles, then the people and studios it matched (ADR 0046).
+    @ViewBuilder
+    private var found: some View {
+        if let spotlight = model.results.spotlight, !model.shownSpotlightWorks.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                if let person = spotlight.person {
+                    PersonLink(member: person, context: "search-spotlight", diameter: 56) {
+                        RemoteImage(url: person.photoURL, maxPixel: 200, placeholderSymbol: "person.fill")
+                            .frame(width: 56, height: 56)
+                            .clipShape(Circle())
+                    } caption: { EmptyView() }
+                    .padding(.horizontal, Theme.Spacing.m)
+                } else if let studio = spotlight.studio {
+                    NavigationLink(value: studio) { MobileHubCard(hub: studio) }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, Theme.Spacing.m)
+                }
+                section(spotlight.studio == nil ? spotlight.title : "Films \(spotlight.title)", model.shownSpotlightWorks)
+            }
+        }
+        section(model.results.spotlight == nil ? model.filter == .all ? "Films et séries" : model.filter.rawValue : "Autres résultats",
+                model.shownTitles)
+        if model.filter == .all || model.filter == .people, !model.results.people.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text("Personnes").font(.headline).padding(.horizontal, Theme.Spacing.m)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: Theme.Spacing.m) {
+                        ForEach(model.results.people) { person in
+                            PersonLink(member: person.member, context: "search", diameter: 72) {
+                                RemoteImage(url: person.member.photoURL, maxPixel: 300, placeholderSymbol: "person.fill")
+                                    .frame(width: 72, height: 72)
+                                    .clipShape(Circle())
+                            } caption: {
+                                Text(person.member.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.Palette.textPrimary)
+                                if let role = person.role {
+                                    Text(role).font(.caption2).foregroundStyle(Theme.Palette.textTertiary)
+                                }
+                            }
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                            .frame(width: 84)
+                        }
+                    }
+                    .padding(.horizontal, Theme.Spacing.m)
+                }
+            }
+        }
+        if model.filter == .all, model.results.spotlight?.studio == nil, !model.results.studios.isEmpty {
+            MobileHubShelf(title: "Studios", hubs: model.results.studios)
+        }
     }
 
     @ViewBuilder

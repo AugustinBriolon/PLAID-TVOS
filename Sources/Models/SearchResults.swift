@@ -1,0 +1,88 @@
+import Foundation
+
+/// A person TMDB's search matched, with the trade they are known for.
+public struct SearchPerson: Identifiable, Hashable, Sendable {
+    public let member: CastMember
+    /// TMDB's `known_for_department`: "Acting", "Directing", "Writing"…
+    public let department: String?
+    public var id: String { member.id }
+
+    public init(member: CastMember, department: String?) {
+        self.member = member
+        self.department = department
+    }
+
+    /// « Réalisation », « Scénario », « Acteur·rice »… shown under the name.
+    public var role: String? {
+        switch department {
+        case "Directing": "Réalisation"
+        case "Writing": "Scénario"
+        case "Acting": "Interprétation"
+        case "Production": "Production"
+        case .some(let other): other
+        case nil: nil
+        }
+    }
+}
+
+/// What one search found (ADR 0046): films and series together in TMDB's order of relevance, the people and studios
+/// it matched, and — when the query names someone or a studio — their works in front.
+public struct SearchResults: Sendable, Equatable {
+    /// The person or studio the query names, with what they made.
+    public struct Spotlight: Sendable, Equatable {
+        public let title: String
+        public let person: CastMember?
+        public let studio: BrandHub?
+        public let works: [MediaItem]
+
+        public init(title: String, person: CastMember? = nil, studio: BrandHub? = nil, works: [MediaItem]) {
+            self.title = title
+            self.person = person
+            self.studio = studio
+            self.works = works
+        }
+    }
+
+    public var titles: [MediaItem]
+    public var people: [SearchPerson]
+    public var studios: [BrandHub]
+    public var spotlight: Spotlight?
+
+    public init(titles: [MediaItem] = [], people: [SearchPerson] = [], studios: [BrandHub] = [], spotlight: Spotlight? = nil) {
+        self.titles = titles
+        self.people = people
+        self.studios = studios
+        self.spotlight = spotlight
+    }
+
+    public var isEmpty: Bool { titles.isEmpty && people.isEmpty && studios.isEmpty && spotlight == nil }
+
+    /// Case and accent folded, so « bong joon-ho » finds « Bong Joon-ho ».
+    public static func fold(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "fr_FR"))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The person the query names: their name typed in full, or the first result of the search when the query is
+    /// the start of their name (« tom han »).
+    public static func namedPerson(_ query: String, people: [SearchPerson], firstResultIsPerson: Bool) -> SearchPerson? {
+        let wanted = fold(query)
+        guard wanted.count >= 3 else { return nil }
+        if let exact = people.first(where: { fold($0.member.name) == wanted }) { return exact }
+        guard firstResultIsPerson, let first = people.first, wanted.count >= 4, fold(first.member.name).hasPrefix(wanted) else { return nil }
+        return first
+    }
+
+    /// The studio the query names: « pixar », « a24 », or the start of a longer name (« warner » for « Warner Bros. »).
+    /// A title of that name wins: « Dune » is the film, not a studio called « Dùne ».
+    public static func namedStudio(_ query: String, studios: [BrandHub], titles: [MediaItem]) -> BrandHub? {
+        let wanted = fold(query)
+        guard wanted.count >= 3 else { return nil }
+        let namesATitle = titles.contains { title in
+            let name = fold(title.name)
+            return name == wanted || name.hasPrefix(wanted + " ") || name.hasPrefix(wanted + ":")
+        }
+        guard !namesATitle else { return nil }
+        return studios.first { fold($0.name) == wanted } ?? studios.first { fold($0.name).hasPrefix(wanted + " ") }
+    }
+}

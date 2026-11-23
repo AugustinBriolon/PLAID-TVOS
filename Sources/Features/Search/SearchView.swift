@@ -26,9 +26,10 @@ struct SearchView: View {
                 .scrollIndicators(.hidden)
             }
             .opensRailOnExit(when: path.isEmpty)
-            .searchable(text: $model.query, prompt: "Films, séries…")
+            .searchable(text: $model.query, prompt: "Films, séries, acteurs, studios…")
             .navigationDestination(for: MediaItem.self) { DetailView(item: $0) }
             .navigationDestination(for: CastMember.self) { PersonDetailView(member: $0) }
+            .navigationDestination(for: BrandHub.self) { HubCatalogView(hub: $0) }
         }
         .task { await model.loadSuggestions() }
         .onChange(of: path.count) { _, count in atRoot = count == 0 }
@@ -46,8 +47,8 @@ struct SearchView: View {
                 StateView(kind: .error(message) { model.query = model.query + "" }).frame(height: 500)
             default:
                 if model.hasResults {
-                    if !model.movies.isEmpty { PosterGrid(title: "Films", items: model.movies) }
-                    if !model.series.isEmpty { PosterGrid(title: "Séries", items: model.series) }
+                    filterPills
+                    found
                 } else {
                     StateView(kind: .empty(
                         symbol: "magnifyingglass",
@@ -56,6 +57,51 @@ struct SearchView: View {
                     ))
                     .frame(height: 500)
                 }
+            }
+        }
+    }
+
+    /// Tout · Films · Séries · Personnes, the chosen one filled (ADR 0046).
+    private var filterPills: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            ForEach(SearchFilter.allCases) { choice in
+                Button(choice.rawValue) { model.filter = choice }
+                    .buttonStyle(PillButtonStyle(kind: choice == model.filter ? .primary : .secondary))
+                    .accessibilityAddTraits(choice == model.filter ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.gutter)
+        .focusSection()
+    }
+
+    /// The person or studio the query names first, then the titles, then the people and studios it matched.
+    @ViewBuilder
+    private var found: some View {
+        if let spotlight = model.results.spotlight, !model.shownSpotlightWorks.isEmpty {
+            if let studio = spotlight.studio {
+                ShelfRow(spotlight.title, items: [studio]) { hub in
+                    NavigationLink(value: hub) { BrandHubCard(hub: hub) }
+                        .buttonStyle(CardFocusStyle(showsRing: true))
+                }
+            }
+            PosterGrid(title: spotlight.studio == nil ? spotlight.title : "Films \(spotlight.title)", items: model.shownSpotlightWorks)
+        }
+        if !model.shownTitles.isEmpty {
+            PosterGrid(title: model.results.spotlight == nil ? model.filter == .all ? "Films et séries" : model.filter.rawValue : "Autres résultats",
+                       items: model.shownTitles)
+        }
+        if model.filter == .all || model.filter == .people, !model.results.people.isEmpty {
+            ShelfRow("Personnes", items: model.results.people) { person in
+                NavigationLink(value: person.member) {
+                    CastCard(member: CastMember(id: person.member.id, name: person.member.name, character: person.role, photo: person.member.photo))
+                }
+                .buttonStyle(PlainFocusStyle())
+            }
+        }
+        if model.filter == .all, model.results.spotlight?.studio == nil, !model.results.studios.isEmpty {
+            ShelfRow("Studios", items: model.results.studios) { hub in
+                NavigationLink(value: hub) { BrandHubCard(hub: hub) }
+                    .buttonStyle(CardFocusStyle(showsRing: true))
             }
         }
     }
