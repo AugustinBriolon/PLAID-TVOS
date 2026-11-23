@@ -45,7 +45,7 @@ targets:
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.h6245.plaid
       GENERATE_INFOPLIST_FILE: YES
-      MARKETING_VERSION: 1.1
+      MARKETING_VERSION: 1.2
       ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
       ENABLE_BITCODE: NO
   PlaidTopShelf:
@@ -74,7 +74,7 @@ targets:
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.h6245.plaid.topshelf
       GENERATE_INFOPLIST_FILE: YES
-      MARKETING_VERSION: 1.1
+      MARKETING_VERSION: 1.2
   # iPhone and iPad (multi-platform brief, phases 2-3): the models, services and view models of the Apple TV
   # app are compiled into this target as they are, the way the Top Shelf extension shares them; views are its own.
   PlaidMobile:
@@ -128,7 +128,7 @@ targets:
       # Same identifier as the Apple TV app: one App Store record, one purchase for every Apple screen.
       PRODUCT_BUNDLE_IDENTIFIER: com.h6245.plaid
       GENERATE_INFOPLIST_FILE: YES
-      MARKETING_VERSION: "1.0"
+      MARKETING_VERSION: "1.1"
       CURRENT_PROJECT_VERSION: "2"
       TARGETED_DEVICE_FAMILY: "1,2"
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
