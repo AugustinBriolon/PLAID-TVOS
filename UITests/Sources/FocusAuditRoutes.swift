@@ -242,6 +242,29 @@ final class FocusAuditRoutes: XCTestCase {
         sweep(.up, 3)
     }
 
+    /// The pricing page: opens on the buy button, the offers above take the focus and the choice (ADR 0050).
+    func testRoute14Paywall() {
+        launch(nil, route: "tarifs", extra: ["-plaidDebugPaywall", "YES"])
+        sleep(3)
+        // Down to the offers, then across them: the focused one becomes the chosen one.
+        var presses = 0
+        while !(focus()?.label.hasPrefix("Ultra") ?? false), presses < 4 {
+            press(.down)
+            presses += 1
+        }
+        press(.right)
+        sleep(1)
+        shot("tarifs-pro")
+        press(.right)
+        sleep(1)
+        shot("tarifs-free")
+        press(.down)
+        shot("tarifs-bouton")
+        log("BUY", focus()?.label ?? "-")
+        sweep(.up, 2)
+        shot("tarifs-periode")
+    }
+
     /// A search that names a director: the filter pills, then his works first (ADR 0046).
     func testRoute13SearchResults() {
         launch("search", route: "resultats", extra: ["-plaidDebugSearch", "Christopher Nolan"])

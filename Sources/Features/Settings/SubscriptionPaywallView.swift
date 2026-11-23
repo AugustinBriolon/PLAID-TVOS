@@ -1,7 +1,9 @@
 import StoreKit
 import SwiftUI
 
-/// Full-screen Free / Pro / Ultra comparison and purchase (tvOS couch UI).
+/// Full-screen Free / Pro / Ultra for the Apple TV (ADR 0050): the focused offer is the chosen one, and one red
+/// button under the cards buys it. The cards arrive in a cascade, the period highlight slides, prices roll, the
+/// chosen card takes Plaid's red. Reduce Motion keeps fades only.
 struct SubscriptionPaywallView: View {
     @Environment(AuthService.self) private var auth
     @Environment(EntitlementStore.self) private var entitlements
@@ -11,58 +13,60 @@ struct SubscriptionPaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var period: BillingPeriod = .monthly
+    @State private var period: BillingPeriod = .yearly
+    @State private var selected: PlaidPlan = .ultra
     @State private var appeared = false
     @FocusState private var focus: PaywallFocus?
+    @Namespace private var periodPill
 
     private enum BillingPeriod: String, CaseIterable, Identifiable {
         case monthly, yearly
         var id: Self { self }
-        var title: String {
-            switch self {
-            case .monthly: "Mensuel"
-            case .yearly: "Annuel"
-            }
-        }
+        var title: String { self == .monthly ? "Mensuel" : "Annuel" }
     }
 
     private enum PaywallFocus: Hashable {
         case close
         case period(BillingPeriod)
         case plan(PlaidPlan)
+        case buy
         case restore
         case lifetime
     }
 
+    private static let plans: [PlaidPlan] = [.ultra, .pro, .free]
+
     var body: some View {
         ZStack {
             background
-            VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 header
                 periodPicker
                 plansRow
+                buyRow
                 footer
             }
             .padding(.horizontal, Theme.Spacing.gutter)
             .padding(.vertical, Theme.Spacing.xl)
-            .opacity(appeared || reduceMotion ? 1 : 0)
-            .offset(y: appeared || reduceMotion ? 0 : Theme.Motion.entranceOffset)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .focusSection()
-        .defaultFocus($focus, .plan(auth.plan))
+        .defaultFocus($focus, .buy)
         .onExitCommand { dismiss() }
+        // The focused offer is the chosen one.
+        .onChange(of: focus) { _, new in
+            if case .plan(let plan) = new {
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.15)) { selected = plan }
+            }
+        }
+        .onAppear {
+            if auth.plan == .ultra || auth.plan == .pro { selected = auth.plan }
+            appeared = true
+        }
         .task {
             auth.reportPaywallView(platform: "tvos")
-            if entitlements.products.isEmpty {
-                await entitlements.loadProducts()
-            }
-            withAnimation(reduceMotion ? nil : Theme.Motion.fade) {
-                appeared = true
-            }
-            if focus == nil {
-                focus = .plan(auth.plan)
-            }
+            if entitlements.products.isEmpty { await entitlements.loadProducts() }
+            if focus == nil { focus = .buy }
         }
     }
 
@@ -71,18 +75,8 @@ struct SubscriptionPaywallView: View {
     private var background: some View {
         ZStack {
             Theme.Palette.canvas
-            RadialGradient(
-                colors: [Theme.Palette.accent.opacity(0.22), .clear],
-                center: .topTrailing,
-                startRadius: 40,
-                endRadius: 900
-            )
-            RadialGradient(
-                colors: [Color.white.opacity(0.06), .clear],
-                center: .bottomLeading,
-                startRadius: 20,
-                endRadius: 700
-            )
+            RadialGradient(colors: [Theme.Palette.accent.opacity(0.28), .clear], center: .top, startRadius: 40, endRadius: 900)
+            RadialGradient(colors: [Color.white.opacity(0.05), .clear], center: .bottomLeading, startRadius: 20, endRadius: 700)
         }
         .ignoresSafeArea()
     }
@@ -90,11 +84,11 @@ struct SubscriptionPaywallView: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                Text("Choisissez votre Plaid")
+                Text("Tout Plaid, pour tout le foyer")
                     .font(Theme.Typography.pageTitle)
                     .tracking(Theme.Typography.displayTracking)
                     .foregroundStyle(Theme.Palette.textPrimary)
-                Text("Une offre pour le foyer entier — profils et sync suivent le compte, pas seulement cette Apple TV.")
+                Text("Profils, synchronisation et appareils suivent votre compte, sur tous vos écrans.")
                     .font(Theme.Typography.body)
                     .foregroundStyle(Theme.Palette.textSecondary)
                     .frame(maxWidth: 980, alignment: .leading)
@@ -104,116 +98,148 @@ struct SubscriptionPaywallView: View {
                 .buttonStyle(PillButtonStyle())
                 .focused($focus, equals: .close)
         }
+        .opacity(appeared ? 1 : 0)
+        .animation(.easeOut(duration: 0.4), value: appeared)
     }
 
+    /// A white highlight slides between the two periods; the yearly one shows its real saving.
     private var periodPicker: some View {
         HStack(spacing: Theme.Spacing.s) {
             ForEach(BillingPeriod.allCases) { option in
-                Button(option.title) { period = option }
-                    .buttonStyle(ChipButtonStyle(isSelected: period == option))
-                    .focused($focus, equals: .period(option))
+                Button {
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.15)) { period = option }
+                } label: {
+                    HStack(spacing: Theme.Spacing.xs) {
+                        Text(option.title)
+                        if option == .yearly, let saving = yearlySaving {
+                            Text("−\(saving) %")
+                                .font(Theme.Typography.badge)
+                                .padding(.horizontal, Theme.Spacing.xs)
+                                .padding(.vertical, 2)
+                                .background(Theme.Palette.accent, in: Capsule())
+                                .foregroundStyle(.white)
+                        }
+                    }
+                    .font(Theme.Typography.button)
+                    .foregroundStyle(period == option ? Color.black : Theme.Palette.textPrimary)
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.vertical, Theme.Spacing.s)
+                    .background {
+                        if period == option {
+                            Capsule().fill(.white).matchedGeometryEffect(id: "pill", in: periodPill)
+                        }
+                    }
+                }
+                .buttonStyle(PaywallLiftStyle())
+                .focused($focus, equals: .period(option))
+                .accessibilityAddTraits(period == option ? .isSelected : [])
             }
-            if period == .yearly {
-                Text("Économisez vs mensuel")
-                    .font(Theme.Typography.caption)
-                    .foregroundStyle(Theme.Palette.match)
-                    .padding(.leading, Theme.Spacing.s)
-                    .transition(.opacity)
-            }
-            Spacer()
-            Text("Offre actuelle : \(planTitle(auth.plan))")
-                .font(Theme.Typography.caption)
-                .foregroundStyle(Theme.Palette.textTertiary)
         }
-        .animation(Theme.Motion.fade, value: period)
+        .padding(Theme.Spacing.xxs)
+        .background(Theme.Palette.surface, in: Capsule())
+        .focusSection()
+        .opacity(appeared ? 1 : 0)
+        .animation(.easeOut(duration: 0.4).delay(0.05), value: appeared)
     }
 
     private var plansRow: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.l) {
-            planCard(.free, product: nil, recommended: false)
-            planCard(.pro, product: product(for: .pro), recommended: auth.plan == .free)
-            planCard(.ultra, product: product(for: .ultra), recommended: auth.plan == .pro)
+            ForEach(Array(Self.plans.enumerated()), id: \.element) { index, plan in
+                planCard(plan)
+                    .opacity(appeared ? 1 : 0)
+                    .offset(y: appeared || reduceMotion ? 0 : 40)
+                    .animation(.spring(duration: 0.55, bounce: 0.2).delay(0.1 + 0.09 * Double(index)), value: appeared)
+            }
         }
+        .focusSection()
     }
 
-    private func planCard(_ plan: PlaidPlan, product: Product?, recommended: Bool) -> some View {
+    private func planCard(_ plan: PlaidPlan) -> some View {
         let limits = PlanLimits.forPlan(plan)
+        let isSelected = selected == plan
         let isCurrent = auth.plan == plan
-        let unavailablePaid = plan != .free && product == nil && !entitlements.isLoading
         return Button {
-            Task { await select(plan: plan, product: product) }
+            // A click on an offer confirms it: on to the buy button.
+            selected = plan
+            focus = .buy
         } label: {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                HStack {
-                    Text(planTitle(plan))
+                HStack(alignment: .firstTextBaseline) {
+                    Text(Self.title(plan))
                         .font(Theme.Typography.rowTitle)
                         .foregroundStyle(Theme.Palette.textPrimary)
-                    Spacer()
-                    if recommended {
-                        Text("Recommandé")
-                            .font(Theme.Typography.badge)
-                            .foregroundStyle(.black)
-                            .padding(.horizontal, Theme.Spacing.s)
-                            .padding(.vertical, Theme.Spacing.xxs)
-                            .background(Theme.Palette.match, in: Capsule())
-                    } else if isCurrent {
-                        Text("Actuel")
-                            .font(Theme.Typography.badge)
-                            .foregroundStyle(Theme.Palette.textPrimary)
-                            .padding(.horizontal, Theme.Spacing.s)
-                            .padding(.vertical, Theme.Spacing.xxs)
-                            .background(Theme.Palette.surfaceRaised, in: Capsule())
+                    if isCurrent {
+                        badge("Actuelle", fill: Theme.Palette.surfaceRaised, ink: Theme.Palette.textPrimary)
+                    } else if plan == .ultra {
+                        badge("Le plus complet", fill: .white, ink: .black)
                     }
+                    Spacer()
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 34))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(isSelected ? .white : Theme.Palette.textTertiary, isSelected ? Theme.Palette.accent : .clear)
+                        .contentTransition(.symbolEffect(.replace))
                 }
-
-                Text(priceLabel(plan: plan, product: product))
-                    .font(Theme.Typography.cardTitle)
-                    .foregroundStyle(Theme.Palette.textPrimary)
-                    .monospacedDigit()
-
+                price(plan)
                 VStack(alignment: .leading, spacing: Theme.Spacing.s) {
                     featureRow(limits.profilesLabel)
                     featureRow("\(limits.appleDevicesLabel) : Apple TV, iPhone, iPad")
-                    featureRow(limits.cloudSync ? "Sync cloud foyer" : "Données locales uniquement")
-                    featureRow(limits.canRenameDevices ? "Renommer les appareils" : "Noms appareils fixes")
+                    featureRow(limits.cloudSync ? "Synchronisation sur tous vos écrans" : "Données gardées sur cette Apple TV")
                 }
-
-                Spacer(minLength: Theme.Spacing.m)
-
-                Text(ctaTitle(plan: plan, isCurrent: isCurrent, unavailable: unavailablePaid))
-                    .font(Theme.Typography.button)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Theme.Spacing.s)
-                    .foregroundStyle(isCurrent || plan == .free ? Theme.Palette.textSecondary : .black)
-                    .background(
-                        isCurrent || plan == .free ? Theme.Palette.surfaceRaised : Color.white,
-                        in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                    )
-
-                if plan == .ultra, let lifetime = entitlements.product(for: .ultraLifetime), auth.plan != .ultra {
-                    Text("ou \(lifetime.displayPrice) à vie")
-                        .font(Theme.Typography.caption)
-                        .foregroundStyle(Theme.Palette.textTertiary)
-                        .frame(maxWidth: .infinity)
-                }
+                .opacity(isSelected ? 1 : 0.55)
             }
             .padding(Theme.Spacing.l)
-            .frame(maxWidth: .infinity, minHeight: 480, alignment: .topLeading)
-            .background {
-                PlanCardChrome(emphasized: recommended || plan == .ultra)
-            }
+            .frame(maxWidth: .infinity, minHeight: 360, alignment: .topLeading)
+            .background { PlanCardChrome(selected: isSelected) }
         }
         .buttonStyle(PlanCardButtonStyle())
         .focused($focus, equals: .plan(plan))
-        .disabled(unavailablePaid || entitlements.isPurchasing)
-        .opacity(unavailablePaid ? 0.55 : 1)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func badge(_ text: String, fill: Color, ink: Color) -> some View {
+        Text(text)
+            .font(Theme.Typography.badge)
+            .foregroundStyle(ink)
+            .padding(.horizontal, Theme.Spacing.s)
+            .padding(.vertical, Theme.Spacing.xxs)
+            .background(fill, in: Capsule())
+    }
+
+    /// The price rolls from one period to the other; the free week shows as a red badge.
+    @ViewBuilder
+    private func price(_ plan: PlaidPlan) -> some View {
+        if plan == .free {
+            Text("Gratuit").font(Theme.Typography.cardTitle).foregroundStyle(Theme.Palette.textPrimary)
+        } else if let product = product(for: plan) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
+                    Text(product.displayPrice)
+                        .font(Theme.Typography.cardTitle.monospacedDigit())
+                        .contentTransition(.numericText())
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                    Text(period == .yearly ? "/ an" : "/ mois")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                }
+                let trial = entitlements.freeTrialPrefix(for: product)
+                if !trial.isEmpty {
+                    badge(trial.replacingOccurrences(of: ", puis ", with: ""), fill: Theme.Palette.accent, ink: .white)
+                        .transition(.opacity)
+                }
+            }
+        } else {
+            Text(entitlements.isLoading ? "…" : "Indisponible pour le moment")
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Palette.textTertiary)
+        }
     }
 
     private func featureRow(_ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
             Image(systemName: "checkmark")
                 .font(Theme.Typography.glyph)
-                .foregroundStyle(Theme.Palette.match)
+                .foregroundStyle(Theme.Palette.textPrimary)
             Text(text)
                 .font(Theme.Typography.caption)
                 .foregroundStyle(Theme.Palette.textSecondary)
@@ -221,8 +247,47 @@ struct SubscriptionPaywallView: View {
         }
     }
 
+    /// The red button that buys the chosen offer; its title follows the choice.
+    private var buyRow: some View {
+        HStack(spacing: Theme.Spacing.l) {
+            Button {
+                Task { await buy() }
+            } label: {
+                ZStack {
+                    if entitlements.isPurchasing {
+                        ProgressView().tint(.white)
+                    } else {
+                        Text(ctaTitle).contentTransition(.opacity)
+                    }
+                }
+                .font(Theme.Typography.button)
+                .foregroundStyle(ctaEnabled ? .white : Theme.Palette.textSecondary)
+                .frame(width: 760, height: 76)
+                .background(ctaEnabled ? Theme.Palette.accent : Theme.Palette.surfaceRaised, in: Capsule())
+                .overlay { if !reduceMotion && ctaEnabled { PaywallSheen().clipShape(Capsule()) } }
+            }
+            .buttonStyle(PaywallLiftStyle())
+            .focused($focus, equals: .buy)
+            .disabled(!ctaEnabled || entitlements.isPurchasing)
+            .animation(.easeOut(duration: 0.2), value: ctaTitle)
+
+            if selected == .ultra, auth.plan != .ultra, let lifetime = entitlements.product(for: .ultraLifetime) {
+                Button("Ou \(lifetime.displayPrice) à vie") { Task { await purchase(lifetime) } }
+                    .buttonStyle(PillButtonStyle())
+                    .focused($focus, equals: .lifetime)
+                    .disabled(entitlements.isPurchasing)
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .focusSection()
+        .animation(Theme.Motion.fade, value: selected)
+        .opacity(appeared ? 1 : 0)
+        .animation(.easeOut(duration: 0.4).delay(0.4), value: appeared)
+    }
+
     private var footer: some View {
-        HStack(spacing: Theme.Spacing.m) {
+        HStack(alignment: .top, spacing: Theme.Spacing.m) {
             Button("Restaurer les achats", systemImage: "arrow.clockwise") {
                 Task {
                     await entitlements.restore()
@@ -233,25 +298,6 @@ struct SubscriptionPaywallView: View {
             .buttonStyle(PillButtonStyle())
             .focused($focus, equals: .restore)
             .disabled(entitlements.isPurchasing)
-
-            if let lifetime = entitlements.product(for: .ultraLifetime), auth.plan != .ultra {
-                Button("Ultra à vie — \(lifetime.displayPrice)") {
-                    Task {
-                        if await entitlements.purchase(lifetime) {
-                            applyPlanLocally()
-                            await syncEngine.sync()
-                            dismiss()
-                        }
-                    }
-                }
-                .buttonStyle(PillButtonStyle(kind: .secondary))
-                .focused($focus, equals: .lifetime)
-                .disabled(entitlements.isPurchasing)
-            }
-
-            if entitlements.isLoading || entitlements.isPurchasing {
-                ProgressView()
-            }
 
             if let err = entitlements.purchaseError {
                 Text(err)
@@ -272,11 +318,35 @@ struct SubscriptionPaywallView: View {
                 .font(Theme.Typography.caption)
                 .foregroundStyle(Theme.Palette.textTertiary)
                 .multilineTextAlignment(.trailing)
-                .frame(maxWidth: 720, alignment: .trailing)
+                .frame(maxWidth: 900, alignment: .trailing)
         }
+        .focusSection()
     }
 
     // MARK: - Data
+
+    private var ctaEnabled: Bool {
+        if selected == .free { return true }
+        if selected == auth.plan { return false }
+        return product(for: selected) != nil
+    }
+
+    private var ctaTitle: String {
+        if selected == auth.plan { return "Offre active" }
+        if selected == .free { return "Continuer avec Free" }
+        if let product = product(for: selected), !entitlements.freeTrialPrefix(for: product).isEmpty {
+            return "Essayer \(Self.title(selected)) 7 jours gratuits"
+        }
+        return "Choisir \(Self.title(selected))"
+    }
+
+    /// How much the yearly price saves over twelve months, on the chosen offer.
+    private var yearlySaving: Int? {
+        let plan = selected == .free ? PlaidPlan.ultra : selected
+        let ids: (PlaidProductID, PlaidProductID) = plan == .pro ? (.proMonthly, .proYearly) : (.ultraMonthly, .ultraYearly)
+        guard let monthly = entitlements.product(for: ids.0), let yearly = entitlements.product(for: ids.1) else { return nil }
+        return PlanPricing.savingPercent(monthly: monthly.price, yearly: yearly.price)
+    }
 
     private func product(for plan: PlaidPlan) -> Product? {
         let id: PlaidProductID? = switch (plan, period) {
@@ -286,25 +356,10 @@ struct SubscriptionPaywallView: View {
         case (.ultra, .yearly): .ultraYearly
         default: nil
         }
-        guard let id else { return nil }
-        return entitlements.product(for: id)
+        return id.flatMap { entitlements.product(for: $0) }
     }
 
-    private func priceLabel(plan: PlaidPlan, product: Product?) -> String {
-        switch plan {
-        case .free:
-            return "Gratuit"
-        case .pro, .ultra:
-            if let product {
-                return entitlements.freeTrialPrefix(for: product) + (period == .yearly
-                    ? "\(product.displayPrice) / an"
-                    : "\(product.displayPrice) / mois")
-            }
-            return "—"
-        }
-    }
-
-    private func planTitle(_ plan: PlaidPlan) -> String {
+    static func title(_ plan: PlaidPlan) -> String {
         switch plan {
         case .free: "Free"
         case .pro: "Pro"
@@ -312,22 +367,16 @@ struct SubscriptionPaywallView: View {
         }
     }
 
-    private func ctaTitle(plan: PlaidPlan, isCurrent: Bool, unavailable: Bool) -> String {
-        if isCurrent { return "Offre active" }
-        if unavailable { return "Bientôt" }
-        switch plan {
-        case .free: return "Continuer en Free"
-        case .pro, .ultra: return "Choisir \(planTitle(plan))"
-        }
-    }
-
-    private func select(plan: PlaidPlan, product: Product?) async {
-        // Free and the active plan are browsable/confirmable — close the sheet.
-        if plan == .free || plan == auth.plan {
+    private func buy() async {
+        if selected == .free || selected == auth.plan {
             dismiss()
             return
         }
-        guard let product else { return }
+        guard let product = product(for: selected) else { return }
+        await purchase(product)
+    }
+
+    private func purchase(_ product: Product) async {
         if await entitlements.purchase(product) {
             applyPlanLocally()
             await syncEngine.sync()
@@ -338,6 +387,51 @@ struct SubscriptionPaywallView: View {
     private func applyPlanLocally() {
         profiles.plan = auth.plan
         extensions.plan = auth.plan
+    }
+}
+
+/// Focus lifts the control, a click presses it in.
+private struct PaywallLiftStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        PaywallLiftBody(configuration: configuration)
+    }
+}
+
+private struct PaywallLiftBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        configuration.label
+            // A focused pill that is not the chosen one still has to show where the focus is.
+            .background(isFocused ? Theme.Palette.surfaceRaised : .clear, in: Capsule())
+            .shadow(color: .black.opacity(isFocused ? 0.45 : 0), radius: 16, y: 8)
+            .scaleEffect(Theme.Motion.scale(focused: isFocused, pressed: configuration.isPressed, reduceMotion: reduceMotion))
+            .animation(Theme.Motion.focus, value: isFocused)
+            .animation(Theme.Motion.press, value: configuration.isPressed)
+    }
+}
+
+/// A soft light sweeping across the buy button every few seconds.
+private struct PaywallSheen: View {
+    @State private var phase: CGFloat = -1
+
+    var body: some View {
+        GeometryReader { geometry in
+            LinearGradient(colors: [.clear, .white.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: geometry.size.width * 0.3)
+                .offset(x: phase * geometry.size.width * 1.4)
+                .blendMode(.plusLighter)
+        }
+        .allowsHitTesting(false)
+        .task {
+            while !Task.isCancelled {
+                phase = -0.4
+                withAnimation(.easeInOut(duration: 1.2)) { phase = 1 }
+                try? await Task.sleep(for: .seconds(4))
+            }
+        }
     }
 }
 
@@ -370,25 +464,17 @@ private struct PlanCardButtonBody: View {
 }
 
 private struct PlanCardChrome: View {
-    let emphasized: Bool
+    let selected: Bool
     @Environment(\.isFocused) private var isFocused
 
     var body: some View {
         RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
-            .fill(Theme.Palette.surface.opacity(0.78))
+            .fill(Theme.Palette.surface.opacity(selected ? 1 : 0.6))
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
-                    .strokeBorder(
-                        isFocused
-                            ? Theme.Palette.accent.opacity(0.85)
-                            : Color.white.opacity(emphasized ? 0.18 : 0.08),
-                        lineWidth: isFocused ? 2 : 1
-                    )
+                    .strokeBorder(selected ? Theme.Palette.accent : Color.white.opacity(0.08), lineWidth: selected ? 3 : 1)
             }
-            .shadow(
-                color: .black.opacity(isFocused ? 0.4 : 0.2),
-                radius: isFocused ? 18 : 12,
-                y: isFocused ? 10 : 6
-            )
+            .shadow(color: Theme.Palette.accent.opacity(selected ? 0.4 : 0), radius: 24)
+            .shadow(color: .black.opacity(isFocused ? 0.4 : 0.2), radius: isFocused ? 18 : 12, y: isFocused ? 10 : 6)
     }
 }

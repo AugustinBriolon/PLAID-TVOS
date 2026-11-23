@@ -28,6 +28,11 @@ Accepted.
 - Reduce Motion keeps fades and drops movement.
 - The yearly badge shows the real saving over twelve monthly payments, computed from the App Store prices.
 - Products, prices, purchase, restore and the lifetime offer are unchanged.
+- Apple TV: the same page for the remote. The focused offer is the chosen one; a click on it moves to the red buy
+  button under the cards. A focused period pill shows a raised background. When the chosen offer is the current one
+  the button reads « Offre active » in grey. `-plaidDebugPaywall YES` opens the page at launch in Debug builds, for
+  the focus audit.
+- The saving maths is shared by both apps (`PlanPricing`).
 
 ## Options considered
 

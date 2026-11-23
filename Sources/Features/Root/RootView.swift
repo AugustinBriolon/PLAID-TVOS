@@ -49,6 +49,8 @@ struct RootView: View {
     @Environment(AuthService.self) private var auth
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selected: AppTab = .home
+    /// `-plaidDebugPaywall YES` (Debug builds): opens the pricing page at launch, for the focus audit.
+    @State private var showsDebugPaywall = false
     /// Pages are created on first visit and then kept alive, so they keep their data and scroll position.
     @State private var visited: Set<AppTab> = [.home]
     @State private var router = NavigationRouter()
@@ -135,6 +137,7 @@ struct RootView: View {
             select(.profiles)
         }
         .onOpenURL(perform: open)
+        .fullScreenCover(isPresented: $showsDebugPaywall) { SubscriptionPaywallView() }
         // The system search keyboard cannot carry its own handler, so on Search's root screen Menu is
         // caught here. Everywhere else it is either a page handler (`opensRailOnExit`), a pushed screen
         // (Menu goes back: a root handler would swallow it, measured on device) or the rail itself
@@ -142,6 +145,7 @@ struct RootView: View {
         .onExitCommand(perform: railFocus == nil && selected == .search && router.isAtRoot(for: .search) ? { opener.open() } : nil)
         .onAppear {
             #if DEBUG
+            if UserDefaults.standard.bool(forKey: "plaidDebugPaywall") { showsDebugPaywall = true }
             // Store-screenshot automation: open a destination at launch (Debug builds only).
             if let name = UserDefaults.standard.string(forKey: "plaidDebugTab"),
                let tab = AppTab.allCases.first(where: { "\($0)" == name }) {

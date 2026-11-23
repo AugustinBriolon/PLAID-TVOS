@@ -311,14 +311,7 @@ struct MobileSubscriptionPaywallView: View {
         let plan = selected == .free ? PlaidPlan.ultra : selected
         let ids: (PlaidProductID, PlaidProductID) = plan == .pro ? (.proMonthly, .proYearly) : (.ultraMonthly, .ultraYearly)
         guard let monthly = entitlements.product(for: ids.0), let yearly = entitlements.product(for: ids.1) else { return nil }
-        return Self.savingPercent(monthly: monthly.price, yearly: yearly.price)
-    }
-
-    static func savingPercent(monthly: Decimal, yearly: Decimal) -> Int? {
-        let twelve = NSDecimalNumber(decimal: monthly * 12).doubleValue
-        guard twelve > 0 else { return nil }
-        let saving = Int(((1 - NSDecimalNumber(decimal: yearly).doubleValue / twelve) * 100).rounded())
-        return saving > 0 ? saving : nil
+        return PlanPricing.savingPercent(monthly: monthly.price, yearly: yearly.price)
     }
 
     private func product(for plan: PlaidPlan) -> Product? {
