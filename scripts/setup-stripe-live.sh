@@ -41,16 +41,29 @@ ensure_product() { # id, name
   echo "Produit $2 : créé"
 }
 
-# A price that already carries the lookup key is kept as it is, on whatever product it belongs to: its amount is shown
-# so it can be checked against the web portal's prices.
+euros() { echo "$(($1 / 100)),$(printf '%02d' $(($1 % 100))) €"; }
+
+# A price that already carries the lookup key is kept on whatever product it belongs to. When its amount differs from
+# the web portal's, the script offers to replace it: a new price takes the lookup key over and the old one is archived,
+# so new buyers pay the new amount and current subscribers keep theirs.
 ensure_price() { # lookup key, product id, product name, amount in cents, interval or "once"
   local found
   found=$(stripe GET /prices -G --data-urlencode "lookup_keys[]=$1" --data-urlencode "active=true")
   if [ -n "$(printf '%s' "$found" | first_id)" ]; then
-    local cents interval
+    local cents interval old product answer
     cents=$(printf '%s' "$found" | field unit_amount)
     interval=$(printf '%s' "$found" | field interval)
-    echo "Prix $1 : déjà là, $((cents / 100)),$(printf '%02d' $((cents % 100))) € ${interval:-une fois} (attendu $(($4 / 100)),$(printf '%02d' $(($4 % 100))) €)"
+    if [ "$cents" = "$4" ]; then echo "Prix $1 : déjà là, $(euros $cents) ${interval:-une fois}"; return; fi
+    read "answer?Prix $1 : $(euros $cents) au lieu de $(euros $4). Remplacer ? Les abonnés actuels gardent leur prix. (o/N) "
+    if [[ "$answer" != [oO]* ]]; then echo "Prix $1 : gardé à $(euros $cents)"; return; fi
+    old=$(printf '%s' "$found" | first_id)
+    product=$(printf '%s' "$found" | field product)
+    local replace=(--data-urlencode "product=$product" --data-urlencode "currency=eur" --data-urlencode "unit_amount=$4"
+      --data-urlencode "lookup_key=$1" --data-urlencode "transfer_lookup_key=true")
+    [ "$5" = once ] || replace+=(--data-urlencode "recurring[interval]=$5")
+    stripe POST /prices "${replace[@]}" >/dev/null
+    stripe POST "/prices/$old" --data-urlencode "active=false" >/dev/null
+    echo "Prix $1 : remplacé par $(euros $4)"
     return
   fi
   ensure_product "$2" "$3"
@@ -65,7 +78,7 @@ ensure_price plaid.pro.monthly plaid_pro "Plaid Pro" 399 month
 ensure_price plaid.pro.yearly plaid_pro "Plaid Pro" 3000 year
 ensure_price plaid.ultra.monthly plaid_ultra "Plaid Ultra" 799 month
 ensure_price plaid.ultra.yearly plaid_ultra "Plaid Ultra" 6000 year
-ensure_price plaid.ultra.lifetime plaid_ultra "Plaid Ultra" 9900 once
+ensure_price plaid.ultra.lifetime plaid_ultra "Plaid Ultra" 14900 once
 
 # The portal lets a subscriber switch between the four subscription prices, cancel at period end and update payment.
 # Stripe wants each price listed under the product it belongs to, so prices are grouped by their real product.

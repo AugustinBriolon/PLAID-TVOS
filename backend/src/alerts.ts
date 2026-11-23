@@ -16,8 +16,8 @@ const OFFERS: Record<string, { name: string; period: string }> = {
 
 /** Public prices: the App Store tiers and the web portal's (`pages/web-portal.ts`) differ slightly. */
 const PRICES: Record<string, Record<string, string>> = {
-  apple: { 'plaid.pro.monthly': '3,99 €', 'plaid.pro.yearly': '29,99 €', 'plaid.ultra.monthly': '7,99 €', 'plaid.ultra.yearly': '59,99 €', 'plaid.ultra.lifetime': '99,99 €' },
-  stripe: { 'plaid.pro.monthly': '3,99 €', 'plaid.pro.yearly': '30 €', 'plaid.ultra.monthly': '7,99 €', 'plaid.ultra.yearly': '60 €', 'plaid.ultra.lifetime': '99 €' },
+  apple: { 'plaid.pro.monthly': '3,99 €', 'plaid.pro.yearly': '29,99 €', 'plaid.ultra.monthly': '7,99 €', 'plaid.ultra.yearly': '59,99 €', 'plaid.ultra.lifetime': '149,99 €' },
+  stripe: { 'plaid.pro.monthly': '3,99 €', 'plaid.pro.yearly': '30 €', 'plaid.ultra.monthly': '7,99 €', 'plaid.ultra.yearly': '60 €', 'plaid.ultra.lifetime': '149 €' },
 };
 
 const CHANNELS: Record<string, string> = { apple: 'App Store', stripe: 'Web · Stripe' };
@@ -33,7 +33,8 @@ export interface Sale {
   sample?: boolean;
 }
 
-function isTest(environment?: string): boolean {
+/** TestFlight, Xcode and Stripe test purchases: nothing is charged. */
+export function isTest(environment?: string): boolean {
   return environment === 'Sandbox' || environment === 'Xcode' || environment === 'test';
 }
 
