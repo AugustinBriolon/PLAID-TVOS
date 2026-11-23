@@ -14,6 +14,7 @@ import { renderAdminPortal } from '../src/pages/admin-portal.ts';
 import { deviceType } from '../src/admin.ts';
 import { resetAdminLoginGate } from '../src/admin.ts';
 import { saleMessage } from '../src/alerts.ts';
+import { normalizePrefix } from '../src/downloads.ts';
 import { cleanLabel, hashPassword, verifyPassword, limitsFor, DEVICE_FAIR_USE_CAP } from '../src/shared.ts';
 import { createAppleTestChain, opensslAvailable, transaction } from './apple-chain.ts';
 
@@ -88,6 +89,25 @@ test('admin login locks after repeated failures', async () => {
   assert.ok(locked.data.retryAfterS > 0);
   // Another IP is unaffected.
   assert.equal((await call('/api/admin/login', { body: { password: ADMIN_PASSWORD }, ip: '198.51.100.2' })).status, 200);
+});
+
+test('download allowlist: prefixes are normalized, served with the account, and only the admin edits them', async () => {
+  assert.equal(normalizePrefix(' https://Plaid-TV.pages.dev/demo/manifest.json '), 'https://plaid-tv.pages.dev/demo');
+  assert.equal(normalizePrefix('https://ex.org/a/'), 'https://ex.org/a');
+  assert.equal(normalizePrefix('http://ex.org/a'), null);
+  assert.equal(normalizePrefix('https://user:pw@ex.org/a'), null);
+  assert.equal(normalizePrefix('nope'), null);
+
+  const user = await register();
+  const admin = await adminToken();
+  assert.deepEqual((await call('/api/account', { token: user.token })).data.downloadAllowlist, ['https://plaid-tv.pages.dev/demo']);
+  assert.equal((await call('/api/admin/downloads/add', { body: { prefix: 'https://ex.org/x' } })).status, 401);
+  assert.equal((await call('/api/admin/downloads/add', { token: admin, body: { prefix: 'ftp://ex.org' } })).status, 400);
+  const added = await call('/api/admin/downloads/add', { token: admin, body: { prefix: 'https://ex.org/x/manifest.json' } });
+  assert.deepEqual(added.data.prefixes, ['https://ex.org/x', 'https://plaid-tv.pages.dev/demo']);
+  await call('/api/admin/downloads/remove', { token: admin, body: { prefix: 'https://plaid-tv.pages.dev/demo' } });
+  assert.deepEqual((await call('/api/admin/downloads', { token: admin })).data.prefixes, ['https://ex.org/x']);
+  assert.deepEqual((await call('/api/account', { token: user.token })).data.downloadAllowlist, ['https://ex.org/x']);
 });
 
 test('plans: profiles bound the household, Apple devices grow with the plan, the website is never limited', () => {

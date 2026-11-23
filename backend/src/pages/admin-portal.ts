@@ -56,6 +56,9 @@ const styles = String.raw`
 .drawer .addon-url + .addon-url { margin-top: 8px; }
 .drawer .revoked .row-title { color: var(--text-2); }
 .topbar-actions { display: flex; gap: 8px; align-items: center; }
+.downloads { display: grid; gap: 12px; margin-top: 32px; }
+.downloads .row { padding: 12px 14px; gap: 12px; align-items: center; }
+.downloads .row-title { font-size: 14px; overflow-wrap: anywhere; }
 .drawer .summary { display: grid; gap: 6px; }
 .drawer .summary-plan { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .drawer .summary .badge { height: 26px; font-size: 14px; padding: 0 10px; }
@@ -106,6 +109,14 @@ const body = `
       <div id="accounts"></div>
     </div>
     <p class="faint" id="list-caption" style="margin-top:12px"></p>
+
+    <section class="card downloads" aria-labelledby="downloads-title">
+      <h2 class="title-md" id="downloads-title">Téléchargements autorisés sur iPhone</h2>
+      <p class="muted">Seules les sources de ces extensions peuvent être enregistrées hors ligne. App Store : uniquement des contenus libres de droits ou dont vous détenez les droits.</p>
+      <div class="list" id="download-prefixes"></div>
+      <form class="inline-form" id="download-form"><label class="field"><span class="sr-only">Adresse de l’extension</span><input id="download-prefix" type="url" required placeholder="https://exemple.org/extension" class="mono"></label>
+      <button class="btn" type="submit">${icon('plus')}Autoriser</button></form>
+    </section>
   </main>
 </div>
 
@@ -147,6 +158,7 @@ function showConsole() {
   $('#login-screen').hidden = true;
   $('#console-screen').hidden = false;
   loadAccounts();
+  loadDownloads();
 }
 
 $('#login-form').addEventListener('submit', function (e) {
@@ -161,6 +173,39 @@ $('#login-form').addEventListener('submit', function (e) {
   });
 });
 $('#admin-logout').addEventListener('click', function () { showLogin(); });
+
+function renderDownloads(prefixes) {
+  $('#download-prefixes').innerHTML = prefixes.length ? prefixes.map(function (p) {
+    return '<div class="row"><div class="row-main"><div class="row-title mono">' + esc(p) + '</div></div>' +
+      '<button class="btn btn-sm btn-quiet" data-disallow="' + esc(p) + '">Retirer</button></div>';
+  }).join('') : '<p class="empty">Aucune extension : le bouton Télécharger est masqué partout.</p>';
+}
+function loadDownloads() {
+  return admin('/api/admin/downloads').then(function (res) { if (res.ok) renderDownloads(res.data.prefixes); });
+}
+$('#download-form').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var input = $('#download-prefix');
+  withBusy(e.submitter, function () {
+    return admin('/api/admin/downloads/add', { body: { prefix: input.value } }).then(function (res) {
+      if (!res.ok) { toast(res.data.error || 'Ajout impossible.', 'error'); return; }
+      input.value = '';
+      renderDownloads(res.data.prefixes);
+      toast('Extension autorisée', 'success');
+    });
+  });
+});
+$('#download-prefixes').addEventListener('click', function (e) {
+  var button = e.target.closest('[data-disallow]');
+  if (!button) return;
+  confirmAction({ title: 'Retirer cette extension ?', body: button.dataset.disallow + ' : ses sources ne pourront plus être téléchargées. Les fichiers déjà enregistrés restent lisibles.', confirmLabel: 'Retirer', danger: true }).then(function (ok) {
+    if (!ok) return;
+    return admin('/api/admin/downloads/remove', { body: { prefix: button.dataset.disallow } }).then(function (res) {
+      if (!res.ok) { toast(res.data.error || 'Action impossible.', 'error'); return; }
+      renderDownloads(res.data.prefixes);
+    });
+  });
+});
 $('#test-alert').addEventListener('click', function (e) {
   withBusy(e.currentTarget, function () {
     return admin('/api/admin/alert/test', { body: {} }).then(function (res) {

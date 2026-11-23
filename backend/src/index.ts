@@ -27,6 +27,7 @@ import { recomputePlan } from './entitlements.ts';
 import { verifyAppleTransaction } from './apple-jws.ts';
 import { applyAppleTransaction, appleVerifyOptions, handleAppleNotification } from './apple-billing.ts';
 import { probeExtensionPlayback } from './extension-probe.ts';
+import { downloadAllowlist } from './downloads.ts';
 import { handleStripeApi, cancelStripeSubscription, stripeBillingState } from './stripe.ts';
 import type { Env, PlaidPlan, PlanLimits, SessionKind } from './shared.ts';
 
@@ -531,6 +532,7 @@ export default {
         billing: await stripeBillingState(env, accountId),
         profiles: dedupeProfilesById(profiles.results as any[]),
         addons: addonUrls,
+        downloadAllowlist: await downloadAllowlist(env),
         ...(upgraded ? { token: upgraded.token } : {}),
       });
     }
@@ -768,6 +770,7 @@ export default {
         deletedMyList,
         deletedProgress,
         addons: addonUrls,
+        downloadAllowlist: await downloadAllowlist(env),
         ...(upgraded ? { token: upgraded.token } : {}),
       });
     }

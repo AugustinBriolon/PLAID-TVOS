@@ -9,6 +9,7 @@ import type { Env } from './shared.ts';
 import { setEntitlement, removeEntitlement, recomputePlan, isActive, ADMIN_PRODUCT_ID } from './entitlements.ts';
 import { cancelStripeSubscription } from './stripe.ts';
 import { alertOwner, saleMessage } from './alerts.ts';
+import { handleDownloadAllowlist } from './downloads.ts';
 
 const ADMIN_TOKEN_TTL_S = 8 * 60 * 60;
 const ACCOUNT_LIST_LIMIT = 200;
@@ -338,12 +339,15 @@ export async function handleAdminApi(request: Request, env: Env, url: URL): Prom
 
   if (route === 'GET /api/admin/accounts') return listAccounts(env, url.searchParams.get('q') || '');
   if (route === 'GET /api/admin/account') return accountDetail(env, url.searchParams.get('id'));
+  if (route === 'GET /api/admin/downloads') return handleDownloadAllowlist(env, route, {});
 
   const body = request.method === 'POST' ? ((await request.json().catch(() => ({}))) as any) : {};
   switch (route) {
     case 'POST /api/admin/account/plan': return setPlan(env, body);
     case 'POST /api/admin/account/source/remove': return removeSource(env, body);
     case 'POST /api/admin/alert/test': return sendSampleAlert(env);
+    case 'POST /api/admin/downloads/add':
+    case 'POST /api/admin/downloads/remove': return handleDownloadAllowlist(env, route, body);
     case 'POST /api/admin/account/password': return resetPassword(env, body);
     case 'POST /api/admin/account/sign-out': return signOutEverywhere(env, body);
     case 'POST /api/admin/account/device/revoke': return revokeDevice(env, body);
