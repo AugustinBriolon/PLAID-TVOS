@@ -236,6 +236,26 @@ public final class CloudSyncEngine {
             }
         }
 
+        // 3b. "J'aime" / "Je n'aime pas" (ADR 0040)
+        if let remoteFeedback = json["feedback"] as? [[String: Any]] {
+            var byProfile: [UUID: [RemoteFeedback]] = [:]
+            for row in remoteFeedback {
+                guard let profIdStr = row["profile_id"] as? String, let profId = UUID(uuidString: profIdStr),
+                      let titleID = row["title_id"] as? String,
+                      let updatedAt = Self.date(fromMilliseconds: row["updated_at_ms"]) else { continue }
+                let item = (row["item_json"] as? String)?.data(using: .utf8).flatMap { try? decoder.decode(MediaItem.self, from: $0) }
+                let value = (row["value"] as? String).flatMap(TitleFeedback.init(rawValue:))
+                byProfile[profId, default: []].append(RemoteFeedback(titleID: titleID, item: item, value: value, updatedAt: updatedAt))
+            }
+            for (profId, rows) in byProfile {
+                if profId == library.profileID {
+                    library.mergeRemoteFeedback(rows)
+                } else {
+                    mergeInactiveProfileFeedback(profileID: profId, remote: rows, decoder: decoder)
+                }
+            }
+        }
+
         // 4. Progression de lecture distante + tombstones
         var remoteDeletedProgressByProfile: [UUID: [String: Date]] = [:]
         if let remoteDeletedProgress = json["deletedProgress"] as? [[String: Any]] {
@@ -398,6 +418,30 @@ public final class CloudSyncEngine {
             }
         }
 
+        // 3c. "J'aime" / "Je n'aime pas", withdrawals included (ADR 0040)
+        var feedbackPayload: [[String: Any]] = []
+        for p in profiles.profiles {
+            let entries: [FeedbackEntry]
+            let withdrawn: [String: Date]
+            if p.id == library.profileID {
+                entries = library.feedbackEntries
+                withdrawn = library.withdrawnFeedbackEntries
+            } else {
+                entries = defaults.data(forKey: StorageKey.feedback(p.id)).flatMap { try? decoder.decode([FeedbackEntry].self, from: $0) } ?? []
+                withdrawn = defaults.data(forKey: StorageKey.withdrawnFeedback(p.id)).flatMap { try? decoder.decode([String: Date].self, from: $0) } ?? [:]
+            }
+            let profileId = p.id.uuidString.lowercased()
+            for entry in entries {
+                var row: [String: Any] = ["profileId": profileId, "itemId": entry.id, "value": entry.value.rawValue,
+                                          "updatedAtMs": Self.milliseconds(from: entry.updatedAt)]
+                if let data = try? encoder.encode(entry.item), let json = String(data: data, encoding: .utf8) { row["item"] = json }
+                feedbackPayload.append(row)
+            }
+            for (titleID, at) in withdrawn {
+                feedbackPayload.append(["profileId": profileId, "itemId": titleID, "value": NSNull(), "updatedAtMs": Self.milliseconds(from: at)])
+            }
+        }
+
         // 5. Profils supprimés
         let reportedDeletions = profiles.deletedProfiles
         let deletedProfilesPayload: [[String: Any]] = reportedDeletions.map { id, date in
@@ -410,7 +454,8 @@ public final class CloudSyncEngine {
             "progress": progressPayload,
             "deletedProgress": deletedProgressPayload,
             "myList": myListPayload,
-            "deletedMyList": deletedMyListPayload
+            "deletedMyList": deletedMyListPayload,
+            "feedback": feedbackPayload
         ]
 
         var req = URLRequest(url: url)
@@ -466,6 +511,19 @@ public final class CloudSyncEngine {
 
     private static func milliseconds(from date: Date) -> Int64 {
         Int64((date.timeIntervalSince1970 * 1000.0).rounded())
+    }
+
+    /// Same rule as the active profile's `LibraryStore.mergeRemoteFeedback`, on another profile's stored opinions.
+    private func mergeInactiveProfileFeedback(profileID: UUID, remote: [RemoteFeedback], decoder: JSONDecoder) {
+        let entriesKey = StorageKey.feedback(profileID)
+        let withdrawnKey = StorageKey.withdrawnFeedback(profileID)
+        let stored = defaults.data(forKey: entriesKey).flatMap { try? decoder.decode([FeedbackEntry].self, from: $0) } ?? []
+        let withdrawn = defaults.data(forKey: withdrawnKey).flatMap { try? decoder.decode([String: Date].self, from: $0) } ?? [:]
+        let entries = Dictionary(stored.map { ($0.id, $0) }, uniquingKeysWith: { $0.updatedAt > $1.updatedAt ? $0 : $1 })
+        let merged = LibraryStore.mergedFeedback(entries: entries, withdrawn: withdrawn, remote: remote)
+        let encoder = JSONEncoder()
+        if let data = try? encoder.encode(Array(merged.entries.values)) { defaults.set(data, forKey: entriesKey) }
+        if let data = try? encoder.encode(merged.withdrawn) { defaults.set(data, forKey: withdrawnKey) }
     }
 
     private func mergeInactiveProfileMyList(

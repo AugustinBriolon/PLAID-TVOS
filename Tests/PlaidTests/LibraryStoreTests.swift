@@ -41,6 +41,37 @@ struct LibraryStoreTests {
         #expect(makeStore().feedbackEntries.isEmpty)
     }
 
+    @Test func aWithdrawnOpinionIsRememberedForSync() {
+        let store = makeStore()
+        store.setFeedback(.liked, for: movie("tt1"))
+        let revision = store.syncRevision
+        store.setFeedback(.liked, for: movie("tt1"))
+        #expect(store.withdrawnFeedbackEntries["tt1"] != nil)
+        #expect(store.syncRevision != revision, "an opinion change must reach the account")
+        store.setFeedback(.disliked, for: movie("tt1"))
+        #expect(store.withdrawnFeedbackEntries["tt1"] == nil)
+        #expect(makeStore().feedback(for: "tt1") == .disliked)
+    }
+
+    @Test func remoteOpinionsApplyOnlyWhenNewer() {
+        let store = makeStore()
+        store.setFeedback(.liked, for: movie("tt1"))
+        let mine = store.feedbackEntries[0].updatedAt
+        // Older on the account: ignored. Newer: wins, a withdrawal included. A title-less opinion is skipped.
+        store.mergeRemoteFeedback([RemoteFeedback(titleID: "tt1", item: nil, value: .disliked, updatedAt: mine.addingTimeInterval(-10))])
+        #expect(store.feedback(for: "tt1") == .liked)
+        store.mergeRemoteFeedback([
+            RemoteFeedback(titleID: "tt1", item: nil, value: nil, updatedAt: mine.addingTimeInterval(10)),
+            RemoteFeedback(titleID: "tt2", item: movie("tt2"), value: .disliked, updatedAt: mine),
+            RemoteFeedback(titleID: "tt3", item: nil, value: .liked, updatedAt: mine),
+        ])
+        #expect(store.feedback(for: "tt1") == nil)
+        #expect(store.withdrawnFeedbackEntries["tt1"] == mine.addingTimeInterval(10))
+        #expect(store.feedback(for: "tt2") == .disliked)
+        #expect(store.feedback(for: "tt3") == nil)
+        #expect(makeStore().feedback(for: "tt2") == .disliked)
+    }
+
     @Test func togglesMyListAcrossTMDBAndIMDbAliases() {
         let store = makeStore()
         let preResolved = movie("tmdb:12345")

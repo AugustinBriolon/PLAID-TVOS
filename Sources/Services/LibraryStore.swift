@@ -17,6 +17,7 @@ public final class LibraryStore {
     private var deletedMyListByID: [String: Date] = [:]
     private var deletedProgressByID: [String: Date] = [:]
     private var feedbackByID: [String: FeedbackEntry] = [:]
+    private var withdrawnFeedbackByID: [String: Date] = [:]
     public private(set) var profileID: UUID
     /// Incremented on local user mutations so cloud sync schedules a push for both list and progress edits.
     public private(set) var syncRevision: Int = 0
@@ -53,6 +54,7 @@ public final class LibraryStore {
         defaults.removeObject(forKey: StorageKey.deletedMyList(profileID))
         defaults.removeObject(forKey: StorageKey.deletedProgress(profileID))
         defaults.removeObject(forKey: StorageKey.feedback(profileID))
+        defaults.removeObject(forKey: StorageKey.withdrawnFeedback(profileID))
     }
 
     private func load() {
@@ -64,6 +66,7 @@ public final class LibraryStore {
         deletedProgressByID = Self.decode([String: Date].self, from: defaults, key: StorageKey.deletedProgress(profileID)) ?? [:]
         let feedback = Self.decode([FeedbackEntry].self, from: defaults, key: StorageKey.feedback(profileID)) ?? []
         feedbackByID = Dictionary(feedback.map { ($0.id, $0) }, uniquingKeysWith: { $0.updatedAt > $1.updatedAt ? $0 : $1 })
+        withdrawnFeedbackByID = Self.decode([String: Date].self, from: defaults, key: StorageKey.withdrawnFeedback(profileID)) ?? [:]
     }
 
     // MARK: Feedback ("Pourrait vous plaire", ADR 0031)
@@ -80,12 +83,54 @@ public final class LibraryStore {
 
     /// Records the opinion; giving the same one again withdraws it.
     public func setFeedback(_ value: TitleFeedback, for item: MediaItem) {
+        let timestamp = now()
         if feedbackByID[item.id]?.value == value {
             feedbackByID[item.id] = nil
+            withdrawnFeedbackByID[item.id] = timestamp
         } else {
-            feedbackByID[item.id] = FeedbackEntry(item: item, value: value, updatedAt: now())
+            feedbackByID[item.id] = FeedbackEntry(item: item, value: value, updatedAt: timestamp)
+            withdrawnFeedbackByID.removeValue(forKey: item.id)
         }
+        persistFeedback()
+        syncRevision &+= 1
+    }
+
+    /// Opinions withdrawn on this screen and when, for account sync.
+    public var withdrawnFeedbackEntries: [String: Date] { withdrawnFeedbackByID }
+
+    /// Applies the account's opinions for this profile: for each title the newest write wins, a withdrawal included.
+    public func mergeRemoteFeedback(_ remote: [RemoteFeedback]) {
+        let merged = Self.mergedFeedback(entries: feedbackByID, withdrawn: withdrawnFeedbackByID, remote: remote)
+        guard merged.entries != feedbackByID || merged.withdrawn != withdrawnFeedbackByID else { return }
+        feedbackByID = merged.entries
+        withdrawnFeedbackByID = merged.withdrawn
+        persistFeedback()
+    }
+
+    nonisolated static func mergedFeedback(
+        entries: [String: FeedbackEntry], withdrawn: [String: Date], remote: [RemoteFeedback]
+    ) -> (entries: [String: FeedbackEntry], withdrawn: [String: Date]) {
+        var entries = entries
+        var withdrawn = withdrawn
+        for row in remote {
+            let local = max(entries[row.titleID]?.updatedAt ?? .distantPast, withdrawn[row.titleID] ?? .distantPast)
+            guard row.updatedAt > local else { continue }
+            if let value = row.value {
+                // A remote opinion without its title cannot be shown in the row: keep the local state.
+                guard let item = row.item ?? entries[row.titleID]?.item else { continue }
+                entries[row.titleID] = FeedbackEntry(item: item, value: value, updatedAt: row.updatedAt)
+                withdrawn.removeValue(forKey: row.titleID)
+            } else {
+                entries.removeValue(forKey: row.titleID)
+                withdrawn[row.titleID] = row.updatedAt
+            }
+        }
+        return (entries, withdrawn)
+    }
+
+    private func persistFeedback() {
         persist(Array(feedbackByID.values), key: StorageKey.feedback(profileID))
+        persist(withdrawnFeedbackByID, key: StorageKey.withdrawnFeedback(profileID))
     }
 
     // MARK: My List

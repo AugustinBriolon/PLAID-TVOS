@@ -24,6 +24,8 @@ public enum StorageKey {
     public static func deletedProgress(_ profileID: UUID) -> String { "library.\(profileID.uuidString).deletedProgress.v1" }
     /// Liked and disliked titles of a profile (ADR 0031).
     public static func feedback(_ profileID: UUID) -> String { "library.\(profileID.uuidString).feedback.v1" }
+    /// When each withdrawn opinion was withdrawn, so the withdrawal reaches the other screens (ADR 0040).
+    public static func withdrawnFeedback(_ profileID: UUID) -> String { "library.\(profileID.uuidString).withdrawnFeedback.v1" }
 
     /// Keys used before profiles existed (ADR 0004), stored in the standard defaults.
     public static let legacyMyList = "library.myList.v1"

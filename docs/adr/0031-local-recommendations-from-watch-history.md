@@ -4,7 +4,7 @@ Date: 2026-11-22
 
 ## Status
 
-Accepted.
+Accepted. Opinions sync with the account since [ADR 0040](0040-likes-sync-with-the-account.md); the ranking stays on the device.
 
 ## Context
 
