@@ -32,6 +32,7 @@ final class VLCPlayerEngine: NSObject {
     @ObservationIgnored private let player: VLCMediaPlayer
     @ObservationIgnored private var lastTimeSample: Double?
     @ObservationIgnored private var didNotifyPlaying = false
+    @ObservationIgnored private var resumeRequested = true
     @ObservationIgnored var onTracksKnown: (() -> Void)?
     @ObservationIgnored private var tracksKnownTask: Task<Void, Never>?
     @ObservationIgnored private var probe = PlaybackProbe()
@@ -108,11 +109,11 @@ final class VLCPlayerEngine: NSObject {
             Self.debugMark("PAUSE requested, clock \(currentTime) \(audioStats)")
             togglePlayPause()
             try? await Task.sleep(for: .seconds(pause))
-            Self.debugMark("PLAY requested, clock \(currentTime) \(audioStats)")
+            Self.debugMark("PLAY requested, clock \(currentTime) phase before \(phase)")
             togglePlayPause()
             for _ in 0..<24 {
                 try? await Task.sleep(for: .milliseconds(250))
-                Self.debugMark("tick clock \(currentTime) \(audioStats)")
+                Self.debugMark("tick clock \(currentTime) phase \(phase) \(audioStats)")
             }
             Self.debugMark("END, clock \(currentTime)")
         }
@@ -190,7 +191,10 @@ final class VLCPlayerEngine: NSObject {
         #if DEBUG
         Self.debugMark("USER toggle: isPlaying \(player.isPlaying) state \(player.state.rawValue) clock \(currentTime)")
         #endif
-        guard player.isPlaying else { return player.play() }
+        guard player.isPlaying else { return play() }
+        resumeRequested = false
+        // libVLC may never report "paused" when the resync seek follows at once: the tap is the truth.
+        if phase == .playing { phase = .paused }
         player.pause()
         // libVLC's iOS and tvOS audio output flushes its buffer on pause ("we lose 1-2 sec of audio when resuming",
         // audiounit_ios.m): the picture restarted at once and the sound a second or two later. Seeking to the current
@@ -198,9 +202,21 @@ final class VLCPlayerEngine: NSObject {
         if player.isSeekable { player.time = player.time }
     }
 
-    func play() { player.play() }
+    /// The button follows the viewer's tap at once: after the resync seek made while paused, libVLC reloads for up to
+    /// a few seconds before it reports "playing", and may report "paused" once more meanwhile.
+    func play() {
+        resumeRequested = true
+        if phase == .paused { phase = .playing }
+        player.play()
+    }
 
-    func pause() { if player.isPlaying { player.pause() } }
+    func pause() {
+        guard player.isPlaying else { return }
+        resumeRequested = false
+        // libVLC may never report "paused" when the resync seek follows at once: the tap is the truth.
+        if phase == .playing { phase = .paused }
+        player.pause()
+    }
 
     func seek(to seconds: Double) {
         guard player.isSeekable else { return }
@@ -314,7 +330,8 @@ final class VLCPlayerEngine: NSObject {
             phase = .playing
             markPlaying()
         case .paused:
-            phase = .paused
+            // A stale "paused" after the viewer asked to resume must not flip the button back.
+            if !resumeRequested { phase = .paused }
             probe.clockInterrupted()
         case .ended:
             phase = .ended
@@ -340,8 +357,10 @@ final class VLCPlayerEngine: NSObject {
     fileprivate func timeChanged() {
         measure()
         let seconds = Double(player.time.intValue) / 1000
+        var advanced = false
         if let lastTimeSample, seconds > lastTimeSample, seconds - lastTimeSample < 5 {
             playedSeconds += seconds - lastTimeSample
+            advanced = true
         }
         lastTimeSample = seconds
         currentTime = seconds
@@ -352,6 +371,9 @@ final class VLCPlayerEngine: NSObject {
             phase = .playing
             markPlaying()
         }
+        // After the resync seek made while paused, libVLC can report "paused" once more after playback has resumed:
+        // a clock that advances while it plays is the truth, or the button kept showing "play".
+        if phase == .paused, resumeRequested, advanced, player.isPlaying { phase = .playing }
     }
 
     /// Feeds the probe and, in debug builds, prints its findings (never the stream URL: it embeds a key).
