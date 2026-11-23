@@ -5,16 +5,36 @@ versions are created once iPhone 1.0 and Apple TV 1.1 are released. Release type
 
 ## Release notes (fr-FR)
 
-iPhone and iPad 1.1:
+Written from `git log` since the build each store version shipped (Apple TV 1.1: build 202611222300), keeping only
+what a viewer of that device can see. Rules, so App Review reads them as accurate (Guideline 2.3):
 
-> • Téléchargements hors ligne pour les sources qui le permettent, comme l'extension de démonstration Creative Commons.
-> • Offres plus claires : Pro inclut 3 appareils Apple, Ultra des appareils illimités ; le site compte n'est plus limité.
-> • Corrections et améliorations.
+- the strongest change first: the store shows about three lines before « plus » ;
+- every line can be checked in the build under review ;
+- no third-party names (franchises, other services): the app does not own those marks (Guideline 5.2) ;
+- nothing about the player ;
+- nothing time-bound: the launch offer goes in the promotional text, which changes without review.
 
-Apple TV 1.2:
+Apple TV 1.2 (set in App Store Connect on 2026-11-23):
 
-> • Offres plus claires : Pro inclut 3 appareils Apple (Apple TV, iPhone, iPad), Ultra des appareils illimités.
-> • Corrections et améliorations.
+> • Sagas : passez de l’ordre de sortie à l’ordre de l’histoire, séries et courts métrages compris.
+> • Recherche : films, séries, acteurs, réalisateurs et studios en une seule saisie, avec des filtres.
+> • « Déjà vu » : signalez ce que vous avez vu ailleurs, pour des suggestions plus justes.
+> • Vos « J’aime » vous suivent sur tous vos écrans.
+> • Cartes des plateformes et des studios redessinées.
+> • Offres plus claires : Pro inclut 3 appareils Apple, Ultra des appareils illimités.
+
+iPhone and iPad 1.1 (to set once the version exists):
+
+> • Accueil enrichi : Top 10 du jour, plateformes de streaming, studios, sagas, films et séries primés.
+> • Sagas : passez de l’ordre de sortie à l’ordre de l’histoire, séries et courts métrages compris.
+> • Recherche : films, séries, acteurs, réalisateurs et studios en une seule saisie, avec des filtres.
+> • « Déjà vu » et import de votre historique de films notés, pour des suggestions plus justes.
+> • Téléchargements hors ligne pour les sources qui le permettent.
+> • Offres plus claires : Pro inclut 3 appareils Apple, Ultra des appareils illimités.
+
+Promotional text, both apps, set when the introductory offers below are created (170 characters at most):
+
+> Offre de lancement : 7 jours gratuits sur les formules annuelles Pro et Ultra.
 
 ## Subscription descriptions (fr-FR, ADR 0036)
 
@@ -41,7 +61,7 @@ Create the free week on both yearly subscriptions when submitting (not before: t
     asc subscriptions offers introductory create --subscription-id 6834356556 --all-territories --offer-duration ONE_WEEK --offer-mode FREE_TRIAL --number-of-periods 1
     asc subscriptions offers introductory create --subscription-id 6834356713 --all-territories --offer-duration ONE_WEEK --offer-mode FREE_TRIAL --number-of-periods 1
 
-Release notes, add to both: « Offre de lancement : 7 jours gratuits sur les formules annuelles. »
+Then set the promotional text above on both versions: `asc localizations update --version VERSION_ID --locale fr-FR --promotional-text "…"`.
 
 ## Screenshots (iPhone and iPad 1.1)
 
