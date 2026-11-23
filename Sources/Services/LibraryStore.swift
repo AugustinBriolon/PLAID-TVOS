@@ -197,6 +197,35 @@ public final class LibraryStore {
 
     public func isWatched(_ videoID: String) -> Bool { progressByID[videoID]?.isFinished == true }
 
+    // MARK: Episode numbering (ADR 0048)
+
+    /// Moves progress saved under an episode's former id to its current one, keeping position and date. When the
+    /// episode already has progress under its current id (another screen played it since), the more recent of the two
+    /// wins. The former id gets a deletion record so other screens drop it too. Returns how many entries moved.
+    @discardableResult
+    public func adoptRenamedEpisodes(_ episodes: [VideoItem]) -> Int {
+        let timestamp = now()
+        var moved = 0
+        for episode in episodes {
+            guard let former = episode.formerID, let entry = progressByID[former] else { continue }
+            if let current = progressByID[episode.id], current.updatedAt >= entry.updatedAt {
+                // Already further along under the new id: only the old entry goes.
+            } else {
+                progressByID[episode.id] = PlaybackProgress(item: entry.item, video: episode, position: entry.position,
+                                                            duration: entry.duration, updatedAt: entry.updatedAt)
+            }
+            progressByID.removeValue(forKey: former)
+            deletedProgressByID[former] = timestamp
+            deletedProgressByID.removeValue(forKey: episode.id)
+            moved += 1
+        }
+        guard moved > 0 else { return 0 }
+        persistProgress()
+        persist(deletedProgressByID, key: StorageKey.deletedProgress(profileID))
+        syncRevision &+= 1
+        return moved
+    }
+
     // MARK: « Déjà vu » (ADR 0045)
 
     /// Whether the title itself was finished or marked seen, under any of its ids (TMDB or IMDb).

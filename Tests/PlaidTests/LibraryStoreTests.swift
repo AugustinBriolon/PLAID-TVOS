@@ -41,6 +41,32 @@ struct LibraryStoreTests {
         #expect(makeStore().feedbackEntries.isEmpty)
     }
 
+    @Test func progressMovesToTheAddOnNumbering() {
+        let store = makeStore()
+        let show = MediaItem(id: "tmdb:117465", name: "Hell's Paradise", type: .series)
+        store.updateProgress(item: show, video: VideoItem(id: "tt13911284:1:14", season: 1, number: 14), position: 300, duration: 1400)
+        let renamed = VideoItem(id: "tt13911284:2:1", season: 2, number: 1, formerID: "tt13911284:1:14")
+        #expect(store.adoptRenamedEpisodes([renamed]) == 1)
+        let entry = store.continueWatching().first
+        #expect(entry?.video?.id == "tt13911284:2:1")
+        #expect(entry?.video?.season == 2)
+        #expect(entry?.position == 300)
+        #expect(store.resumePosition(for: "tt13911284:1:14") == nil)
+        #expect(store.adoptRenamedEpisodes([renamed]) == 0) // already moved
+    }
+
+    /// The old id came back newer than the new one (another screen, before its update): the newer wins, once.
+    @Test func renamedProgressKeepsTheMoreRecentOfBoth() {
+        let store = makeStore()
+        let show = MediaItem(id: "tmdb:117465", name: "Hell's Paradise", type: .series)
+        store.updateProgress(item: show, video: VideoItem(id: "tt13911284:2:1", season: 2, number: 1), position: 100, duration: 1400)
+        store.updateProgress(item: show, video: VideoItem(id: "tt13911284:1:14", season: 1, number: 14), position: 700, duration: 1400)
+        let renamed = VideoItem(id: "tt13911284:2:1", season: 2, number: 1, formerID: "tt13911284:1:14")
+        #expect(store.adoptRenamedEpisodes([renamed]) == 1)
+        #expect(store.allProgress.count == 1)
+        #expect(store.resumePosition(for: "tt13911284:2:1") == 700)
+    }
+
     @Test func seenTitlesSeedSuggestionsAndCanBeUndone() {
         let store = makeStore()
         let film = MediaItem(id: "tmdb:603", name: "Matrix", type: .movie)

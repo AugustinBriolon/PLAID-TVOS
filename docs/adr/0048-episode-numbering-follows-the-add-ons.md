@@ -50,8 +50,14 @@ Accepted.
 
 ### Negative
 
-- For series whose numbering changes, progress saved under the old ids (for example S1E14) is not matched to the
-  new ones (S2E1): those episodes show unwatched once.
+- One request per series in « Reprendre la lecture » at launch, to move its progress.
+
+### Progress
+
+- A renamed episode carries its former id (`VideoItem.formerID`). At launch, each series in progress is loaded and
+  its progress moves from the former id to the new one (`LibraryStore.adoptRenamedEpisodes`), keeping position and
+  date; opening a series page does the same. When both ids hold progress (another screen played the new one), the
+  more recent wins. The former id gets a deletion record, so the other screens drop it on sync.
 
 ### Neutral
 

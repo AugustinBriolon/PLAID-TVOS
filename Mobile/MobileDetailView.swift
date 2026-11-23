@@ -62,6 +62,8 @@ struct MobileDetailView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { detailOverflowMenu }
+        // Progress saved under TMDB's numbering follows the add-ons' (ADR 0048).
+        .task(id: model.state == .loaded) { library.adoptRenamedEpisodes(model.detail?.videos ?? []) }
         .task {
             await model.loadIfNeeded(resumeSeason: resume?.video?.season)
             await model.checkAvailability(

@@ -36,9 +36,21 @@ public enum EpisodeNumbering {
             let source = unused.remove(at: match)
             return VideoItem(id: target.id, name: source.cleanName ?? target.name, season: target.season,
                              number: target.number, episode: target.episode, overview: source.overview ?? target.overview,
-                             thumbnail: source.thumbnail ?? target.thumbnail, released: target.released ?? source.released)
+                             thumbnail: source.thumbnail ?? target.thumbnail, released: target.released ?? source.released,
+                             formerID: source.id == target.id ? nil : source.id)
         }
         .sorted { ($0.season, $0.episodeNumber) < ($1.season, $1.episodeNumber) }
+    }
+
+    /// Moves the progress of each title in « Reprendre la lecture » to the add-ons' numbering, at launch, so a
+    /// series renamed by ADR 0048 resumes on the right episode before its page is opened.
+    @MainActor
+    public static func migrateProgress(library: LibraryStore, service: MediaProviding) async {
+        let series = Dictionary(grouping: library.allProgress.filter { $0.video != nil && $0.item.type == .series }, by: \.item.id)
+        for (titleID, _) in series {
+            guard let detail = try? await service.fetchDetails(type: .series, id: titleID), let episodes = detail.videos else { continue }
+            library.adoptRenamedEpisodes(episodes)
+        }
     }
 
     private static func chronological(_ videos: [VideoItem]) -> [VideoItem] {

@@ -285,10 +285,13 @@ public struct VideoItem: Codable, Identifiable, Hashable, Sendable {
     public let overview: String?
     public let thumbnail: String?
     public let released: String?
+    /// The id this episode had under TMDB's numbering, when the add-ons' numbering renamed it (ADR 0048): progress
+    /// saved under the old id moves to the new one.
+    public let formerID: String?
 
     public init(
         id: String, name: String? = nil, season: Int, number: Int? = nil, episode: Int? = nil,
-        overview: String? = nil, thumbnail: String? = nil, released: String? = nil
+        overview: String? = nil, thumbnail: String? = nil, released: String? = nil, formerID: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -298,6 +301,7 @@ public struct VideoItem: Codable, Identifiable, Hashable, Sendable {
         self.overview = overview
         self.thumbnail = thumbnail
         self.released = released
+        self.formerID = formerID
     }
 
     public var episodeNumber: Int { number ?? episode ?? 1 }

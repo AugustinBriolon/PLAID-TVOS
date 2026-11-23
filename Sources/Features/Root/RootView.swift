@@ -101,6 +101,8 @@ struct RootView: View {
         }
         .environment(\.railOpener, opener)
         .environment(\.railBlocker, railBlocker)
+        // Progress saved under TMDB's numbering follows the add-ons' (ADR 0048), before « Reprendre la lecture » is used.
+        .task(id: profiles.activeID) { await EpisodeNumbering.migrateProgress(library: library, service: MediaService()) }
         // Each profile has its own list and progress: follow the active one.
         .onChange(of: profiles.activeID) { _, id in
             library.switchProfile(to: id)

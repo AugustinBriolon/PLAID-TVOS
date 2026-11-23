@@ -22,6 +22,8 @@ struct EpisodeNumberingTests {
         // The special airs the day season 2 starts and stays a special.
         #expect(aligned.first { $0.season == 0 }?.name == "Spécial")
         #expect(Set(aligned.map(\.season)) == [0, 1, 2])
+        #expect(firstOfSeasonTwo?.formerID == "tt13911284:1:14")
+        #expect(aligned.first { $0.season == 1 && $0.episodeNumber == 1 }?.formerID == nil) // same id, nothing to move
     }
 
     @Test func keepsTMDBWhenTheNumberingAgrees() {

@@ -69,6 +69,8 @@ struct DetailView: View {
             PersonDetailView(member: member)
         }
         .task { await model.loadIfNeeded(resumeSeason: resume?.video?.season) }
+        // Progress saved under TMDB's numbering follows the add-ons' (ADR 0048).
+        .task(id: model.state == .loaded) { library.adoptRenamedEpisodes(model.detail?.videos ?? []) }
         .task(id: "\(model.state == .loaded)-\(extensions.activeURLs.joined(separator: ","))") {
             guard model.state == .loaded else { return }
             await model.checkAvailability(extensions: extensions.activeURLs, targetVideoID: resume?.video?.id, device: .current)

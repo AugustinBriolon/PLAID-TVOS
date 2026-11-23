@@ -60,6 +60,7 @@ struct MobileRootView: View {
         // Each profile has its own list and progress: follow the active one.
         // A Letterboxd diary linked to this profile is read again when it may have changed (ADR 0047).
         .task(id: profiles.activeID) {
+            await EpisodeNumbering.migrateProgress(library: library, service: MediaService())
             await LetterboxdSync.refreshIfDue(profileID: profiles.activeID, library: library)
         }
         .onChange(of: profiles.activeID) { _, id in
@@ -98,12 +99,23 @@ extension EnvironmentValues {
 }
 
 /// Navigation stack whose title and person pages grow out of the tapped poster or portrait.
+/// Opens a title page from code, e.g. a context menu, where no link can be tapped.
+struct OpenTitleAction {
+    let open: (MediaItem) -> Void
+    func callAsFunction(_ item: MediaItem) { open(item) }
+}
+
+extension EnvironmentValues {
+    @Entry var openTitle: OpenTitleAction?
+}
+
 struct MobileStack<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @Namespace private var posters
+    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             content()
                 .background(Theme.Palette.canvas)
                 .navigationDestination(for: PosterRoute.self) { route in
@@ -118,6 +130,7 @@ struct MobileStack<Content: View>: View {
                 }
         }
         .environment(\.posterNamespace, posters)
+        .environment(\.openTitle, OpenTitleAction { item in path.append(PosterRoute(item: item, sourceID: "menu|\(item.id)")) })
     }
 }
 
