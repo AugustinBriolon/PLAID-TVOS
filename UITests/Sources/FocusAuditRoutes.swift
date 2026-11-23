@@ -242,6 +242,23 @@ final class FocusAuditRoutes: XCTestCase {
         sweep(.up, 3)
     }
 
+    /// Star Wars and Marvel: up to the order pills, pick the story order, back down to its first title (ADR 0044).
+    func testRoute12SagaStoryOrder() {
+        for (collection, first) in [("10", "1 : Star Wars, épisode I"), ("86311", "1 : Les Yeux du Wakanda")] {
+            launch(nil, route: "ordre-\(collection)", extra: ["-plaidDebugTitle", "saga:\(collection)"])
+            press(.up)
+            press(.right)
+            XCTAssertEqual(focus()?.label, "Ordre de l'histoire", "the story pill is not right of the release pill")
+            remote.press(.select)
+            sleep(6)
+            shot("ordre-\(collection)-histoire")
+            log("FIRST", focus()?.label ?? "-")
+            XCTAssertTrue(focus()?.label.hasPrefix(first) == true,
+                          "picking the order did not move to its first title")
+            sweep(.right, 3)
+        }
+    }
+
     /// Menu must first go back, then open the rail, then leave the app.
     func testRoute6MenuLeavesTheApp() {
         launch(nil, route: "menu", extra: ["-plaidDebugTitle", "movie:tt1254207"])

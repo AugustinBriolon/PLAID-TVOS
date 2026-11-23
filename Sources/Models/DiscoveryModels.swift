@@ -179,7 +179,6 @@ public struct SagaCollection: Identifiable, Hashable, Sendable {
         328, // Jurassic Park
         295, // Pirates of the Caribbean
         84, // Indiana Jones
-        121938, // The Hobbit
         87096, // Avatar
         8091, // Alien
         404609, // John Wick
@@ -194,6 +193,8 @@ public struct SagaCollection: Identifiable, Hashable, Sendable {
 
     /// TMDB names collections "Star Wars - Saga" or "Dune Collection": the suffix repeats what the page already says.
     public var displayName: String {
+        // A universe has its own name: the Avengers collection opens the whole Marvel universe (ADR 0044).
+        if let title = SagaTimeline.forCollection(tmdbCollectionID)?.title { return title }
         var result = name
         for suffix in [" - Saga", " - Collection", " Collection", " (Collection)"] where result.hasSuffix(suffix) {
             result.removeLast(suffix.count)

@@ -6,7 +6,7 @@ Native Apple TV (tvOS) media library written in SwiftUI with a Netflix-like 10-f
 
 **What the app does:**
 
-- Browses its own TMDB catalog (movies and series): billboard, numbered Top 10, streaming platforms and studios, sagas, awarded titles and genre rows on Apple TV, iPhone and iPad alike, search, full title pages with every season (ADR 0026).
+- Browses its own TMDB catalog (movies and series): billboard, numbered Top 10, streaming platforms and studios, sagas with their release order and a fan viewing order for universes such as Marvel or Middle-earth (ADR 0044), awarded titles and genre rows on Apple TV, iPhone and iPad alike, search, full title pages with every season (ADR 0026).
 - List pages (Accueil, Films, Séries, Ma liste, Recherche) cross-fade their full-screen background to the backdrop of the focused title.
 - Shows title pages with directors and cast (each opens that person's filmography), seasons, episodes (with progress) and the titles TMDB recommends from this one; "Bande-annonce" opens the trailer in the YouTube app (ADR 0028).
 - Queries every enabled extension in parallel, ranks the results (codec the device decodes, instant, best quality the TV can display) and plays the best one directly; a manual source picker remains available.
@@ -137,6 +137,7 @@ There are no automated UI tests (see [ADR 0002](docs/adr/0002-unit-testing-with-
 |---|---|
 | Regenerate the Xcode project after adding/removing files | `xcodegen generate` |
 | Regenerate the icon and Top Shelf images (ADR 0013) | `swift scripts/generate-brand-assets.swift` |
+| Update a saga's viewing order (ADR 0044): edit `scripts/saga-timelines/universes.json`, then regenerate; every title is checked against TMDB and anything not released yet is left out | `python3 -I scripts/saga-timelines/generate.py` |
 | Probe the formats an extension returns and whether a 2023+ Samsung TV plays them (asks for the URL, hidden) | `scripts/probe-stream-formats.sh > stream-formats.tsv` |
 | Build and run the iPhone/iPad app (`Mobile/`, shares the core with the Apple TV app; tab bar, home, films, series, Ma liste, search, title page, player, sign-in, settings, profiles, paywall; iPad uses a wider billboard and larger posters. In a debug build, `SIMCTL_CHILD_PLAID_DEMO_EXTENSION=https://plaid-tv.pages.dev/demo xcrun simctl launch booted com.h6245.plaid` starts it with the Creative Commons demo extension) | `xcodebuild -project Plaid.xcodeproj -scheme PlaidMobile -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath build build` |
 | Focus audit with a scripted remote on a real Apple TV (ADR 0032): install the app first, then run the routes; lines starting with `AUDIT\|` are the result (`TRAP` = a move refused although an element lies straight that way) | `xcodegen generate --spec UITests/project.yml --project UITests && xcodebuild -project UITests/PlaidUITests.xcodeproj -scheme PlaidFocusAudit -destination "id=<APPLE_TV_UDID>" -allowProvisioningUpdates test` |

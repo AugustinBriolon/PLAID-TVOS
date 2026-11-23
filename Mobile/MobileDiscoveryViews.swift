@@ -215,15 +215,24 @@ struct MobileHubCatalogView: View {
     }
 }
 
-/// A saga: its artwork with the title on it, its overview, then its films in release order (ADR 0043).
+/// A saga: its artwork with the title on it, its overview, then its films in release order (ADR 0043), or in the
+/// order of the story when the saga has one (ADR 0044).
 struct MobileSagaView: View {
     @State private var saga: SagaCollection
     @State private var state: LoadState = .idle
+    @State private var order: SagaOrder = .release
+    /// Set for a saga seen as a universe: its titles in both orders replace the collection's films.
+    @State private var story: SagaTimelineViewModel?
     private let service: MediaProviding
 
     init(saga: SagaCollection, service: MediaProviding = MediaService()) {
         _saga = State(initialValue: saga)
+        _story = State(initialValue: SagaTimeline.forCollection(saga.tmdbCollectionID).map { SagaTimelineViewModel(timeline: $0, service: service) })
         self.service = service
+    }
+
+    private var entries: [SagaEntry] {
+        story?.entries(order) ?? saga.parts.map { SagaEntry(item: $0, kind: nil, importance: nil, opensTitle: true) }
     }
 
     private var summaryLine: String {
@@ -235,7 +244,7 @@ struct MobileSagaView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 hero
-                if let overview = saga.overview, !overview.isEmpty {
+                if let overview = story?.timeline.overview ?? saga.overview, !overview.isEmpty {
                     Text(overview)
                         .font(.callout)
                         .foregroundStyle(Theme.Palette.textSecondary)
@@ -243,12 +252,30 @@ struct MobileSagaView: View {
                 }
                 if !saga.parts.isEmpty {
                     VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                        Text("Dans l'ordre de sortie")
-                            .font(.headline)
-                            .foregroundStyle(Theme.Palette.textPrimary)
-                            .accessibilityAddTraits(.isHeader)
-                        ForEach(Array(saga.parts.enumerated()), id: \.element.id) { index, film in
-                            PosterLink(item: film, context: "saga-\(saga.id)") { MobileSagaFilmRow(number: index + 1, film: film) }
+                        if story != nil {
+                            Picker("Ordre", selection: $order) {
+                                Text("Ordre de sortie").tag(SagaOrder.release)
+                                Text(story?.timeline.storyLabel ?? "").tag(SagaOrder.story)
+                            }
+                            .pickerStyle(.segmented)
+                        } else {
+                            Text("Dans l'ordre de sortie")
+                                .font(.headline)
+                                .foregroundStyle(Theme.Palette.textPrimary)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        if let story, story.state != .loaded {
+                            MobileLoadOverlay(state: story.state).frame(maxWidth: .infinity, minHeight: 200)
+                        } else {
+                            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                                if entry.opensTitle {
+                                    PosterLink(item: entry.item, context: "saga-\(saga.id)-\(order == .story ? "story" : "release")") {
+                                        MobileSagaFilmRow(number: index + 1, entry: entry)
+                                    }
+                                } else {
+                                    MobileSagaFilmRow(number: index + 1, entry: entry)
+                                }
+                            }
                         }
                     }
                     .padding(.horizontal, Theme.Spacing.m)
@@ -266,6 +293,7 @@ struct MobileSagaView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .modifier(ClearTopEdge())
         .task { await load() }
+        .task { await story?.load() }
     }
 
     private var hero: some View {
@@ -282,7 +310,7 @@ struct MobileSagaView: View {
                         .font(.largeTitle.weight(.bold))
                         .foregroundStyle(Theme.Palette.textPrimary)
                         .lineLimit(2)
-                    Text(summaryLine)
+                    Text(story?.summary ?? summaryLine)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.Palette.textSecondary)
                 }
@@ -306,16 +334,18 @@ struct MobileSagaView: View {
 
 private struct MobileSagaFilmRow: View {
     let number: Int
-    let film: MediaItem
+    let entry: SagaEntry
+    private var film: MediaItem { entry.item }
     @ScaledMetric(relativeTo: .headline) private var posterWidth: CGFloat = 76
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.m) {
-            RemoteImage(url: film.posterURL, maxPixel: Theme.Card.posterPixel)
+            RemoteImage(url: film.posterURL, maxPixel: Theme.Card.posterPixel,
+                        placeholderSymbol: entry.opensTitle ? "film" : "gamecontroller.fill")
                 .frame(width: posterWidth, height: posterWidth * 1.5)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                Text(["Film \(number)", film.releaseInfo].compactMap { $0 }.joined(separator: " · "))
+                Text(entry.caption(number: number))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.Palette.textTertiary)
                 Text(film.name)
@@ -334,7 +364,7 @@ private struct MobileSagaFilmRow: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Film \(number) : \(film.name)")
+        .accessibilityLabel("\(number) : \(film.name), \(entry.kind ?? "film")\(entry.importance.map { ", \($0)" } ?? "")")
     }
 }
 

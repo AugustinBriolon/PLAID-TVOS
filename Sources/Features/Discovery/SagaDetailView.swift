@@ -1,16 +1,25 @@
 import SwiftUI
 
-/// Saga page: the saga's own artwork as a hero, then a row of its films in release order (ADR 0043).
+/// Saga page: the saga's own artwork as a hero, then a row of its films in release order (ADR 0043), or in the
+/// order of the story when the saga has one (ADR 0044).
 struct SagaDetailView: View {
     @State private var saga: SagaCollection
     @State private var state: LoadState = .idle
     /// The film with the focus; the page opens on the first one, not on whichever lies under the hero.
     @FocusState private var focusedFilm: String?
+    @State private var order: SagaOrder = .release
+    /// Set for a saga seen as a universe: its titles in both orders replace the collection's films.
+    @State private var story: SagaTimelineViewModel?
     private let service: MediaProviding
 
     init(saga: SagaCollection, service: MediaProviding = MediaService()) {
         self._saga = State(initialValue: saga)
+        self._story = State(initialValue: SagaTimeline.forCollection(saga.tmdbCollectionID).map { SagaTimelineViewModel(timeline: $0, service: service) })
         self.service = service
+    }
+
+    private var entries: [SagaEntry] {
+        story?.entries(order) ?? saga.parts.map { SagaEntry(item: $0, kind: nil, importance: nil, opensTitle: true) }
     }
 
     var body: some View {
@@ -24,6 +33,7 @@ struct SagaDetailView: View {
                     StateView(kind: .error(message) { Task { await load() } })
                         .frame(height: 360)
                 case .loaded:
+                    if story != nil { orderPicker }
                     films
                 }
             }
@@ -34,8 +44,11 @@ struct SagaDetailView: View {
         .background(Theme.Palette.canvas)
         .task {
             await load()
-            focusedFilm = saga.parts.first?.id
+            await story?.load()
+            focusedFilm = entries.first?.id
         }
+        // Picking an order takes the viewer to its first title: going down from the right pill landed on the second.
+        .onChange(of: order) { focusedFilm = entries.first?.id }
         .navigationDestination(for: MediaItem.self) { DetailView(item: $0) }
     }
 
@@ -47,10 +60,10 @@ struct SagaDetailView: View {
                 .tracking(Theme.Typography.displayTracking)
                 .foregroundStyle(Theme.Palette.textPrimary)
                 .lineLimit(2)
-            Text(summaryLine)
+            Text(story?.summary ?? summaryLine)
                 .font(Theme.Typography.meta)
                 .foregroundStyle(Theme.Palette.textSecondary)
-            if let overview = saga.overview, !overview.isEmpty {
+            if let overview = story?.timeline.overview ?? saga.overview, !overview.isEmpty {
                 Text(overview)
                     .font(Theme.Typography.body)
                     .foregroundStyle(Theme.Palette.textPrimary)
@@ -73,9 +86,37 @@ struct SagaDetailView: View {
         return ["\(count) film\(count > 1 ? "s" : "")", saga.yearSpan].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// Two pills, the chosen one filled: a segmented control is hard to read with a remote.
+    private var orderPicker: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            ForEach([SagaOrder.release, .story], id: \.self) { choice in
+                Button {
+                    order = choice
+                } label: {
+                    Text(choice == .release ? "Ordre de sortie" : story?.timeline.storyLabel ?? "")
+                }
+                .buttonStyle(PillButtonStyle(kind: choice == order ? .primary : .secondary))
+                .accessibilityAddTraits(choice == order ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.gutter)
+        .focusSection()
+    }
+
+    @ViewBuilder
     private var films: some View {
-        ShelfRow("Dans l'ordre de sortie", items: Array(saga.parts.enumerated()), id: \.element.id) { index, movie in
-            SagaMovieCard(number: index + 1, movie: movie, focus: $focusedFilm)
+        if let story, story.state != .loaded {
+            if case .failed(let message) = story.state {
+                StateView(kind: .error(message) { Task { await story.load() } }).frame(height: 360)
+            } else {
+                ShelfSkeleton()
+            }
+        } else {
+            ShelfRow(order == .story ? "Dans l'\((story?.timeline.storyLabel ?? "").lowercased())" : "Dans l'ordre de sortie",
+                     items: Array(entries.enumerated()), id: \.element.id) { index, entry in
+                SagaMovieCard(number: index + 1, entry: entry, focus: $focusedFilm)
+            }
+            .id(order) // a new order starts the row at its first title
         }
     }
 
@@ -95,20 +136,27 @@ struct SagaDetailView: View {
     }
 }
 
-/// A film of the saga: the poster holds the focus, its number, title and year sit below it.
+/// A title of the saga: the poster holds the focus, its number, title and year sit below it.
 private struct SagaMovieCard: View {
     let number: Int
-    let movie: MediaItem
+    let entry: SagaEntry
     let focus: FocusState<String?>.Binding
-    private var isFocused: Bool { focus.wrappedValue == movie.id }
+    private var movie: MediaItem { entry.item }
+    private var isFocused: Bool { focus.wrappedValue == entry.id }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            NavigationLink(value: movie) {
+            if entry.opensTitle {
+                NavigationLink(value: movie) {
+                    PosterCard(item: movie)
+                }
+                .buttonStyle(CardFocusStyle())
+                .focused(focus, equals: entry.id)
+            } else {
+                // A game: shown in its place in the story, nothing to open, so the focus passes over it.
                 PosterCard(item: movie)
+                    .overlay { Image(systemName: "gamecontroller.fill").font(.system(size: 56)).foregroundStyle(Theme.Palette.textSecondary) }
             }
-            .buttonStyle(CardFocusStyle())
-            .focused(focus, equals: movie.id)
 
             HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
                 Text("\(number)")
@@ -119,17 +167,20 @@ private struct SagaMovieCard: View {
                         .font(Theme.Typography.cardTitle)
                         .foregroundStyle(isFocused ? Theme.Palette.textPrimary : Theme.Palette.textSecondary)
                         .lineLimit(2)
-                    if let year = movie.releaseInfo, !year.isEmpty {
-                        Text(year)
+                    let caption = [entry.kind, movie.releaseInfo, entry.importance].compactMap { $0 }.filter { !$0.isEmpty }
+                        .joined(separator: " · ")
+                    if !caption.isEmpty {
+                        Text(caption)
                             .font(Theme.Typography.caption)
+                            .lineLimit(2)
                             .foregroundStyle(Theme.Palette.textTertiary)
                     }
                 }
             }
             // Same height under every poster: the row aligns its cards by their bottom edge.
-            .frame(width: Theme.Card.posterSize.width, height: 96, alignment: .topLeading)
+            .frame(width: Theme.Card.posterSize.width, height: 150, alignment: .topLeading)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Film \(number) : \(movie.name)")
+        .accessibilityLabel("\(number) : \(movie.name)\(entry.kind.map { ", \($0)" } ?? "")")
     }
 }
