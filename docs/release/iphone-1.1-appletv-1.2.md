@@ -43,6 +43,14 @@ Create the free week on both yearly subscriptions when submitting (not before: t
 
 Release notes, add to both: « Offre de lancement : 7 jours gratuits sur les formules annuelles. »
 
+## Screenshots (iPhone and iPad 1.1)
+
+`docs/release/screens-1.1/`: home, title page, search, profiles. Replace the 1.0 set once the 1.1 version exists
+(`VERSION_ID` from `asc versions list`):
+
+    asc screenshots upload --app 6834354595 --version-id VERSION_ID --locale fr-FR --path docs/release/screens-1.1/iphone --device-type APP_IPHONE_69 --replace --confirm
+    asc screenshots upload --app 6834354595 --version-id VERSION_ID --locale fr-FR --path docs/release/screens-1.1/ipad --device-type APP_IPAD_PRO_3GEN_129 --replace --confirm
+
 ## Steps
 
 1. When both current versions are approved: set `APPLE_REJECT_SANDBOX=1`, release them.
