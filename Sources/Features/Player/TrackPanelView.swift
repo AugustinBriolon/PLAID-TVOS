@@ -59,9 +59,11 @@ struct TrackPanelView: View {
                         }
                     }
                 }
+                // Room for the focused row's 1.03 scale inside the clip: without clipping, a list longer than the
+                // panel drew its rows over the panel's edge.
                 .padding(.vertical, Theme.Spacing.xs)
+                .padding(.horizontal, Theme.Spacing.s)
             }
-            .scrollClipDisabled()
         }
         .frame(width: 540)
         .frame(maxHeight: 420)
