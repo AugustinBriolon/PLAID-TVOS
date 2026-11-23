@@ -49,7 +49,8 @@ struct ProfilesView: View {
                     isManaging.toggle()
                 }
                 .buttonStyle(PillButtonStyle(kind: isManaging ? .primary : .secondary))
-                if !profiles.canAdd {
+                // Only when a higher offer has more profiles: at Ultra's six there is nothing to unlock.
+                if !profiles.canAdd, profiles.profiles.count < ProfileStore.maxProfiles {
                     Button("Débloquer plus de profils", systemImage: "sparkles") {
                         showsPaywall = true
                     }

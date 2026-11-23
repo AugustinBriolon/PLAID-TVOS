@@ -67,7 +67,8 @@ struct MobileProfilesView: View {
 
                 VStack(spacing: Theme.Spacing.m) {
                     manageButton
-                    if !profiles.canAdd {
+                    // Only when a higher offer has more profiles: at Ultra's six there is nothing to unlock.
+                    if !profiles.canAdd, profiles.profiles.count < ProfileStore.maxProfiles {
                         Button("Débloquer plus de profils", systemImage: "sparkles") { showsPaywall = true }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.Palette.textSecondary)
