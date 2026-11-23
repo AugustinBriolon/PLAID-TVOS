@@ -45,8 +45,8 @@ Edited in App Store Connect and submitted with these versions:
 | `plaid.pro.monthly` | 3 profils, 3 appareils Apple et sync cloud. |
 | `plaid.pro.yearly` | 3 profils, 3 appareils Apple et sync cloud, à l’année. |
 | `plaid.ultra.monthly` | 6 profils, appareils illimités et sync cloud. |
-| `plaid.ultra.yearly` | 6 profils, appareils illimités et sync cloud, à l’année. |
-| `plaid.ultra.lifetime` | Ultra à vie : 6 profils, appareils illimités et sync cloud. (Price: 149,99 € since 2026-11-23.) |
+| `plaid.ultra.yearly` | 6 profils, appareils illimités, sync cloud, à l’année. (55 characters at most: « et » became a comma.) |
+| `plaid.ultra.lifetime` | Left as « Ultra à vie. »: it names no device count, so nothing is wrong. (Price: 149,99 € since 2026-11-23.) |
 
 ## Review notes, iPhone 1.1 addition
 
@@ -70,6 +70,13 @@ Then set the promotional text above on both versions: `asc localizations update 
 
     asc screenshots upload --app 6834354595 --version-id VERSION_ID --locale fr-FR --path docs/release/screens-1.1/iphone --device-type APP_IPHONE_69 --replace --confirm
     asc screenshots upload --app 6834354595 --version-id VERSION_ID --locale fr-FR --path docs/release/screens-1.1/ipad --device-type APP_IPAD_PRO_3GEN_129 --replace --confirm
+
+## Done
+
+- 2026-11-23: Apple TV 1.1 released. Apple TV 1.2 submitted with build 202611232128, its notes, the promotional
+  text, and new versions of the four subscriptions carrying the descriptions above (they go to review with it).
+  The free week exists on both yearly plans in all 175 territories.
+- `APPLE_REJECT_SANDBOX=1` is not set yet: iPhone 1.0 is still in review and App Review buys in sandbox.
 
 ## Steps
 
