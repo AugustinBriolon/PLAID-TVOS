@@ -53,6 +53,7 @@ struct SubscriptionPaywallView: View {
         .defaultFocus($focus, .plan(auth.plan))
         .onExitCommand { dismiss() }
         .task {
+            auth.reportPaywallView(platform: "tvos")
             if entitlements.products.isEmpty {
                 await entitlements.loadProducts()
             }

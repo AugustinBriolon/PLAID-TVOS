@@ -258,6 +258,17 @@ public final class AuthService {
         ]
     }
 
+    /// Counts one view of the plans screen (ADR 0038). Best effort: a lost count never bothers the viewer.
+    public func reportPaywallView(platform: String) {
+        guard let url = URL(string: "\(apiBaseURL)/api/events/paywall") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["platform": platform])
+        Task.detached { _ = try? await URLSession.shared.data(for: req) }
+    }
+
     /// Posts a StoreKit 2 transaction JWS so the Worker can set `accounts.plan`.
     public func reportApplePurchase(jwsRepresentation: String) async throws {
         guard let token, let url = URL(string: "\(apiBaseURL)/api/billing/apple") else {

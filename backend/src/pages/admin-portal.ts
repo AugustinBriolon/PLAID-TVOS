@@ -191,7 +191,7 @@ function loadMetrics() {
     if (!res.ok) return;
     var m = res.data;
     var pct = function (v) { return v == null ? '—' : v + ' %'; };
-    $('#metrics').innerHTML = stat('Nouveaux comptes', m.newAccounts) + stat('Ventes réelles', m.sales) +
+    $('#metrics').innerHTML = stat('Nouveaux comptes', m.newAccounts) + stat('Offres vues (apps)', m.paywallViews) + stat('Ventes réelles', m.sales) +
       stat('Conversion', pct(m.conversionPercent)) + stat('Part de Pro', pct(m.proSharePercent)) +
       stat('Essais gratuits', m.trials) + stat('Paiements web lancés', m.checkoutsStarted) + stat('Bloqués par une limite', m.limitKicks);
     $('#metrics-caption').textContent = 'Ventes sans les essais en cours. Conversion : comptes payants sur nouveaux comptes. Achats de test à part : ' + m.testSales + '.';

@@ -126,8 +126,13 @@ test('launch measurements: checkouts, limit kicks and sales are logged; test sal
   await sale('plaid.ultra.yearly', false);
   await sale('plaid.ultra.monthly', true);
 
+  assert.equal((await call('/api/events/paywall', { body: { platform: 'ios' } })).status, 200);
+  await call('/api/events/paywall', { token: user.token, body: { platform: 'tvos' } });
+  const views = ((await env.DB.prepare("SELECT account_id, detail FROM events WHERE name = 'paywall_view' ORDER BY rowid").all()).results as any[]);
+  assert.deepEqual(views.map((v) => [v.account_id, JSON.parse(v.detail).platform]), [[null, 'ios'], [user.accountId, 'tvos']]);
   const m = (await call('/api/admin/metrics?days=30', { token: admin })).data;
   assert.equal(m.newAccounts, 1);
+  assert.equal(m.paywallViews, 2);
   assert.equal(m.sales, 2);
   assert.equal(m.payingAccounts, 1);
   assert.equal(m.conversionPercent, 100);
@@ -136,6 +141,31 @@ test('launch measurements: checkouts, limit kicks and sales are logged; test sal
   assert.equal(m.checkoutsStarted, 1);
   assert.equal(m.limitKicks, 1);
   assert.equal((await call('/api/admin/metrics')).status, 401);
+});
+
+test('likes and dislikes sync per profile: the newest write wins, a withdrawn one travels too', async () => {
+  const user = await register();
+  await call('/api/admin/account/plan', { token: await adminToken(), body: { id: user.accountId, plan: 'pro' } });
+  const profile = '3f2504e0-4f89-11d3-9a0c-0305e82c3301';
+  const push = (feedback: unknown[], extra = {}) => call('/api/sync/push', { token: user.token, body: { feedback, ...extra } });
+  const pulled = async () => ((await call('/api/sync/pull', { token: user.token })).data.feedback as any[])
+    .map((r) => [r.profile_id, r.title_id, r.value, r.updated_at_ms, r.item_json]);
+  const item = JSON.stringify({ id: 'tt1', name: 'Big Buck Bunny', type: 'movie' });
+
+  assert.equal((await push([
+    { profileId: profile.toUpperCase(), itemId: 'tt1', value: 'liked', item, updatedAtMs: 1000 },
+    { profileId: profile, itemId: 'tt2', value: 'love', updatedAtMs: 1000 },
+  ])).status, 200);
+  assert.deepEqual(await pulled(), [[profile, 'tt1', 'liked', 1000, item]]);
+
+  await push([{ profileId: profile, itemId: 'tt1', value: 'disliked', updatedAtMs: 500 }]);
+  assert.deepEqual((await pulled())[0].slice(2, 4), ['liked', 1000], 'an older write is ignored');
+
+  await push([{ profileId: profile, itemId: 'tt1', value: null, updatedAtMs: 2000 }]);
+  assert.deepEqual(await pulled(), [[profile, 'tt1', null, 2000, item]]);
+
+  await push([], { deletedProfiles: [{ id: profile, deletedAtMs: 3000 }] });
+  assert.deepEqual(await pulled(), []);
 });
 
 test('plans: profiles bound the household, Apple devices grow with the plan, the website is never limited', () => {

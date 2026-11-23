@@ -316,11 +316,15 @@ async function deletedProfileIds(env: Env, accountId: string): Promise<Set<strin
   );
 }
 
+/** A household rates a few hundred titles at most: a bigger push is cut, never failed. */
+const MAX_FEEDBACK_PER_PUSH = 2000;
+
 async function deleteProfileEverywhere(env: Env, accountId: string, profileId: string, deletedAtMs: number) {
   const pid = normalizeProfileId(profileId) || profileId.toLowerCase();
   await env.DB.batch([
     env.DB.prepare('DELETE FROM profiles WHERE account_id = ? AND lower(id) = ?').bind(accountId, pid),
     env.DB.prepare('DELETE FROM my_list WHERE account_id = ? AND lower(profile_id) = ?').bind(accountId, pid),
+    env.DB.prepare('DELETE FROM title_feedback WHERE account_id = ? AND profile_id = ?').bind(accountId, pid),
     env.DB.prepare('DELETE FROM playback_progress WHERE account_id = ? AND lower(profile_id) = ?').bind(accountId, pid),
     env.DB.prepare(`
       INSERT INTO sync_tombstones (account_id, profile_id, entity_type, entity_id, deleted_at_ms)
@@ -741,6 +745,10 @@ export default {
         .bind(accountId)
         .all();
 
+      const feedback = await env.DB.prepare('SELECT profile_id, title_id, value, item_json, updated_at_ms FROM title_feedback WHERE account_id = ?')
+        .bind(accountId)
+        .all();
+
       const tombstones = await env.DB.prepare('SELECT profile_id, entity_type, entity_id, deleted_at_ms FROM sync_tombstones WHERE account_id = ?')
         .bind(accountId)
         .all();
@@ -770,6 +778,7 @@ export default {
         progress: progress.results,
         myList: myList.results,
         deletedMyList,
+        feedback: feedback.results,
         deletedProgress,
         addons: addonUrls,
         downloadAllowlist: await downloadAllowlist(env),
@@ -962,6 +971,28 @@ export default {
         }
       }
 
+      // 3c. "J'aime" / "Je n'aime pas" (ADR 0040): one row per profile and title, the newest write wins,
+      // a withdrawn opinion is a row with no value so it reaches the other screens too.
+      if (Array.isArray(data.feedback)) {
+        for (const fb of data.feedback.slice(0, MAX_FEEDBACK_PER_PUSH)) {
+          const pid = normalizeProfileId(fb?.profileId);
+          const titleId = typeof fb?.itemId === 'string' && fb.itemId.length <= 200 ? fb.itemId : null;
+          const value = fb?.value === 'liked' || fb?.value === 'disliked' ? fb.value : null;
+          if (!pid || !isLive(pid) || !titleId || typeof fb.updatedAtMs !== 'number') continue;
+          if (fb.value != null && value == null) continue;
+          const itemJson = typeof fb.item === 'string' ? fb.item : null;
+          await env.DB.prepare(`
+            INSERT INTO title_feedback (account_id, profile_id, title_id, value, item_json, updated_at_ms)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(account_id, profile_id, title_id) DO UPDATE SET
+              value = excluded.value,
+              item_json = COALESCE(excluded.item_json, item_json),
+              updated_at_ms = excluded.updated_at_ms
+            WHERE excluded.updated_at_ms > title_feedback.updated_at_ms
+          `).bind(accountId, pid, titleId, value, itemJson, fb.updatedAtMs).run();
+        }
+      }
+
       // 4. Addons from older builds (canonical URLs only, no /manifest.json twins)
       if (Array.isArray(data.addons)) {
         const existingAddons = new Set(await canonicalizeAddons(env, accountId));
@@ -1032,6 +1063,16 @@ export default {
         return json({ error: 'Extension inconnue sur ce compte.' }, 404);
       }
       return json({ playback: await probeExtensionPlayback(clean) });
+    }
+
+    // MARK: - POST /api/events/paywall (an app showed the plans: the start of the purchase funnel, ADR 0038)
+    if (url.pathname === '/api/events/paywall' && request.method === 'POST') {
+      // shortcut: views from signed-out apps are accepted without a rate limit; add one if the figure gets spammed.
+      const claims = token ? await authenticate(token, env) : null;
+      const body = (await request.json().catch(() => ({}))) as any;
+      const platform = body?.platform === 'tvos' || body?.platform === 'ios' ? body.platform : 'unknown';
+      await recordEvent(env, 'paywall_view', claims?.accountId ?? null, { platform });
+      return json({ recorded: true });
     }
 
     // MARK: - POST /api/billing/apple (StoreKit 2 JWS → entitlements)
