@@ -23,13 +23,14 @@ struct MobileProfileEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // The avatar has no row background: in the name's section it left an empty row and a separator above the field.
                 Section {
-                    HStack {
-                        Spacer()
-                        ProfileAvatarView(avatar: avatar, size: 120)
-                        Spacer()
-                    }
-                    .listRowBackground(Color.clear)
+                    ProfileAvatarView(avatar: avatar, size: 120)
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                }
+                Section("Nom") {
                     TextField("Nom du profil", text: $name)
                         .textInputAutocapitalization(.words)
                 }
