@@ -197,6 +197,33 @@ public final class LibraryStore {
 
     public func isWatched(_ videoID: String) -> Bool { progressByID[videoID]?.isFinished == true }
 
+    // MARK: « Déjà vu » (ADR 0045)
+
+    /// Whether the title itself was finished or marked seen, under any of its ids (TMDB or IMDb).
+    public func isSeen(anyOf titleIDs: [String]) -> Bool {
+        titleIDs.contains { progressByID[$0].map { $0.video == nil && $0.isFinished } ?? false }
+    }
+
+    /// A title seen elsewhere: stored as a finished play of the title, so it syncs, leaves the suggestions and seeds
+    /// them like a film watched to the end. Episode marks of a series are left as they are.
+    public func markSeen(_ item: MediaItem) {
+        updateProgress(item: item, video: nil, position: 1, duration: 1)
+    }
+
+    /// Undoes `markSeen` (or a film watched to the end) for every id the title is known under.
+    public func unmarkSeen(anyOf titleIDs: [String]) {
+        let timestamp = now()
+        let removed = titleIDs.filter { progressByID[$0]?.video == nil && progressByID[$0] != nil }
+        guard !removed.isEmpty else { return }
+        for id in removed {
+            progressByID.removeValue(forKey: id)
+            deletedProgressByID[id] = timestamp
+        }
+        persistProgress()
+        persist(deletedProgressByID, key: StorageKey.deletedProgress(profileID))
+        syncRevision &+= 1
+    }
+
     /// Position to seek to when starting `videoID`, nil to start from the beginning.
     public func resumePosition(for videoID: String) -> Double? {
         guard let entry = progressByID[videoID], !entry.isFinished,

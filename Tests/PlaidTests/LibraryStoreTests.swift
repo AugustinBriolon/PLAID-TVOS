@@ -41,6 +41,19 @@ struct LibraryStoreTests {
         #expect(makeStore().feedbackEntries.isEmpty)
     }
 
+    @Test func seenTitlesSeedSuggestionsAndCanBeUndone() {
+        let store = makeStore()
+        let film = MediaItem(id: "tmdb:603", name: "Matrix", type: .movie)
+        store.markSeen(film)
+        #expect(store.isSeen(anyOf: ["tt0133093", "tmdb:603"]))
+        #expect(store.continueWatching().isEmpty) // seen, not something to resume
+        #expect(Recommender.seeds(progress: store.allProgress, feedback: [], scope: nil).map(\.item.id) == ["tmdb:603"])
+        #expect(makeStore().isSeen(anyOf: ["tmdb:603"])) // persisted
+        store.unmarkSeen(anyOf: ["tt0133093", "tmdb:603"])
+        #expect(!store.isSeen(anyOf: ["tmdb:603"]))
+        #expect(store.allProgress.isEmpty)
+    }
+
     @Test func playbackChoicesPersistPerProfileAndAreErasedWithIt() {
         let store = makeStore()
         store.rememberPlayback(for: "tt1") { $0.sourceKey = "Film.mkv"; $0.subtitleTitle = "Français" }
