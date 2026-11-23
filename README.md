@@ -21,6 +21,7 @@ Native Apple TV (tvOS) media library written in SwiftUI with a Netflix-like 10-f
 
 **What it does not do:**
 
+- Launch offer: a free week on Pro and Ultra yearly, once per customer, on the App Store and the web (ADR 0039).
 - Records sales (real or test), web checkouts started and devices signed out by a plan limit; the admin console shows the last 30 days (ADR 0038).
 - Offline downloads on iPhone and iPad only for streams from extensions on an allowlist kept by Plaid (admin console), today the Creative Commons demo: App Review forbids saving media from arbitrary third-party sources (ADR 0035, 0037).
 - No peer-to-peer engine: sources without a direct link are listed but not playable; use an extension that returns direct links.

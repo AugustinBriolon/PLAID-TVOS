@@ -41,6 +41,8 @@ export async function applyAppleTransaction(env: Env, accountId: string, payload
         source: 'apple', productId, plan: reportedPlan, expiresAtMs,
         appleOriginalTransactionId: originalTransactionId,
         environment: typeof payload.environment === 'string' ? payload.environment : undefined,
+        // offerType 1 is an introductory offer; the launch offer is a free trial (ADR 0039).
+        trial: payload.offerType === 1 && payload.offerDiscountType === 'FREE_TRIAL',
       });
     }
   }

@@ -352,6 +352,14 @@ test('Telegram gets the HTML receipt; the admin can send a sample', async () => 
   assert.equal((await call('/api/admin/alert/test', { token: await adminToken(), body: {} })).status, 409);
 });
 
+appleTest('an App Store free trial is logged as a trial', async () => {
+  const user = await register();
+  const res = await call('/api/billing/apple', { token: user.token, body: { signedTransaction: signed({ productId: 'plaid.ultra.yearly', originalTransactionId: '901', offerType: 1, offerDiscountType: 'FREE_TRIAL' }) } });
+  assert.equal(res.data.plan, 'ultra');
+  const logged: any = await env.DB.prepare("SELECT detail FROM events WHERE name = 'sale'").first();
+  assert.equal(JSON.parse(logged.detail).trial, true);
+});
+
 appleTest('the owner is told once about a sale, and a chat service that is down undoes nothing', async () => {
   const user = await register();
   const alerts: any[] = [];
@@ -370,7 +378,7 @@ appleTest('the owner is told once about a sale, and a chat service that is down 
     assert.equal(alerts.length, 1);
     assert.match(alerts[0].text, /Vente de test/);
     const logged: any = await env.DB.prepare("SELECT detail FROM events WHERE name = 'sale'").first();
-    assert.deepEqual(JSON.parse(logged.detail), { productId: 'plaid.pro.monthly', source: 'apple', test: true });
+    assert.deepEqual(JSON.parse(logged.detail), { productId: 'plaid.pro.monthly', source: 'apple', test: true, trial: false });
     assert.match(alerts[0].text, /Pro mensuel/);
     assert.match(alerts[0].text, /App Store/);
     assert.equal(alerts[0].content, alerts[0].text);
@@ -870,6 +878,49 @@ test('any other Stripe failure still reports that payment is unavailable', async
     const res = await call('/api/billing/stripe/checkout', { token: user.token, body: { productId: 'plaid.pro.monthly' } });
     assert.equal(res.status, 502);
   });
+});
+
+test('launch offer: a first yearly web purchase starts with a free week, once per account', async () => {
+  const user = await register();
+  await withStripe(stripeStub, async (calls) => {
+    assert.equal((await call('/api/account', { token: user.token })).data.billing.trialEligible, true);
+    const checkout = async (productId: string) => {
+      await call('/api/billing/stripe/checkout', { token: user.token, body: { productId } });
+      return calls.filter((c) => c.url.endsWith('/checkout/sessions')).at(-1)!.form.get('subscription_data[trial_period_days]');
+    };
+    assert.equal(await checkout('plaid.pro.monthly'), null);
+    assert.equal(await checkout('plaid.pro.yearly'), '7');
+    await env.DB.prepare(
+      "INSERT INTO entitlements (account_id, source, product_id, plan, expires_at_ms, updated_at_ms) VALUES (?, 'stripe', 'plaid.pro.monthly', 'pro', ?, ?)"
+    ).bind(user.accountId, Date.now() - 1000, Date.now()).run();
+    assert.equal((await call('/api/account', { token: user.token })).data.billing.trialEligible, false);
+    assert.equal(await checkout('plaid.pro.yearly'), null);
+  });
+});
+
+test('a free week is reported apart, its conversion counts as the sale, a cancelled trial does not', async () => {
+  const sales = async (accountId: string) => ((await env.DB.prepare("SELECT detail FROM events WHERE name = 'sale' AND account_id = ? ORDER BY rowid").bind(accountId).all()).results as any[])
+    .map((r) => JSON.parse(r.detail).trial);
+  const yearly = { metadata: {}, items: { data: [{ current_period_end: Math.floor(Date.now() / 1000) + 7 * 86400, price: { lookup_key: 'plaid.pro.yearly' } }] } };
+
+  const kept = await register('kept@example.com');
+  await env.DB.prepare("UPDATE accounts SET stripe_customer_id = 'cus_k' WHERE id = ?").bind(kept.accountId).run();
+  await sendWebhook(subscriptionEvent('customer.subscription.created', kept.accountId, { ...yearly, id: 'sub_k', customer: 'cus_k', status: 'trialing', livemode: true }));
+  await sendWebhook(subscriptionEvent('customer.subscription.updated', kept.accountId, { ...yearly, id: 'sub_k', customer: 'cus_k', status: 'active', livemode: true }));
+  await sendWebhook(subscriptionEvent('customer.subscription.updated', kept.accountId, { ...yearly, id: 'sub_k', customer: 'cus_k', status: 'active', livemode: true }));
+  assert.deepEqual(await sales(kept.accountId), [true, false]);
+
+  const left = await register('left@example.com');
+  await env.DB.prepare("UPDATE accounts SET stripe_customer_id = 'cus_l' WHERE id = ?").bind(left.accountId).run();
+  await sendWebhook(subscriptionEvent('customer.subscription.created', left.accountId, { ...yearly, id: 'sub_l', customer: 'cus_l', status: 'trialing', livemode: true }));
+  await sendWebhook(subscriptionEvent('customer.subscription.deleted', left.accountId, { ...yearly, id: 'sub_l', customer: 'cus_l', status: 'canceled', livemode: true }));
+  assert.deepEqual(await sales(left.accountId), [true]);
+
+  const m = (await call('/api/admin/metrics?days=30', { token: await adminToken() })).data;
+  assert.equal(m.trials, 2);
+  assert.equal(m.sales, 1);
+  assert.match(saleMessage({ productId: 'plaid.pro.yearly', source: 'stripe', environment: 'live', accountId: 'x', trial: true }).plain,
+    /Essai gratuit[\s\S]*7 jours gratuits, puis 30 € \/ an/);
 });
 
 test('a plan change in the Stripe portal follows the price, not the checkout metadata', async () => {

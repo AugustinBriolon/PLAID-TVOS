@@ -10,6 +10,8 @@ public final class EntitlementStore {
     public private(set) var isLoading = false
     public private(set) var purchaseError: String?
     public private(set) var isPurchasing = false
+    /// Days of free trial this Apple account may still start, per product (launch offer, ADR 0039).
+    public private(set) var freeTrialDays: [String: Int] = [:]
 
     private let auth: AuthService
 
@@ -25,9 +27,33 @@ public final class EntitlementStore {
         do {
             let loaded = try await Product.products(for: PlaidProductID.allIDs)
             products = loaded.sorted { $0.id < $1.id }
+            var trials: [String: Int] = [:]
+            for product in loaded {
+                // Apple gives one introductory offer per customer and subscription group: only show it when it applies.
+                guard let subscription = product.subscription, let offer = subscription.introductoryOffer,
+                      offer.paymentMode == .freeTrial, await subscription.isEligibleForIntroOffer else { continue }
+                trials[product.id] = Self.days(offer.period)
+            }
+            freeTrialDays = trials
         } catch {
             purchaseError = error.localizedDescription
             products = []
+        }
+    }
+
+    /// « 7 jours gratuits, puis » when this product starts with a free trial for this customer, else empty.
+    public func freeTrialPrefix(for product: Product) -> String {
+        guard let days = freeTrialDays[product.id] else { return "" }
+        return "\(days) jours gratuits, puis "
+    }
+
+    nonisolated static func days(_ period: Product.SubscriptionPeriod) -> Int {
+        switch period.unit {
+        case .day: period.value
+        case .week: period.value * 7
+        case .month: period.value * 30
+        case .year: period.value * 365
+        @unknown default: period.value
         }
     }
 

@@ -34,6 +34,15 @@ Edited in App Store Connect and submitted with these versions:
 > "Plaid Démo" extension, Creative Commons films from the Blender Foundation). With the demo account: open
 > Big Buck Bunny, ⋯ → Télécharger, then the source's « Télécharger » button. No other source can be downloaded.
 
+## Launch offer (ADR 0039)
+
+Create the free week on both yearly subscriptions when submitting (not before: the builds in review do not show it):
+
+    asc subscriptions offers introductory create --subscription-id 6834356556 --all-territories --offer-duration ONE_WEEK --offer-mode FREE_TRIAL --number-of-periods 1
+    asc subscriptions offers introductory create --subscription-id 6834356713 --all-territories --offer-duration ONE_WEEK --offer-mode FREE_TRIAL --number-of-periods 1
+
+Release notes, add to both: « Offre de lancement : 7 jours gratuits sur les formules annuelles. »
+
 ## Steps
 
 1. When both current versions are approved: set `APPLE_REJECT_SANDBOX=1`, release them.

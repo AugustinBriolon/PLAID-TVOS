@@ -399,7 +399,8 @@ function renderBilling() {
     var current = p.id === a.plan;
     var offers = canBuy && p.rank > planRank(a.plan)
       ? '<div class="row-actions">' + p.offers.map(function (o) {
-          return '<button class="btn btn-sm" data-checkout="' + o.id + '">' + o.label + '</button>';
+          var label = billing.trialEligible && /\.yearly$/.test(o.id) ? '7 jours gratuits, puis ' + o.label : o.label;
+          return '<button class="btn btn-sm" data-checkout="' + o.id + '">' + label + '</button>';
         }).join('') + '</div>'
       : '';
     // The offer buttons already carry the prices.

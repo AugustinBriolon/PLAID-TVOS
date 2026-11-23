@@ -19,6 +19,9 @@ export const INVOICE_FOOTER = 'TVA non applicable, art. 293 B du CGI';
 /** Tags portal checkouts in the Stripe Dashboard. */
 const INTEGRATION_IDENTIFIER = 'plaid-web-portal-qhzkmwtr';
 const SIGNATURE_TOLERANCE_S = 5 * 60;
+/** Launch offer (ADR 0039): a first web purchase of a yearly plan starts with a free week. */
+export const TRIAL_DAYS = 7;
+
 /** Renewals land a little after the period ends: keep the plan open meanwhile. */
 const RENEWAL_GRACE_MS = 24 * 60 * 60 * 1000;
 const LIVE_STATUSES = new Set(['active', 'trialing', 'past_due']);
@@ -134,13 +137,15 @@ export async function cancelStripeSubscription(env: Env, accountId: string): Pro
 }
 
 /** Billing facts the portal needs to show "S'abonner" or "Gérer l'abonnement". */
-export async function stripeBillingState(env: Env, accountId: string): Promise<{ webCheckout: boolean; manageable: boolean; active: boolean }> {
+export async function stripeBillingState(env: Env, accountId: string): Promise<{ webCheckout: boolean; manageable: boolean; active: boolean; trialEligible: boolean }> {
   const row = await getEntitlement(env, accountId, 'stripe');
   return {
     webCheckout: Boolean(env.STRIPE_SECRET_KEY),
     // Only after a purchase: an abandoned checkout leaves a customer with nothing to manage.
     manageable: Boolean(env.STRIPE_SECRET_KEY && row?.stripe_customer_id),
     active: Boolean(row && isActive(row.expires_at_ms)),
+    // One free week per account on the web: any earlier web purchase, even ended, uses it up.
+    trialEligible: !row,
   };
 }
 
@@ -178,6 +183,7 @@ async function createCheckout(request: Request, env: Env, url: URL, accountId: s
     params['subscription_data[billing_mode][type]'] = 'flexible';
     params['subscription_data[metadata][account_id]'] = accountId;
     params['subscription_data[metadata][product_id]'] = productId;
+    if (!existing && productId.endsWith('.yearly')) params['subscription_data[trial_period_days]'] = String(TRIAL_DAYS);
   }
   await recordEvent(env, 'checkout_started', accountId, { productId });
   try {
@@ -248,7 +254,7 @@ async function applySubscription(env: Env, sub: any, ended: boolean, eventMs: nu
   await setEntitlement(env, accountId, {
     source: 'stripe', productId, plan, expiresAtMs,
     stripeCustomerId: customerId, stripeSubscriptionId: sub.id, updatedAtMs: eventMs,
-    environment: stripeMode(sub),
+    environment: stripeMode(sub), trial: sub.status === 'trialing',
   });
   await recomputePlan(env, accountId);
 }

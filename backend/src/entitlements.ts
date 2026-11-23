@@ -25,6 +25,8 @@ export interface Entitlement {
   updatedAtMs?: number;
   /** Where the sale happened (Apple `Production`/`Sandbox`, Stripe `live`/`test`): shown in the sale alert, not stored. */
   environment?: string;
+  /** The purchase starts with the launch offer's free week (ADR 0039): reported apart, not stored. */
+  trial?: boolean;
 }
 
 export const ADMIN_PRODUCT_ID = 'admin.grant';
@@ -56,9 +58,22 @@ export async function getEntitlement(env: Env, accountId: string, source: Entitl
   return env.DB.prepare('SELECT * FROM entitlements WHERE account_id = ? AND source = ?').bind(accountId, source).first();
 }
 
+async function lastSaleWasTrial(env: Env, accountId: string, source: string, productId: string): Promise<boolean> {
+  const last: any = await env.DB.prepare(
+    "SELECT detail FROM events WHERE name = 'sale' AND account_id = ? AND json_extract(detail, '$.source') = ? ORDER BY at_ms DESC LIMIT 1"
+  ).bind(accountId, source).first();
+  const detail = last ? JSON.parse(last.detail) : null;
+  return Boolean(detail?.trial && detail.productId === productId);
+}
+
 export async function setEntitlement(env: Env, accountId: string, e: Entitlement): Promise<void> {
   // The app posts its purchase again at every launch and Stripe at every renewal: only a new product is news.
-  const isNewSale = e.source !== 'admin' && (await getEntitlement(env, accountId, e.source))?.product_id !== e.productId;
+  const isNewSale = e.source !== 'admin' && (
+    (await getEntitlement(env, accountId, e.source))?.product_id !== e.productId
+    // The free week ended and the same product is now paid: that is the sale.
+    // A trial cancelled before its end arrives here too, already expired: not a sale.
+    || (!e.trial && isActive(e.expiresAtMs) && await lastSaleWasTrial(env, accountId, e.source, e.productId))
+  );
   await env.DB.prepare(
     `INSERT INTO entitlements (account_id, source, product_id, plan, expires_at_ms, stripe_customer_id, stripe_subscription_id, stripe_payment_intent_id, apple_original_transaction_id, updated_at_ms)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -79,8 +94,8 @@ export async function setEntitlement(env: Env, accountId: string, e: Entitlement
     e.updatedAtMs ?? Date.now()
   ).run();
   if (isNewSale) {
-    await recordEvent(env, 'sale', accountId, { productId: e.productId, source: e.source, test: isTest(e.environment) });
-    await alertOwner(env, saleMessage({ productId: e.productId, source: e.source, environment: e.environment, accountId }));
+    await recordEvent(env, 'sale', accountId, { productId: e.productId, source: e.source, test: isTest(e.environment), trial: Boolean(e.trial) });
+    await alertOwner(env, saleMessage({ productId: e.productId, source: e.source, environment: e.environment, accountId, trial: e.trial }));
   }
 }
 

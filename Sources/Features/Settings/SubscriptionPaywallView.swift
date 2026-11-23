@@ -295,9 +295,9 @@ struct SubscriptionPaywallView: View {
             return "Gratuit"
         case .pro, .ultra:
             if let product {
-                return period == .yearly
+                return entitlements.freeTrialPrefix(for: product) + (period == .yearly
                     ? "\(product.displayPrice) / an"
-                    : "\(product.displayPrice) / mois"
+                    : "\(product.displayPrice) / mois")
             }
             return "—"
         }

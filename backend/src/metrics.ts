@@ -22,13 +22,14 @@ export async function metrics(env: Env, days: number, now = Date.now()): Promise
   const row: any = await env.DB.prepare(
     `SELECT
        (SELECT COUNT(*) FROM accounts WHERE created_at >= datetime(? / 1000, 'unixepoch')) AS new_accounts,
-       (SELECT COUNT(*) FROM events WHERE name = 'sale' AND at_ms >= ? AND json_extract(detail, '$.test') = 0) AS sales,
-       (SELECT COUNT(*) FROM events WHERE name = 'sale' AND at_ms >= ? AND json_extract(detail, '$.test') = 0 AND json_extract(detail, '$.productId') LIKE 'plaid.pro.%') AS pro_sales,
-       (SELECT COUNT(DISTINCT account_id) FROM events WHERE name = 'sale' AND at_ms >= ? AND json_extract(detail, '$.test') = 0) AS paying_accounts,
+       (SELECT COUNT(*) FROM events WHERE name = 'sale' AND at_ms >= ? AND json_extract(detail, '$.test') = 0 AND IFNULL(json_extract(detail, '$.trial'), 0) = 0) AS sales,
+       (SELECT COUNT(*) FROM events WHERE name = 'sale' AND at_ms >= ? AND json_extract(detail, '$.test') = 0 AND IFNULL(json_extract(detail, '$.trial'), 0) = 0 AND json_extract(detail, '$.productId') LIKE 'plaid.pro.%') AS pro_sales,
+       (SELECT COUNT(DISTINCT account_id) FROM events WHERE name = 'sale' AND at_ms >= ? AND json_extract(detail, '$.test') = 0 AND IFNULL(json_extract(detail, '$.trial'), 0) = 0) AS paying_accounts,
        (SELECT COUNT(*) FROM events WHERE name = 'sale' AND at_ms >= ? AND json_extract(detail, '$.test') = 1) AS test_sales,
+       (SELECT COUNT(*) FROM events WHERE name = 'sale' AND at_ms >= ? AND json_extract(detail, '$.test') = 0 AND json_extract(detail, '$.trial') = 1) AS trials,
        (SELECT COUNT(*) FROM events WHERE name = 'checkout_started' AND at_ms >= ?) AS checkouts_started,
        (SELECT COUNT(*) FROM events WHERE name = 'limit_kick' AND at_ms >= ?) AS limit_kicks`
-  ).bind(since, since, since, since, since, since, since).first();
+  ).bind(since, since, since, since, since, since, since, since).first();
   const ratio = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : null);
   return json({
     days,
@@ -39,6 +40,8 @@ export async function metrics(env: Env, days: number, now = Date.now()): Promise
     conversionPercent: ratio(row.paying_accounts, row.new_accounts),
     proSharePercent: ratio(row.pro_sales, row.sales),
     testSales: row.test_sales,
+    // Free weeks started; their conversion to paid shows in App Store Connect and Stripe (ADR 0039).
+    trials: row.trials,
     checkoutsStarted: row.checkouts_started,
     limitKicks: row.limit_kicks,
   });

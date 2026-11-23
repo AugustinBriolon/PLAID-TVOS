@@ -31,6 +31,8 @@ export interface Sale {
   atMs?: number;
   /** A message sent from the admin to check the format. */
   sample?: boolean;
+  /** Starts with the launch offer's free week: nothing is charged yet. */
+  trial?: boolean;
 }
 
 /** TestFlight, Xcode and Stripe test purchases: nothing is charged. */
@@ -43,10 +45,11 @@ export function saleLines(sale: Sale): { title: string; rows: [string, string][]
   const offer = OFFERS[sale.productId];
   const price = PRICES[sale.source]?.[sale.productId];
   const test = isTest(sale.environment);
-  const title = sale.sample ? '🧾 Plaid · Exemple de vente' : test ? '🧪 Plaid · Vente de test' : '🧾 Plaid · Nouvelle vente';
+  const title = sale.sample ? '🧾 Plaid · Exemple de vente' : test ? '🧪 Plaid · Vente de test'
+    : sale.trial ? '🎁 Plaid · Essai gratuit' : '🧾 Plaid · Nouvelle vente';
   const rows: [string, string][] = [
     ['Offre', offer?.name ?? sale.productId],
-    ['Prix', price ? price + (offer?.period ?? '') : '—'],
+    ['Prix', price ? (sale.trial ? '7 jours gratuits, puis ' : '') + price + (offer?.period ?? '') : '—'],
     ['Canal', CHANNELS[sale.source] ?? sale.source],
     ['Mode', sale.sample ? 'Exemple, rien n’est vendu' : test ? 'Test, aucun encaissement' : sale.environment ? 'Réel' : '—'],
     ['Compte', sale.accountId.slice(0, 8)],
