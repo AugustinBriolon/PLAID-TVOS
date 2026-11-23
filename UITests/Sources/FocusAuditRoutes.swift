@@ -216,6 +216,21 @@ final class FocusAuditRoutes: XCTestCase {
         sweep(.left, 6)
     }
 
+    /// Films: the platform row, then the studio row, each seen with its first card focused (ADR 0042).
+    func testRoute10BrandRows() {
+        launch("movies", route: "marques")
+        for (wanted, name) in [("Netflix", "marques-plateformes"), ("Marvel Studios", "marques-studios")] {
+            var presses = 0
+            while focus()?.label != wanted, presses < 10 {
+                press(.down)
+                presses += 1
+            }
+            XCTAssertEqual(focus()?.label, wanted, "\(wanted) never took focus going down the Films page")
+            sleep(2)
+            shot(name)
+        }
+    }
+
     /// Menu must first go back, then open the rail, then leave the app.
     func testRoute6MenuLeavesTheApp() {
         launch(nil, route: "menu", extra: ["-plaidDebugTitle", "movie:tt1254207"])

@@ -252,10 +252,21 @@ struct HomeView: View {
 
     private func hubRow(_ title: String, hubs: [BrandHub]) -> some View {
         ShelfRow(title, items: hubs) { hub in
-            NavigationLink(value: hub) {
-                BrandHubCard(hub: hub)
+            VStack(spacing: Theme.Spacing.s) {
+                NavigationLink(value: hub) {
+                    BrandHubCard(hub: hub)
+                }
+                .buttonStyle(CardFocusStyle(showsRing: true, onFocus: { backdrop.focus(nil) }))
+                // Outside the button: the focus ring and scale stay on the icon. A logo already names its studio.
+                if hub.category == .platform {
+                    Text(hub.name)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                        .lineLimit(1)
+                        .frame(width: Theme.Card.platformIconSide + Theme.Spacing.l)
+                        .accessibilityHidden(true)
+                }
             }
-            .buttonStyle(CardFocusStyle(showsRing: true, onFocus: { backdrop.focus(nil) }))
         }
     }
 

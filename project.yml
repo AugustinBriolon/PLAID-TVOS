@@ -88,6 +88,8 @@ targets:
       - path: Sources/Shared
       - path: Sources/Design/Theme.swift
       - path: Sources/Design/Components/Artwork.swift
+      # Brand logos shared with the Apple TV's home rows (ADR 0042).
+      - path: Sources/Design/Components/BrandHubCard.swift
       - path: Sources/Design/Components/FeedbackButtons.swift
       - path: Sources/Design/Components/SubtitlePreview.swift
       - path: Sources/Design/Components/ProfileAvatarView.swift

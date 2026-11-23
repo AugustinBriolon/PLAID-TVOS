@@ -3,6 +3,8 @@ import SwiftUI
 /// Design tokens. See DESIGN.md for the rationale behind each value.
 enum Theme {
     enum Palette {
+        /// Behind studio and network logos: many are black on transparent, so they need a light tile.
+        static let brandTile = Color(white: 0.93)
         static let canvas = Color(red: 20 / 255, green: 20 / 255, blue: 20 / 255)
         static let surface = Color.white.opacity(0.08)
         static let surfaceRaised = Color.white.opacity(0.16)
@@ -119,6 +121,8 @@ enum Theme {
         static let landscapeSize = CGSize(width: 400, height: 225)
         static let episodeSize = CGSize(width: 360, height: 202)
         static let brandHubSize = CGSize(width: 260, height: 116)
+        /// A streaming platform's official icon, shown whole with its name below.
+        static let platformIconSide: CGFloat = 150
         static let sagaSize = CGSize(width: 380, height: 214)
 
         /// Longest side, in pixels, a poster card is decoded at. Cards and the home prefetch share it:

@@ -46,34 +46,39 @@ struct MobileHubShelf: View {
     }
 }
 
+/// Same design as the Apple TV's `BrandHubCard` (ADR 0042), sized for touch.
 struct MobileHubCard: View {
     let hub: BrandHub
-    var size = CGSize(width: 150, height: 84)
+    @ScaledMetric(relativeTo: .caption) private var iconSide: CGFloat = 76
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: Theme.Radius.badge).fill(Theme.Palette.surface)
-            RadialGradient(colors: [Color(hex: hub.accentColorHex).opacity(0.28), .clear], center: .center, startRadius: 6, endRadius: size.width * 0.75)
-            if let logoURL = hub.logoURL {
-                if hub.category == .platform {
-                    RemoteImage(url: logoURL, maxPixel: 240, showsPlaceholder: false, contentMode: .fit)
-                        .frame(width: 52, height: 52)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                } else {
-                    // Studio logos are often dark on transparent: a light plate keeps them readable.
-                    RemoteImage(url: logoURL, maxPixel: 400, showsPlaceholder: false, contentMode: .fit)
-                        .padding(Theme.Spacing.xs)
-                        .frame(maxWidth: size.width - Theme.Spacing.l, maxHeight: size.height - Theme.Spacing.l)
-                        .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-            } else {
-                Label(hub.name, systemImage: hub.systemSymbol).font(.subheadline.weight(.semibold))
+        if hub.category == .platform {
+            VStack(spacing: Theme.Spacing.xxs) {
+                BrandLogo(hub: hub, maxPixel: 240)
+                    .frame(width: iconSide, height: iconSide)
+                    .background(Theme.Palette.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: iconSide * 0.235, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: iconSide * 0.235, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                    }
+                Text(hub.name)
+                    .font(.caption)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                    .lineLimit(1)
             }
+            .frame(width: iconSide + Theme.Spacing.s)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(hub.name)
+        } else {
+            BrandLogo(hub: hub, maxPixel: 400)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+                .frame(width: 150, height: 84)
+                .background(Theme.Palette.brandTile, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(hub.name)
         }
-        .frame(width: size.width, height: size.height)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(hub.name)
     }
 }
 
