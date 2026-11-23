@@ -170,10 +170,6 @@ struct HomeView: View {
 
         hubRow("Plateformes de streaming", hubs: model.moviePlatforms)
 
-        if !model.trendingWeek.isEmpty {
-            posterRow("Tendances de la semaine", items: model.trendingWeek)
-        }
-
         if !model.top10.isEmpty {
             top10Row
         }
@@ -195,10 +191,6 @@ struct HomeView: View {
 
     @ViewBuilder
     private var seriesContentRows: some View {
-        if !model.trendingWeek.isEmpty {
-            posterRow("Tendances de la semaine", items: model.trendingWeek)
-        }
-
         hubRow("Plateformes de streaming", hubs: model.seriesPlatforms)
 
         if !model.top10.isEmpty {
@@ -222,10 +214,6 @@ struct HomeView: View {
     private var homeContentRows: some View {
         if !model.top10.isEmpty {
             top10Row
-        }
-
-        if !model.trendingWeek.isEmpty {
-            posterRow("Tendances de la semaine", items: model.trendingWeek)
         }
 
         hubRow("Plateformes de streaming", hubs: model.moviePlatforms)

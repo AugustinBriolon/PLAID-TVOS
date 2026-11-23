@@ -2,28 +2,23 @@ import SwiftUI
 
 /// Page de catalogue dédiée pour un Studio ou une Plateforme de streaming.
 struct HubCatalogView: View {
-    let hub: BrandHub
-    @State private var items: [MediaItem] = []
-    @State private var state: LoadState = .idle
-    @State private var page = 0
-    @State private var totalPages = 1
-    @State private var isLoadingMore = false
-    private let service: MediaProviding
+    @State private var model: HubCatalogViewModel
 
     private let columns = [
         GridItem(.adaptive(minimum: Theme.Card.posterSize.width), spacing: Theme.Spacing.cardGap)
     ]
 
     init(hub: BrandHub, service: MediaProviding = MediaService()) {
-        self.hub = hub
-        self.service = service
+        _model = State(initialValue: HubCatalogViewModel(hub: hub, service: service))
     }
+
+    private var hub: BrandHub { model.hub }
+    private var items: [MediaItem] { model.items }
+    private var state: LoadState { model.state }
 
     private var accentColor: Color {
         Color(hex: hub.accentColorHex)
     }
-
-    private var hasMore: Bool { page < totalPages }
 
     var body: some View {
         ScrollView(.vertical) {
@@ -135,45 +130,7 @@ struct HubCatalogView: View {
         }
     }
 
-    private func loadInitial() async {
-        guard state == .idle || state.isFailure else { return }
-        state = .loading
-        page = 0
-        totalPages = 1
-        items = []
-        await appendPage(1)
-        state = .loaded
-    }
+    private func loadInitial() async { await model.loadInitial() }
 
-    private func loadMore() async {
-        guard state == .loaded, hasMore, !isLoadingMore else { return }
-        isLoadingMore = true
-        await appendPage(page + 1)
-        isLoadingMore = false
-    }
-
-    private func appendPage(_ next: Int) async {
-        let lang = AppPreferences.shared.metadataLanguage
-        let result: DiscoverPage
-        switch hub.querySource {
-        case .company(let companyID):
-            result = await service.fetchByCompany(companyID: companyID, language: lang, page: next)
-        case .network(let networkID):
-            result = await service.fetchByNetwork(networkID: networkID, language: lang, page: next)
-        case .watchProvider(let providerID, let region):
-            result = await service.fetchByWatchProvider(
-                type: hub.type,
-                providerID: providerID,
-                language: lang,
-                region: region,
-                page: next
-            )
-        }
-        page = result.page
-        totalPages = result.totalPages
-        var seen = Set(items.map(\.id))
-        for item in result.items where seen.insert(item.id).inserted {
-            items.append(item)
-        }
-    }
+    private func loadMore() async { await model.loadMore() }
 }

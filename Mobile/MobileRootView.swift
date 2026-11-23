@@ -106,6 +106,8 @@ struct MobileStack<Content: View>: View {
                     MobileDetailView(item: route.item)
                         .navigationTransition(.zoom(sourceID: route.sourceID, in: posters))
                 }
+                .navigationDestination(for: BrandHub.self) { MobileHubCatalogView(hub: $0) }
+                .navigationDestination(for: SagaCollection.self) { MobileSagaView(saga: $0) }
                 .navigationDestination(for: PersonRoute.self) { route in
                     MobilePersonView(member: route.member)
                         .navigationTransition(.zoom(sourceID: route.sourceID, in: posters))

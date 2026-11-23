@@ -107,6 +107,9 @@ targets:
       # Must be a sources entry with buildPhase resources: a top-level `resources:` key was dropped by XcodeGen for this target.
       - path: Sources/Assets.xcassets
         buildPhase: resources
+      # The awards behind "Films primés" / "Séries primées": without it the iPhone found no awarded title.
+      - path: Sources/Resources/AwardsData.json
+        buildPhase: resources
     dependencies:
       # Fetched by scripts/fetch-vlckit.sh (ADR 0007).
       - framework: Vendor/MobileVLCKit.xcframework

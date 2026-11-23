@@ -28,10 +28,7 @@ struct MobileHomeView: View {
                 } onRemove: { entry in
                     library.removeFromContinueWatching(titleID: entry.item.id)
                 }
-                MobileShelf(title: model.top10Title, items: model.top10)
-                MobileShelf(title: ForYouViewModel.title, items: forYou.items, offersFeedback: true)
-                MobileShelf(title: "Actuellement au cinéma", items: model.nowPlaying)
-                MobileShelf(title: "Tendances de la semaine", items: model.trendingWeek)
+                discoveryRows
                 ForEach(model.shelves) { MobileShelf(title: $0.title, items: $0.items) }
             }
             .padding(.bottom, Theme.Spacing.xl)
@@ -72,6 +69,44 @@ struct MobileHomeView: View {
             }
         }
         .task { await model.loadIfNeeded() }
+    }
+}
+
+extension MobileHomeView {
+    private var top10: some View { MobileTop10Shelf(title: model.top10Title, items: model.top10) }
+    private var forYouRow: some View { MobileShelf(title: ForYouViewModel.title, items: forYou.items, offersFeedback: true) }
+    private var nowPlaying: some View { MobileShelf(title: "Actuellement au cinéma", items: model.nowPlaying) }
+    private var sagas: some View { MobileSagaShelf(title: "Sagas & Franchises", sagas: model.sagas) }
+    private var awardedMovies: some View { MobileAwardedShelf(title: "Films primés", entries: model.awardedMovies) }
+    private var awardedSeries: some View { MobileAwardedShelf(title: "Séries primées", entries: model.awardedSeries) }
+
+    /// The Apple TV home's rows, in its order for each tab (`HomeView`).
+    @ViewBuilder
+    private var discoveryRows: some View {
+        switch model.scope {
+        case .movie:
+            nowPlaying
+            forYouRow
+            MobileHubShelf(title: "Plateformes de streaming", hubs: model.moviePlatforms)
+            top10
+            sagas
+            MobileHubShelf(title: "Studios de cinéma", hubs: model.movieStudios)
+            awardedMovies
+        case .series:
+            MobileHubShelf(title: "Plateformes de streaming", hubs: model.seriesPlatforms)
+            top10
+            MobileHubShelf(title: "Studios & Chaînes de prestige", hubs: model.seriesNetworks)
+            awardedSeries
+            forYouRow
+        case nil:
+            top10
+            MobileHubShelf(title: "Plateformes de streaming", hubs: model.moviePlatforms)
+            nowPlaying
+            forYouRow
+            sagas
+            awardedMovies
+            awardedSeries
+        }
     }
 }
 

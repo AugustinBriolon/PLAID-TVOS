@@ -25,7 +25,6 @@ final class HomeViewModel {
 
     // MARK: - Catégories enrichies (TMDB & Palmarès)
     private(set) var nowPlaying: [MediaItem] = []
-    private(set) var trendingWeek: [MediaItem] = []
     private(set) var sagas: [SagaCollection] = []
     private(set) var awardedMovies: [AwardedMediaEntry] = []
     private(set) var awardedSeries: [AwardedMediaEntry] = []
@@ -113,11 +112,6 @@ final class HomeViewModel {
 
     private func loadEnrichedDiscovery() async {
         let lang = AppPreferences.shared.metadataLanguage
-
-        // 1. Tendances de la semaine
-        let trendingType = scope ?? .movie
-        let trending = await service.fetchTrending(type: trendingType, period: "week", language: lang)
-        if !trending.isEmpty { self.trendingWeek = trending }
 
         // 2. Pour les films : Actuellement au cinéma
         if scope == .movie || scope == nil {
