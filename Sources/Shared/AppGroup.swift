@@ -16,6 +16,8 @@ public enum StorageKey {
     public static let deletedProfiles = "profiles.deleted.v1"
     /// True while the only profile is the one created at first launch and nobody has used it yet.
     public static let untouchedDefaultProfile = "profiles.untouchedDefault.v1"
+    /// Fingerprints of the rows the last sync push sent (ADR 0053).
+    public static let pushDelta = "sync.pushDelta.v1"
 
     public static func myList(_ profileID: UUID) -> String { "library.\(profileID.uuidString).myList.v1" }
     public static func progress(_ profileID: UUID) -> String { "library.\(profileID.uuidString).progress.v1" }

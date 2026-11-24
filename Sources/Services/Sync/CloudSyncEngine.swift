@@ -319,13 +319,27 @@ public final class CloudSyncEngine {
         }
 
         let encoder = JSONEncoder()
+        // Sorted keys keep each row's fingerprint stable from one launch to the next.
+        encoder.outputFormatting = .sortedKeys
         let decoder = JSONDecoder()
+
+        // Only rows that changed since the last successful push are sent (ADR 0053).
+        let account = auth.accountEmail ?? ""
+        let now = Date()
+        let previous = PushDelta.load(from: defaults)
+        let full = previous?.isFullPushDue(for: account, now: now) ?? true
+        var current: [String: String] = [:]
+        func mustSend(_ key: String, _ row: [String: Any]) -> Bool {
+            let fingerprint = PushDelta.fingerprint(of: row)
+            current[key] = fingerprint
+            return full || previous?.hasChanged(key: key, fingerprint: fingerprint) ?? true
+        }
 
         // 1. Profils
         var profilesPayload: [[String: Any]] = []
         for (index, p) in profiles.profiles.enumerated() {
             // Lowercase: D1 UNIQUE(account_id, id) is case-sensitive; web already stores lowercase.
-            profilesPayload.append([
+            let row: [String: Any] = [
                 "id": p.id.uuidString.lowercased(),
                 "name": p.name,
                 "avatar": [
@@ -333,7 +347,8 @@ public final class CloudSyncEngine {
                     "symbol": p.avatar.symbol.rawValue
                 ],
                 "sortOrder": index
-            ])
+            ]
+            if mustSend("profile|\(p.id.uuidString.lowercased())", row) { profilesPayload.append(row) }
         }
 
         // 2. Progression + suppressions de progression
@@ -355,23 +370,25 @@ public final class CloudSyncEngine {
             for entry in entries {
                 if let entryData = try? encoder.encode(entry),
                    let entryJsonStr = String(data: entryData, encoding: .utf8) {
-                    progressPayload.append([
+                    let row: [String: Any] = [
                         "profileId": p.id.uuidString.lowercased(),
                         "videoId": entry.id,
                         "item": entryJsonStr,
                         "position": entry.position,
                         "duration": entry.duration,
                         "updatedAtMs": Self.milliseconds(from: entry.updatedAt)
-                    ])
+                    ]
+                    if mustSend("progress|\(p.id.uuidString.lowercased())|\(entry.id)", row) { progressPayload.append(row) }
                 }
             }
 
             for (videoId, deletedAt) in deletedMap {
-                deletedProgressPayload.append([
+                let row: [String: Any] = [
                     "profileId": p.id.uuidString.lowercased(),
                     "videoId": videoId,
                     "deletedAtMs": Self.milliseconds(from: deletedAt)
-                ])
+                ]
+                if mustSend("deletedProgress|\(p.id.uuidString.lowercased())|\(videoId)", row) { deletedProgressPayload.append(row) }
             }
         }
 
@@ -400,21 +417,23 @@ public final class CloudSyncEngine {
                    let itemJsonStr = String(data: itemData, encoding: .utf8) {
                     let addedAt = (p.id == library.profileID ? library.myListAddedAt(for: item.id) : timestamps[item.id])
                         ?? Date(timeIntervalSince1970: 0)
-                    myListPayload.append([
+                    let row: [String: Any] = [
                         "profileId": p.id.uuidString.lowercased(),
                         "itemId": item.id,
                         "item": itemJsonStr,
                         "addedAtMs": Self.milliseconds(from: addedAt)
-                    ])
+                    ]
+                    if mustSend("myList|\(p.id.uuidString.lowercased())|\(item.id)", row) { myListPayload.append(row) }
                 }
             }
 
             for (itemId, deletedAt) in deletedMap {
-                deletedMyListPayload.append([
+                let row: [String: Any] = [
                     "profileId": p.id.uuidString.lowercased(),
                     "itemId": itemId,
                     "deletedAtMs": Self.milliseconds(from: deletedAt)
-                ])
+                ]
+                if mustSend("deletedMyList|\(p.id.uuidString.lowercased())|\(itemId)", row) { deletedMyListPayload.append(row) }
             }
         }
 
@@ -435,10 +454,11 @@ public final class CloudSyncEngine {
                 var row: [String: Any] = ["profileId": profileId, "itemId": entry.id, "value": entry.value.rawValue,
                                           "updatedAtMs": Self.milliseconds(from: entry.updatedAt)]
                 if let data = try? encoder.encode(entry.item), let json = String(data: data, encoding: .utf8) { row["item"] = json }
-                feedbackPayload.append(row)
+                if mustSend("feedback|\(profileId)|\(entry.id)", row) { feedbackPayload.append(row) }
             }
             for (titleID, at) in withdrawn {
-                feedbackPayload.append(["profileId": profileId, "itemId": titleID, "value": NSNull(), "updatedAtMs": Self.milliseconds(from: at)])
+                let row: [String: Any] = ["profileId": profileId, "itemId": titleID, "value": NSNull(), "updatedAtMs": Self.milliseconds(from: at)]
+                if mustSend("feedback|\(profileId)|\(titleID)", row) { feedbackPayload.append(row) }
             }
         }
 
@@ -447,6 +467,12 @@ public final class CloudSyncEngine {
         let deletedProfilesPayload: [[String: Any]] = reportedDeletions.map { id, date in
             ["id": id.uuidString.lowercased(), "deletedAtMs": Self.milliseconds(from: date)]
         }
+
+        let changes: [[[String: Any]]] = [
+            profilesPayload, deletedProfilesPayload, progressPayload, deletedProgressPayload,
+            myListPayload, deletedMyListPayload, feedbackPayload
+        ]
+        if changes.allSatisfy(\.isEmpty) { return }
 
         let body: [String: Any] = [
             "profiles": profilesPayload,
@@ -476,6 +502,9 @@ public final class CloudSyncEngine {
             auth.adoptUpgradedToken(upgraded)
         }
         profiles.clearReportedDeletions(Set(reportedDeletions.keys))
+        (previous ?? PushDelta(account: account))
+            .recording(current: current, for: account, full: full, at: now)
+            .save(to: defaults)
     }
 
     /// Déclenche un envoi après délai d'inactivité (debounced).
@@ -627,6 +656,7 @@ public final class CloudSyncEngine {
         syncError = nil
         lastSyncDate = nil
         defaults.removeObject(forKey: "plaid.lastSyncDate")
+        defaults.removeObject(forKey: StorageKey.pushDelta)
 
         profiles.resetToGuest()
         library.adoptProfile(profiles.activeID)
