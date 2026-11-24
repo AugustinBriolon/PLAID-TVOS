@@ -11,6 +11,7 @@ import {
   json,
   hashPassword,
   verifyPassword,
+  needsRehash,
   signToken,
   readToken,
   limitsFor,
@@ -407,7 +408,7 @@ export default {
         return json({ error: 'Un compte existe déjà avec cette adresse email.' }, 409);
       }
       const accountId = crypto.randomUUID();
-      const pwHash = await hashPassword(password);
+      const pwHash = await hashPassword(password, env.PASSWORD_PEPPER);
       await env.DB.prepare('INSERT INTO accounts (id, email, password_hash) VALUES (?, ?, ?)')
         .bind(accountId, email.toLowerCase(), pwHash)
         .run();
@@ -424,8 +425,13 @@ export default {
       const account: any = await env.DB.prepare('SELECT id, email, password_hash FROM accounts WHERE email = ?')
         .bind(String(email).toLowerCase())
         .first();
-      if (!account || !(await verifyPassword(password, account.password_hash))) {
+      if (!account || !(await verifyPassword(password, account.password_hash, env.PASSWORD_PEPPER))) {
         return json({ error: 'Email ou mot de passe incorrect.' }, 401);
+      }
+      if (needsRehash(account.password_hash)) {
+        await env.DB.prepare('UPDATE accounts SET password_hash = ? WHERE id = ?')
+          .bind(await hashPassword(password, env.PASSWORD_PEPPER), account.id)
+          .run();
       }
       const kind = resolveSessionKind(request, clientKind);
       const jwt = await issueToken(env, account.id, deviceName, deviceModel, kind);
@@ -577,11 +583,11 @@ export default {
         .bind(accountId)
         .first();
 
-      if (!account || !(await verifyPassword(currentPassword, account.password_hash))) {
+      if (!account || !(await verifyPassword(currentPassword, account.password_hash, env.PASSWORD_PEPPER))) {
         return json({ error: 'Le mot de passe actuel est incorrect.' }, 400);
       }
 
-      const newHash = await hashPassword(newPassword);
+      const newHash = await hashPassword(newPassword, env.PASSWORD_PEPPER);
       await env.DB.prepare('UPDATE accounts SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
         .bind(newHash, accountId)
         .run();

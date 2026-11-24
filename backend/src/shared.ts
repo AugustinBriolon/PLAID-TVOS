@@ -5,6 +5,8 @@
 export interface Env {
   DB: D1Database;
   JWT_SECRET: string;
+  /** Set with `wrangler secret put PASSWORD_PEPPER`. Losing it invalidates every peppered password (ADR 0051). */
+  PASSWORD_PEPPER: string;
   /** Set with `wrangler secret put ADMIN_PASSWORD`. Unset disables the admin console. */
   ADMIN_PASSWORD?: string;
   /** Stripe secret key (`sk_test_…` / `sk_live_…`). Unset disables web checkout. */
@@ -37,45 +39,70 @@ export async function sha256(text: string): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
 }
 
-// Helpers crypto natifs Web Crypto (compatibles Cloudflare Workers sans dépendance lourde)
-const PBKDF2_ITERATIONS = 100_000;
+const encoder = new TextEncoder();
+
+// A Workers Free invocation gets 10 ms of CPU; 100k iterations cost 80-150 ms there (ADR 0051).
+// The secret pepper keeps a D1-only leak uncrackable, which is what makes 5k iterations acceptable.
+const PBKDF2_ITERATIONS = 5_000;
+const PEPPERED_SCHEME = 'pbkdf2p';
+/** Unpeppered 100k-iteration hashes from before ADR 0051: still verified, replaced at the next login. */
+const LEGACY_SCHEME = 'pbkdf2';
 const toHex = (bytes: Uint8Array) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
 const fromHex = (hex: string) => new Uint8Array((hex.match(/../g) || []).map((h) => parseInt(h, 16)));
 
-async function pbkdf2(password: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+// Imported once per isolate: importKey otherwise costs CPU on every request.
+const hmacKeys = new Map<string, Promise<CryptoKey>>();
+function hmacKey(secret: string): Promise<CryptoKey> {
+  if (!secret) throw new Error('missing HMAC secret');
+  let key = hmacKeys.get(secret);
+  if (!key) {
+    key = crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+    hmacKeys.set(secret, key);
+  }
+  return key;
+}
+
+async function peppered(password: string, pepper: string): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(pepper), encoder.encode(password)));
+}
+
+async function pbkdf2(material: Uint8Array, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey('raw', material, 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256);
   return new Uint8Array(bits);
 }
 
-/** `pbkdf2$<iterations>$<saltHex>$<hashHex>` with a random salt per password. */
-export async function hashPassword(password: string): Promise<string> {
+/** `pbkdf2p$<iterations>$<saltHex>$<hashHex>`: PBKDF2 of HMAC(pepper, password), random salt per password. */
+export async function hashPassword(password: string, pepper: string): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  return `pbkdf2$${PBKDF2_ITERATIONS}$${toHex(salt)}$${toHex(await pbkdf2(password, salt, PBKDF2_ITERATIONS))}`;
+  const hash = await pbkdf2(await peppered(password, pepper), salt, PBKDF2_ITERATIONS);
+  return `${PEPPERED_SCHEME}$${PBKDF2_ITERATIONS}$${toHex(salt)}$${toHex(hash)}`;
 }
 
-/** Constant-time check of a password against a stored `hashPassword` value. */
-export async function verifyPassword(password: string, stored: unknown): Promise<boolean> {
+/** Constant-time check of a password against a stored `hashPassword` (or legacy) value. */
+export async function verifyPassword(password: string, stored: unknown, pepper: string): Promise<boolean> {
   const parts = typeof stored === 'string' ? stored.split('$') : [];
-  if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
+  if (parts.length !== 4 || (parts[0] !== PEPPERED_SCHEME && parts[0] !== LEGACY_SCHEME)) return false;
   const iterations = Number(parts[1]);
   if (!Number.isInteger(iterations) || iterations < 1) return false;
+  const material = parts[0] === PEPPERED_SCHEME ? await peppered(password, pepper) : encoder.encode(password);
   const expected = fromHex(parts[3]);
-  const actual = await pbkdf2(password, fromHex(parts[2]), iterations);
+  const actual = await pbkdf2(material, fromHex(parts[2]), iterations);
   if (actual.length !== expected.length) return false;
   let diff = 0;
   for (let i = 0; i < actual.length; i += 1) diff |= actual[i] ^ expected[i];
   return diff === 0;
 }
 
-async function hmacKey(secret: string, usage: 'sign' | 'verify'): Promise<CryptoKey> {
-  return crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, [usage]);
+/** True for hashes `verifyPassword` accepts but `hashPassword` no longer writes. */
+export function needsRehash(stored: unknown): boolean {
+  return typeof stored === 'string' && stored.startsWith(`${LEGACY_SCHEME}$`);
 }
 
 /** Signs `payload` as `base64(json).base64(hmac)`; the caller sets `exp` (seconds). */
 export async function signToken(payload: object, secret: string): Promise<string> {
   const str = btoa(JSON.stringify(payload));
-  const signature = await crypto.subtle.sign('HMAC', await hmacKey(secret, 'sign'), new TextEncoder().encode(str));
+  const signature = await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(str));
   return `${str}.${btoa(String.fromCharCode(...new Uint8Array(signature)))}`;
 }
 
@@ -85,7 +112,7 @@ export async function readToken(token: string, secret: string): Promise<any | nu
     const [payloadStr, sigStr] = token.split('.');
     if (!payloadStr || !sigStr) return null;
     const sigBytes = Uint8Array.from(atob(sigStr), (c) => c.charCodeAt(0));
-    const valid = await crypto.subtle.verify('HMAC', await hmacKey(secret, 'verify'), sigBytes, new TextEncoder().encode(payloadStr));
+    const valid = await crypto.subtle.verify('HMAC', await hmacKey(secret), sigBytes, encoder.encode(payloadStr));
     if (!valid) return null;
     const payload = JSON.parse(atob(payloadStr));
     if (payload.exp < Math.floor(Date.now() / 1000)) return null;

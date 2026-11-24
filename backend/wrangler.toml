@@ -11,3 +11,6 @@ binding = "DB"
 database_name = "plaid-db"
 # Created with `npx wrangler d1 create plaid-db`.
 database_id = "f3872b04-6221-474e-b552-6481b6944a65"
+
+[observability]
+enabled = true

@@ -268,7 +268,7 @@ async function resetPassword(env: Env, body: any): Promise<Response> {
     return json({ error: `Le mot de passe doit comporter au moins ${MIN_PASSWORD_LENGTH} caractères.` }, 400);
   }
   await env.DB.prepare('UPDATE accounts SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
-    .bind(await hashPassword(body.newPassword), account.id).run();
+    .bind(await hashPassword(body.newPassword, env.PASSWORD_PEPPER), account.id).run();
   // Whoever knew the old password may still hold a session: a reset signs everyone out.
   const revoked = await revokeSessions(env, account.id);
   audit('reset_password', account.id, { revokedSessions: revoked });

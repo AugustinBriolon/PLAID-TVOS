@@ -15,11 +15,12 @@ import { deviceType } from '../src/admin.ts';
 import { resetAdminLoginGate } from '../src/admin.ts';
 import { saleMessage } from '../src/alerts.ts';
 import { normalizePrefix } from '../src/downloads.ts';
-import { cleanLabel, hashPassword, verifyPassword, limitsFor, DEVICE_FAIR_USE_CAP } from '../src/shared.ts';
+import { cleanLabel, hashPassword, verifyPassword, needsRehash, limitsFor, DEVICE_FAIR_USE_CAP } from '../src/shared.ts';
 import { createAppleTestChain, opensslAvailable, transaction } from './apple-chain.ts';
 
 const SCHEMA = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
 const ADMIN_PASSWORD = 'test-admin-password';
+const PEPPER = 'test-pepper';
 
 function createD1(): any {
   const db = new DatabaseSync(':memory:');
@@ -42,7 +43,7 @@ const signed = (overrides: Record<string, unknown> = {}) => appleChain!.sign(tra
 
 let env: any;
 beforeEach(() => {
-  env = { DB: createD1(), JWT_SECRET: 'test-secret', ADMIN_PASSWORD, APPLE_ROOT_CA_SHA256: appleChain?.rootSha256 };
+  env = { DB: createD1(), JWT_SECRET: 'test-secret', PASSWORD_PEPPER: PEPPER, ADMIN_PASSWORD, APPLE_ROOT_CA_SHA256: appleChain?.rootSha256 };
   resetAdminLoginGate();
 });
 
@@ -661,14 +662,41 @@ test('privacy policy names the third parties the app talks to', async () => {
   for (const name of ['TMDB', 'Extensions que vous configurez', 'YouTube', 'Apple', 'Stripe']) assert.match(html, new RegExp(name));
 });
 
-test('passwords are stored as salted PBKDF2 and verified in constant time', async () => {
-  const a = await hashPassword('secret123');
-  const b = await hashPassword('secret123');
-  assert.match(a, /^pbkdf2\$100000\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+test('passwords are stored as salted, peppered PBKDF2 and verified in constant time', async () => {
+  const a = await hashPassword('secret123', PEPPER);
+  const b = await hashPassword('secret123', PEPPER);
+  assert.match(a, /^pbkdf2p\$5000\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
   assert.notEqual(a, b, 'each password gets its own salt');
-  assert.ok(await verifyPassword('secret123', a));
-  assert.ok(!(await verifyPassword('secret124', a)));
-  assert.ok(!(await verifyPassword('secret123', 'not-a-hash')));
+  assert.ok(await verifyPassword('secret123', a, PEPPER));
+  assert.ok(!(await verifyPassword('secret124', a, PEPPER)));
+  assert.ok(!(await verifyPassword('secret123', a, 'other-pepper')), 'the hash is useless without the pepper');
+  assert.ok(!(await verifyPassword('secret123', 'not-a-hash', PEPPER)));
+  assert.ok(!needsRehash(a));
+});
+
+/** A pre-ADR 0051 hash: unpeppered PBKDF2-SHA256, 100k iterations. */
+async function legacyHash(password: string): Promise<string> {
+  const salt = new Uint8Array(16).fill(7);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100_000 }, key, 256);
+  const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
+  return `pbkdf2$100000$${hex(salt)}$${hex(new Uint8Array(bits))}`;
+}
+
+test('legacy hashes still log in and are replaced by a peppered hash', async () => {
+  const { accountId } = await register('ana@example.com', 'secret123');
+  const legacy = await legacyHash('secret123');
+  assert.ok(needsRehash(legacy));
+  await env.DB.prepare('UPDATE accounts SET password_hash = ? WHERE id = ?').bind(legacy, accountId).run();
+
+  assert.equal((await call('/api/auth/login', { body: { email: 'ana@example.com', password: 'wrong-one' } })).status, 401);
+  const stillLegacy: any = await env.DB.prepare('SELECT password_hash FROM accounts WHERE id = ?').bind(accountId).first();
+  assert.equal(stillLegacy.password_hash, legacy, 'a failed login rewrites nothing');
+
+  assert.equal((await call('/api/auth/login', { body: { email: 'ana@example.com', password: 'secret123' } })).status, 200);
+  const row: any = await env.DB.prepare('SELECT password_hash FROM accounts WHERE id = ?').bind(accountId).first();
+  assert.match(row.password_hash, /^pbkdf2p\$5000\$/);
+  assert.equal((await call('/api/auth/login', { body: { email: 'ana@example.com', password: 'secret123' } })).status, 200);
 });
 
 test('login accepts the right password only', async () => {
