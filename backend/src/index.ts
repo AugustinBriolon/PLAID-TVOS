@@ -320,6 +320,10 @@ async function deletedProfileIds(env: Env, accountId: string): Promise<Set<strin
 /** A household rates a few hundred titles at most: a bigger push is cut, never failed. */
 const MAX_FEEDBACK_PER_PUSH = 2000;
 
+/** Binds account id, lowercase profile id, entity type and entity id, in that order. */
+const TOMBSTONE_KEY = 'account_id = ? AND lower(profile_id) = ? AND entity_type = ? AND entity_id = ?';
+const NO_TOMBSTONE = `NOT EXISTS (SELECT 1 FROM sync_tombstones WHERE ${TOMBSTONE_KEY})`;
+
 async function deleteProfileEverywhere(env: Env, accountId: string, profileId: string, deletedAtMs: number) {
   const pid = normalizeProfileId(profileId) || profileId.toLowerCase();
   await env.DB.batch([
@@ -819,6 +823,10 @@ export default {
         return !!pid && !deletedProfiles.has(pid);
       };
 
+      // Every write goes into one D1 batch, run in order: hundreds of awaited queries cost ~130 ms of CPU,
+      // over the Workers Free budget (ADR 0052). Tombstone rules are checked inside the SQL instead of read first.
+      const writes: D1PreparedStatement[] = [];
+
       // 1. Profils (updates always OK; new ids only while under plan cap)
       if (Array.isArray(data.profiles)) {
         const existingProfileRows = await env.DB.prepare(
@@ -839,11 +847,11 @@ export default {
             profileSlots -= 1;
             existingProfileIds.add(pid);
           } else {
-            await env.DB.prepare(
+            writes.push(env.DB.prepare(
               'DELETE FROM profiles WHERE account_id = ? AND lower(id) = ? AND id != ?'
-            ).bind(accountId, pid, pid).run();
+            ).bind(accountId, pid, pid));
           }
-          await env.DB.prepare(`
+          writes.push(env.DB.prepare(`
             INSERT INTO profiles (account_id, id, name, avatar_json, sort_order, updated_at)
             VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             ON CONFLICT(account_id, id) DO UPDATE SET
@@ -851,7 +859,7 @@ export default {
               avatar_json = excluded.avatar_json,
               sort_order = excluded.sort_order,
               updated_at = CURRENT_TIMESTAMP
-          `).bind(accountId, pid, p.name, JSON.stringify(p.avatar), p.sortOrder || 0).run();
+          `).bind(accountId, pid, p.name, JSON.stringify(p.avatar), p.sortOrder || 0));
         }
       }
 
@@ -861,22 +869,19 @@ export default {
           const pid = normalizeProfileId(del.profileId);
           if (!pid || !isLive(pid) || !del.videoId) continue;
           const delMs = typeof del.deletedAtMs === 'number' ? del.deletedAtMs : Date.now();
-          const existing: any = await env.DB.prepare(
-            'SELECT updated_at_ms FROM playback_progress WHERE account_id = ? AND lower(profile_id) = ? AND video_id = ?'
-          ).bind(accountId, pid, del.videoId).first();
-
-          if (!existing || existing.updated_at_ms == null || delMs >= existing.updated_at_ms) {
-            await env.DB.prepare(
-              'DELETE FROM playback_progress WHERE account_id = ? AND lower(profile_id) = ? AND video_id = ?'
-            ).bind(accountId, pid, del.videoId).run();
-
-            await env.DB.prepare(`
+          writes.push(
+            env.DB.prepare(
+              'DELETE FROM playback_progress WHERE account_id = ? AND lower(profile_id) = ? AND video_id = ? AND (updated_at_ms IS NULL OR updated_at_ms <= ?)'
+            ).bind(accountId, pid, del.videoId, delMs),
+            // A row newer than the deletion survived the line above: it keeps the item alive, so no tombstone.
+            env.DB.prepare(`
               INSERT INTO sync_tombstones (account_id, profile_id, entity_type, entity_id, deleted_at_ms)
-              VALUES (?, ?, 'progress', ?, ?)
+              SELECT ?, ?, 'progress', ?, ?
+              WHERE NOT EXISTS (SELECT 1 FROM playback_progress WHERE account_id = ? AND lower(profile_id) = ? AND video_id = ?)
               ON CONFLICT(account_id, profile_id, entity_type, entity_id) DO UPDATE SET
                 deleted_at_ms = MAX(deleted_at_ms, excluded.deleted_at_ms)
-            `).bind(accountId, pid, del.videoId, delMs).run();
-          }
+            `).bind(accountId, pid, del.videoId, delMs, accountId, pid, del.videoId),
+          );
         }
       }
 
@@ -887,34 +892,26 @@ export default {
           if (!pid || !isLive(pid)) continue;
           const itemJson = typeof pr.item === 'string' ? pr.item : JSON.stringify(pr.item);
           const updatedAtMs = typeof pr.updatedAtMs === 'number' ? pr.updatedAtMs : Date.now();
-          const tomb: any = await env.DB.prepare(
-            "SELECT deleted_at_ms FROM sync_tombstones WHERE account_id = ? AND lower(profile_id) = ? AND entity_type = 'progress' AND entity_id = ?"
-          ).bind(accountId, pid, pr.videoId).first();
-
-          if (tomb && tomb.deleted_at_ms >= updatedAtMs) {
-            continue;
-          }
-          if (tomb && updatedAtMs > tomb.deleted_at_ms) {
-            await env.DB.prepare(
-              "DELETE FROM sync_tombstones WHERE account_id = ? AND lower(profile_id) = ? AND entity_type = 'progress' AND entity_id = ?"
-            ).bind(accountId, pid, pr.videoId).run();
-          }
-
-          // Drop legacy uppercase twin rows so ON CONFLICT hits the canonical id.
-          await env.DB.prepare(
-            'DELETE FROM playback_progress WHERE account_id = ? AND lower(profile_id) = ? AND profile_id != ? AND video_id = ?'
-          ).bind(accountId, pid, pid, pr.videoId).run();
-
-          await env.DB.prepare(`
-            INSERT INTO playback_progress (account_id, profile_id, video_id, item_json, position, duration, updated_at, updated_at_ms)
-            VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)
-            ON CONFLICT(account_id, profile_id, video_id) DO UPDATE SET
-              position = CASE WHEN excluded.updated_at_ms >= COALESCE(updated_at_ms, 0) THEN excluded.position ELSE position END,
-              duration = CASE WHEN excluded.updated_at_ms >= COALESCE(updated_at_ms, 0) THEN excluded.duration ELSE duration END,
-              item_json = CASE WHEN excluded.updated_at_ms >= COALESCE(updated_at_ms, 0) THEN excluded.item_json ELSE item_json END,
-              updated_at_ms = MAX(COALESCE(updated_at_ms, 0), excluded.updated_at_ms),
-              updated_at = CURRENT_TIMESTAMP
-          `).bind(accountId, pid, pr.videoId, itemJson, pr.position, pr.duration, updatedAtMs).run();
+          const tombstone = [accountId, pid, 'progress', pr.videoId];
+          writes.push(
+            // An older tombstone loses to this write; one as new or newer stays and blocks the next two statements.
+            env.DB.prepare(`DELETE FROM sync_tombstones WHERE ${TOMBSTONE_KEY} AND deleted_at_ms < ?`).bind(...tombstone, updatedAtMs),
+            // Drop legacy uppercase twin rows so ON CONFLICT hits the canonical id.
+            env.DB.prepare(
+              `DELETE FROM playback_progress WHERE account_id = ? AND lower(profile_id) = ? AND profile_id != ? AND video_id = ? AND ${NO_TOMBSTONE}`
+            ).bind(accountId, pid, pid, pr.videoId, ...tombstone),
+            env.DB.prepare(`
+              INSERT INTO playback_progress (account_id, profile_id, video_id, item_json, position, duration, updated_at, updated_at_ms)
+              SELECT ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?
+              WHERE ${NO_TOMBSTONE}
+              ON CONFLICT(account_id, profile_id, video_id) DO UPDATE SET
+                position = CASE WHEN excluded.updated_at_ms >= COALESCE(updated_at_ms, 0) THEN excluded.position ELSE position END,
+                duration = CASE WHEN excluded.updated_at_ms >= COALESCE(updated_at_ms, 0) THEN excluded.duration ELSE duration END,
+                item_json = CASE WHEN excluded.updated_at_ms >= COALESCE(updated_at_ms, 0) THEN excluded.item_json ELSE item_json END,
+                updated_at_ms = MAX(COALESCE(updated_at_ms, 0), excluded.updated_at_ms),
+                updated_at = CURRENT_TIMESTAMP
+            `).bind(accountId, pid, pr.videoId, itemJson, pr.position, pr.duration, updatedAtMs, ...tombstone),
+          );
         }
       }
 
@@ -924,22 +921,18 @@ export default {
           const pid = normalizeProfileId(del.profileId);
           if (!pid || !isLive(pid) || !del.itemId) continue;
           const delMs = typeof del.deletedAtMs === 'number' ? del.deletedAtMs : Date.now();
-          const existing: any = await env.DB.prepare(
-            'SELECT updated_at_ms FROM my_list WHERE account_id = ? AND lower(profile_id) = ? AND item_id = ?'
-          ).bind(accountId, pid, del.itemId).first();
-
-          if (!existing || existing.updated_at_ms == null || delMs >= existing.updated_at_ms) {
-            await env.DB.prepare(
-              'DELETE FROM my_list WHERE account_id = ? AND lower(profile_id) = ? AND item_id = ?'
-            ).bind(accountId, pid, del.itemId).run();
-
-            await env.DB.prepare(`
+          writes.push(
+            env.DB.prepare(
+              'DELETE FROM my_list WHERE account_id = ? AND lower(profile_id) = ? AND item_id = ? AND (updated_at_ms IS NULL OR updated_at_ms <= ?)'
+            ).bind(accountId, pid, del.itemId, delMs),
+            env.DB.prepare(`
               INSERT INTO sync_tombstones (account_id, profile_id, entity_type, entity_id, deleted_at_ms)
-              VALUES (?, ?, 'my_list', ?, ?)
+              SELECT ?, ?, 'my_list', ?, ?
+              WHERE NOT EXISTS (SELECT 1 FROM my_list WHERE account_id = ? AND lower(profile_id) = ? AND item_id = ?)
               ON CONFLICT(account_id, profile_id, entity_type, entity_id) DO UPDATE SET
                 deleted_at_ms = MAX(deleted_at_ms, excluded.deleted_at_ms)
-            `).bind(accountId, pid, del.itemId, delMs).run();
-          }
+            `).bind(accountId, pid, del.itemId, delMs, accountId, pid, del.itemId),
+          );
         }
       }
 
@@ -950,30 +943,21 @@ export default {
           if (!pid || !isLive(pid)) continue;
           const itemJson = typeof ml.item === 'string' ? ml.item : JSON.stringify(ml.item);
           const addedAtMs = typeof ml.addedAtMs === 'number' ? ml.addedAtMs : Date.now();
-          const tomb: any = await env.DB.prepare(
-            "SELECT deleted_at_ms FROM sync_tombstones WHERE account_id = ? AND lower(profile_id) = ? AND entity_type = 'my_list' AND entity_id = ?"
-          ).bind(accountId, pid, ml.itemId).first();
-
-          if (tomb && tomb.deleted_at_ms >= addedAtMs) {
-            continue;
-          }
-          if (tomb && addedAtMs > tomb.deleted_at_ms) {
-            await env.DB.prepare(
-              "DELETE FROM sync_tombstones WHERE account_id = ? AND lower(profile_id) = ? AND entity_type = 'my_list' AND entity_id = ?"
-            ).bind(accountId, pid, ml.itemId).run();
-          }
-
-          await env.DB.prepare(
-            'DELETE FROM my_list WHERE account_id = ? AND lower(profile_id) = ? AND profile_id != ? AND item_id = ?'
-          ).bind(accountId, pid, pid, ml.itemId).run();
-
-          await env.DB.prepare(`
-            INSERT INTO my_list (account_id, profile_id, item_id, item_json, added_at, updated_at_ms)
-            VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, ?)
-            ON CONFLICT(account_id, profile_id, item_id) DO UPDATE SET
-              item_json = CASE WHEN excluded.updated_at_ms >= COALESCE(updated_at_ms, 0) THEN excluded.item_json ELSE item_json END,
-              updated_at_ms = MAX(COALESCE(updated_at_ms, 0), excluded.updated_at_ms)
-          `).bind(accountId, pid, ml.itemId, itemJson, addedAtMs).run();
+          const tombstone = [accountId, pid, 'my_list', ml.itemId];
+          writes.push(
+            env.DB.prepare(`DELETE FROM sync_tombstones WHERE ${TOMBSTONE_KEY} AND deleted_at_ms < ?`).bind(...tombstone, addedAtMs),
+            env.DB.prepare(
+              `DELETE FROM my_list WHERE account_id = ? AND lower(profile_id) = ? AND profile_id != ? AND item_id = ? AND ${NO_TOMBSTONE}`
+            ).bind(accountId, pid, pid, ml.itemId, ...tombstone),
+            env.DB.prepare(`
+              INSERT INTO my_list (account_id, profile_id, item_id, item_json, added_at, updated_at_ms)
+              SELECT ?, ?, ?, ?, CURRENT_TIMESTAMP, ?
+              WHERE ${NO_TOMBSTONE}
+              ON CONFLICT(account_id, profile_id, item_id) DO UPDATE SET
+                item_json = CASE WHEN excluded.updated_at_ms >= COALESCE(updated_at_ms, 0) THEN excluded.item_json ELSE item_json END,
+                updated_at_ms = MAX(COALESCE(updated_at_ms, 0), excluded.updated_at_ms)
+            `).bind(accountId, pid, ml.itemId, itemJson, addedAtMs, ...tombstone),
+          );
         }
       }
 
@@ -987,7 +971,7 @@ export default {
           if (!pid || !isLive(pid) || !titleId || typeof fb.updatedAtMs !== 'number') continue;
           if (fb.value != null && value == null) continue;
           const itemJson = typeof fb.item === 'string' ? fb.item : null;
-          await env.DB.prepare(`
+          writes.push(env.DB.prepare(`
             INSERT INTO title_feedback (account_id, profile_id, title_id, value, item_json, updated_at_ms)
             VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(account_id, profile_id, title_id) DO UPDATE SET
@@ -995,7 +979,7 @@ export default {
               item_json = COALESCE(excluded.item_json, item_json),
               updated_at_ms = excluded.updated_at_ms
             WHERE excluded.updated_at_ms > title_feedback.updated_at_ms
-          `).bind(accountId, pid, titleId, value, itemJson, fb.updatedAtMs).run();
+          `).bind(accountId, pid, titleId, value, itemJson, fb.updatedAtMs));
         }
       }
 
@@ -1007,15 +991,17 @@ export default {
           const clean = normalizeAddonUrl(url);
           if (!clean || existingAddons.has(clean)) continue;
           if (addonSlots <= 0) break;
-          await env.DB.prepare(`
+          writes.push(env.DB.prepare(`
             INSERT INTO addons (account_id, manifest_url, installed_at)
             VALUES (?, ?, CURRENT_TIMESTAMP)
             ON CONFLICT(account_id, manifest_url) DO NOTHING
-          `).bind(accountId, clean).run();
+          `).bind(accountId, clean));
           existingAddons.add(clean);
           addonSlots -= 1;
         }
       }
+
+      if (writes.length > 0) await env.DB.batch(writes);
 
       return json({
         success: true,
