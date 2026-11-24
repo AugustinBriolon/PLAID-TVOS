@@ -22,8 +22,9 @@ final class PlayerController {
 
     /// A file whose video cannot be decoded plays audio only; give up on it after this much playback.
     static let noPictureTimeout: Double = 6
-    static let nextEpisodeLeadTime: Double = 60
     static let saveInterval: Double = 10
+    /// « Regarder le générique »: the card stays away until the viewer goes back before the credits.
+    private(set) var upNextDismissed = false
 
     init(playback: PlaybackCoordinator, language: String? = nil, preferences: AppPreferences = .shared) {
         self.playback = playback
@@ -33,14 +34,23 @@ final class PlayerController {
 
     var nextEpisode: VideoItem? { session?.nextEpisode }
 
-    var showsNextEpisode: Bool {
-        nextEpisode != nil && engine.duration > 0 && engine.duration - engine.currentTime <= Self.nextEpisodeLeadTime
+    private var creditsStart: Double { UpNext.creditsStart(duration: engine.duration, chapters: engine.chapters) }
+
+    /// How full the « Épisode suivant » card is, or nil while it is hidden.
+    var upNextProgress: Double? {
+        guard nextEpisode != nil, !upNextDismissed, engine.phase == .playing || engine.phase == .paused else { return nil }
+        return UpNext.progress(currentTime: engine.currentTime, duration: engine.duration, creditsStart: creditsStart)
     }
+
+    var showsNextEpisode: Bool { upNextProgress != nil }
+
+    func dismissUpNext() { upNextDismissed = true }
 
     func load(_ newSession: PlaybackSession) {
         guard newSession.id != session?.id else { return }
         saveProgress(force: true)
         didClose = false
+        upNextDismissed = false
         session = newSession
         candidateIndex = 0
         // Pick the tracks the moment playback starts instead of on the next 1 s tick: every
@@ -120,6 +130,11 @@ final class PlayerController {
             }
             applyDefaultTracksIfNeeded()
             saveProgress(force: false)
+            if upNextDismissed, engine.duration > 0, engine.currentTime < creditsStart { upNextDismissed = false }
+            if let progress = upNextProgress, progress >= 1 {
+                upNextDismissed = true // once: the next session takes a few ticks to load
+                playNextEpisode()
+            }
         default:
             break
         }

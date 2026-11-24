@@ -24,6 +24,8 @@ final class VLCPlayerEngine: NSObject {
     private(set) var selectedSubtitleID: Int32 = -1
     /// Seconds of actual playback since the media opened; used to detect "sound but no picture".
     private(set) var playedSeconds: Double = 0
+    /// The file's chapters, when it has any: an « Ending » one tells where the credits start (ADR 0054).
+    private(set) var chapters: [UpNext.Chapter] = []
 
     /// Called once the engine reports it is playing and the track lists are known.
     @ObservationIgnored var onPlaying: (() -> Void)?
@@ -200,6 +202,7 @@ final class VLCPlayerEngine: NSObject {
         lastTimeSample = nil
         audioTracks = []
         subtitleTracks = []
+        chapters = []
         phase = .opening
         player.media = media
         player.play()
@@ -302,6 +305,14 @@ final class VLCPlayerEngine: NSObject {
         }
     }
 
+    private func readChapters() {
+        let descriptions = player.chapterDescriptions(ofTitle: player.currentTitleIndex) as? [[String: Any]] ?? []
+        chapters = descriptions.compactMap { chapter in
+            guard let offset = (chapter[VLCChapterDescriptionTimeOffset] as? NSNumber)?.doubleValue else { return nil }
+            return UpNext.Chapter(name: chapter[VLCChapterDescriptionName] as? String ?? "", start: offset / 1000)
+        }
+    }
+
     private func refreshTracks() {
         // @Observable notifies on every assignment, even of an equal value: only publish real changes.
         let metadata = Self.trackMetadataMap(from: player.media?.tracksInformation)
@@ -368,6 +379,7 @@ final class VLCPlayerEngine: NSObject {
             tracksKnownTask = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(200))
                 guard !Task.isCancelled else { return }
+                readChapters()
                 onTracksKnown?()
             }
         case .stopped:

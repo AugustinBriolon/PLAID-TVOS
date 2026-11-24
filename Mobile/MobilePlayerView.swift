@@ -47,6 +47,7 @@ struct MobilePlayerView: View {
                 if controlsVisible {
                     controls(controller)
                 }
+                upNext(controller)
             } else {
                 // The source is still being searched: the player is already there, closing it cancels the search.
                 ProgressView().controlSize(.large).tint(.white)
@@ -73,6 +74,7 @@ struct MobilePlayerView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: controller?.engine.phase == .opening)
+        .animation(Theme.Motion.fade, value: controller?.showsNextEpisode)
         .animation(.easeOut(duration: 0.2), value: controller == nil)
         .persistentSystemOverlays(.hidden)
         .statusBarHidden(controlsVisible == false)
@@ -178,20 +180,38 @@ struct MobilePlayerView: View {
     }
 
     private func bottomBar(_ controller: PlayerController, engine: VLCPlayerEngine) -> some View {
-        VStack(spacing: Theme.Spacing.s) {
-            if controller.showsNextEpisode, let next = controller.nextEpisode {
-                Button("Épisode suivant · \(next.code)", systemImage: "forward.end.fill") {
-                    controller.playNextEpisode()
-                    interact()
+        timeline(engine)
+    }
+
+    /// Over the credits, with or without the controls: tap to start the next episode, × to watch the credits.
+    @ViewBuilder
+    private func upNext(_ controller: PlayerController) -> some View {
+        if let progress = controller.upNextProgress, let next = controller.nextEpisode {
+            HStack(spacing: Theme.Spacing.xs) {
+                Button {
+                    controller.dismissUpNext()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.footnote.weight(.bold))
+                        .frame(width: 44, height: 44)
+                        .background(.black.opacity(0.6), in: Circle())
                 }
-                .buttonStyle(.borderedProminent)
-                .foregroundStyle(Theme.Palette.canvas)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
+                .buttonStyle(.plain)
+                .foregroundStyle(.white)
+                .accessibilityLabel("Regarder le générique")
+                Button {
+                    controller.playNextEpisode()
+                } label: {
+                    UpNextCard(episode: next, progress: progress)
+                }
+                .buttonStyle(.plain)
             }
-            timeline(engine)
+            .padding(.trailing, Theme.Spacing.m)
+            // Above the time bar when the controls are up.
+            .padding(.bottom, 96)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
         }
-        .animation(Theme.Motion.fade, value: controller.showsNextEpisode)
     }
 
     private func timeline(_ engine: VLCPlayerEngine) -> some View {

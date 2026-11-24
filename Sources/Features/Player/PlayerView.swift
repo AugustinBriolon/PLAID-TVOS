@@ -33,7 +33,7 @@ struct PlayerView: View {
             Color.black.ignoresSafeArea()
             VideoSurface(view: engine.videoView).ignoresSafeArea()
 
-            Button(action: primaryAction) {
+            Button(action: surfaceClick) {
                 Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
             }
             .buttonStyle(SurfaceButtonStyle())
@@ -74,6 +74,17 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .allowsHitTesting(isOverlayVisible)
 
+            // Over the credits, controls or not. Not focusable: a click on the picture starts it, Menu dismisses it,
+            // so the surface keeps the focus it already manages (ADR 0054).
+            if let progress = controller.upNextProgress, let next = controller.nextEpisode, panel == nil, !scrubber.isActive {
+                UpNextCard(episode: next, progress: progress, hint: "Cliquez pour regarder · Retour : générique")
+                    .padding(.trailing, Theme.Spacing.gutter)
+                    .padding(.bottom, isOverlayVisible ? Self.controlsBandHeight + Theme.Spacing.m : Theme.Spacing.xl)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .allowsHitTesting(false)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
+            }
+
             if panel != nil {
                 TrackPanelView(engine: engine, focus: $focus, selectAudio: controller.chooseAudio, selectSubtitle: controller.chooseSubtitle) { interact() }
                     .padding(.leading, Theme.Spacing.gutter)
@@ -84,6 +95,7 @@ struct PlayerView: View {
         }
         .animation(Theme.Motion.panel, value: panel)
         .animation(overlayAnimation, value: isOverlayVisible)
+        .animation(Theme.Motion.fade, value: controller.showsNextEpisode)
         .onAppear {
             controller.load(session)
             focus = .surface
@@ -135,6 +147,15 @@ struct PlayerView: View {
     private var surfaceLabel: String {
         if scrubber.isActive { return "Valider la position" }
         return engine.phase == .paused ? "Lecture" : "Pause"
+    }
+
+    /// A click on the picture starts the next episode while its card shows; the Play/Pause key still pauses.
+    private func surfaceClick() {
+        if panel == nil, !scrubber.isActive, controller.showsNextEpisode {
+            controller.playNextEpisode()
+            return
+        }
+        primaryAction()
     }
 
     private func primaryAction() {
@@ -200,7 +221,7 @@ struct PlayerView: View {
         interact()
     }
 
-    /// Menu peels one layer: cancel a seek, else hide visible controls, else close the player.
+    /// Menu peels one layer: cancel a seek, else dismiss « Épisode suivant », else hide visible controls, else close.
     private func handleExit() {
         if panel != nil {
             closePanel()
@@ -208,6 +229,8 @@ struct PlayerView: View {
             _ = scrubber.cancel()
             engine.play()
             interact()
+        } else if controller.showsNextEpisode {
+            controller.dismissUpNext()
         } else if controlsVisible {
             controlsVisible = false
             focus = .surface
@@ -320,11 +343,6 @@ struct PlayerView: View {
                     Button("Sous-titres", systemImage: "captions.bubble") { openPanel(.subtitles) }
                         .buttonStyle(PillButtonStyle())
                         .focused($focus, equals: .subtitleButton)
-                        .disabled(panel != nil)
-                }
-                if controller.showsNextEpisode, let next = controller.nextEpisode {
-                    Button("Épisode suivant · \(next.code)", systemImage: "forward.end.fill") { controller.playNextEpisode() }
-                        .buttonStyle(PillButtonStyle(kind: .primary))
                         .disabled(panel != nil)
                 }
             }

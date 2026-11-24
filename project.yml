@@ -103,6 +103,8 @@ targets:
           - Player/PlaybackProbe.swift
           - Player/TrackSelector.swift
           - Player/TrackDisplay.swift
+          - Player/UpNext.swift
+          - Player/UpNextCard.swift
           - Root/AppTab.swift
           - Settings/SettingsSection.swift
           - Root/NavigationRouter.swift
