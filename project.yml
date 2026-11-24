@@ -33,7 +33,6 @@ targets:
     info:
       path: Config/Plaid-Info.plist
       properties:
-        UIRequiredDeviceCapabilities: [arm64]
         # plaid://play?id=... opens the app from the Top Shelf (ADR 0015).
         CFBundleDisplayName: Plaid
         TMDBApiKey: $(TMDB_API_KEY)
@@ -65,7 +64,6 @@ targets:
       path: Config/TopShelf-Info.plist
       properties:
         CFBundleDisplayName: Plaid Top Shelf
-        UIRequiredDeviceCapabilities: [arm64]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
