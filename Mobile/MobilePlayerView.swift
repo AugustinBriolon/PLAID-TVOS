@@ -10,12 +10,14 @@ struct MobilePlayerView: View {
     @State private var lastInteraction = Date()
     /// Position under the finger while the slider is dragged; the engine seeks once on release.
     @State private var scrubPosition: Double?
+    @State private var scrubCommitTask: Task<Void, Never>?
     /// The side that just skipped (−10 or 10), shown briefly; `skipCount` drives the haptic tick.
     @State private var skipFlash: Double?
     @State private var skipCount = 0
     @ScaledMetric(relativeTo: .largeTitle) private var playGlyph: CGFloat = 44
 
     private static let autoHideDelay: Duration = .seconds(5)
+    private static let scrubSettleDelay: Duration = .milliseconds(400)
 
     var body: some View {
         ZStack {
@@ -155,6 +157,7 @@ struct MobilePlayerView: View {
             }
 
             Button {
+                commitScrub(engine)
                 engine.togglePlayPause()
                 interact()
             } label: {
@@ -196,17 +199,14 @@ struct MobilePlayerView: View {
         return HStack(spacing: Theme.Spacing.s) {
             Text(Self.format(shown))
             Slider(
-                value: Binding(get: { shown }, set: { scrubPosition = $0 }),
+                value: Binding(get: { shown }, set: { moveScrub(to: $0, engine: engine) }),
                 in: 0...max(engine.duration, 1)
             ) { editing in
                 if editing {
                     interact()
                     return
                 }
-                guard let target = scrubPosition else { return }
-                engine.seek(to: target)
-                scrubPosition = nil
-                interact()
+                commitScrub(engine)
             }
             .disabled(engine.duration <= 0)
             .accessibilityLabel("Position de lecture")
@@ -269,6 +269,26 @@ struct MobilePlayerView: View {
                         .allowsHitTesting(false)
                 }
             }
+    }
+
+    /// The iOS 26 glass slider can drop its "editing ended" callback: the seek then also goes out once the finger
+    /// rests, so the head never stays parked on a position the video did not reach.
+    private func moveScrub(to position: Double, engine: VLCPlayerEngine) {
+        scrubPosition = position
+        scrubCommitTask?.cancel()
+        scrubCommitTask = Task { @MainActor in
+            do { try await Task.sleep(for: Self.scrubSettleDelay) } catch { return }
+            commitScrub(engine)
+        }
+    }
+
+    private func commitScrub(_ engine: VLCPlayerEngine) {
+        scrubCommitTask?.cancel()
+        scrubCommitTask = nil
+        guard let target = scrubPosition else { return }
+        engine.seek(to: target)
+        scrubPosition = nil
+        interact()
     }
 
     private func toggleControls() {
