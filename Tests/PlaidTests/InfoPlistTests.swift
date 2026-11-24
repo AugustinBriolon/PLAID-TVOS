@@ -1,9 +1,9 @@
 import Foundation
 import Testing
 
-/// App Review rejected 1.2 (guideline 2.3) because `arm64` in this key kept the app off its review device.
+/// arm64 is mandatory (ITMS-90502 rejects a 64-bit binary without it); anything more would hide the app from some Apple TVs.
 struct InfoPlistTests {
-    @Test func appDeclaresNoRequiredDeviceCapabilities() {
-        #expect(Bundle.main.object(forInfoDictionaryKey: "UIRequiredDeviceCapabilities") == nil)
+    @Test func appRequiresOnlyArm64() {
+        #expect(Bundle.main.object(forInfoDictionaryKey: "UIRequiredDeviceCapabilities") as? [String] == ["arm64"])
     }
 }
