@@ -29,6 +29,13 @@ Accepted.
   episode while it shows, the Play/Pause key still pauses, Menu dismisses it first. The player's focus model is
   left as it is.
 
+- Reaching the credits saves the episode as finished (position = duration): with 2 or 3 minutes of credits an
+  episode stayed under the 90 % threshold, kept its progress bar and never moved « Reprendre » on. Going back
+  before the credits saves the real position again.
+- The opening titles get a « Passer le générique » pill: a chapter named « Opening », « OP », « Intro » or
+  « Générique (de début) » in the first half, up to the next chapter, at most 4 minutes. A tap (a click on the
+  picture on Apple TV) jumps to its end; it is never skipped on its own. Without such a chapter nothing shows.
+
 ## Consequences
 
 - Without credits chapters, the card cuts a scene placed in the last minute after a 10-second warning; × or Menu

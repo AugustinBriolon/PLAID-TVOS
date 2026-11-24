@@ -17,6 +17,8 @@ final class PlayerController {
     @ObservationIgnored private var appliedTrackCounts: [Int] = []
     @ObservationIgnored private var appliedSelection: [Int32]?
     @ObservationIgnored private var lastSavedAt: Double = 0
+    /// The last save counted the episode as finished (credits reached): a change either way saves at once.
+    @ObservationIgnored private var savedAsFinished = false
     @ObservationIgnored private var monitor: Task<Void, Never>?
     @ObservationIgnored private var didClose = false
 
@@ -47,6 +49,18 @@ final class PlayerController {
     var showsNextEpisode: Bool { upNextProgress != nil }
 
     func dismissUpNext() { upNextDismissed = true }
+
+    /// « Passer le générique » while the opening titles play; never skipped without a tap.
+    var showsSkipOpening: Bool {
+        guard let opening = UpNext.opening(duration: engine.duration, chapters: engine.chapters) else { return false }
+        // Not in its last seconds: the button would vanish under the finger.
+        return opening.contains(engine.currentTime) && opening.upperBound - engine.currentTime > 3
+    }
+
+    func skipOpening() {
+        guard let opening = UpNext.opening(duration: engine.duration, chapters: engine.chapters) else { return }
+        engine.seek(to: opening.upperBound)
+    }
 
     /// The credits show the card; going back before them hides it and resets it, dismissed or not.
     private func updateUpNext() {
@@ -125,6 +139,7 @@ final class PlayerController {
         appliedDefaultTracks = false
         appliedSelection = nil
         lastSavedAt = position ?? 0
+        savedAsFinished = false
         engine.open(url, startAt: position)
     }
 
@@ -207,8 +222,12 @@ final class PlayerController {
 
     private func saveProgress(force: Bool) {
         guard engine.duration > 0, engine.currentTime > 0 else { return }
-        guard force || abs(engine.currentTime - lastSavedAt) >= Self.saveInterval else { return }
+        let position = UpNext.savedPosition(currentTime: engine.currentTime, duration: engine.duration, creditsStart: creditsStart)
+        let reachedCredits = position == engine.duration
+        // Entering the credits saves at once: closing the player there must find the episode seen.
+        guard force || reachedCredits != savedAsFinished || abs(engine.currentTime - lastSavedAt) >= Self.saveInterval else { return }
         lastSavedAt = engine.currentTime
-        playback.recordProgress(position: engine.currentTime, duration: engine.duration)
+        savedAsFinished = reachedCredits
+        playback.recordProgress(position: position, duration: engine.duration)
     }
 }

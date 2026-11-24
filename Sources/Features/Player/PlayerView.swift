@@ -74,10 +74,10 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .allowsHitTesting(isOverlayVisible)
 
-            // Over the credits, controls or not. Not focusable: a click on the picture starts it, Menu dismisses it,
-            // so the surface keeps the focus it already manages (ADR 0054).
-            if let progress = controller.upNextProgress, panel == nil, !scrubber.isActive {
-                UpNextCard(progress: progress)
+            // Over the opening or the credits, controls or not. Not focusable: a click on the picture acts on it, Menu
+            // dismisses the next-episode one, so the surface keeps the focus it already manages (ADR 0054).
+            if let pill = playerPill, panel == nil, !scrubber.isActive {
+                pill
                     .padding(.trailing, Theme.Spacing.gutter)
                     .padding(.bottom, isOverlayVisible ? Self.controlsBandHeight + Theme.Spacing.m : Theme.Spacing.xl)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -96,6 +96,7 @@ struct PlayerView: View {
         .animation(Theme.Motion.panel, value: panel)
         .animation(overlayAnimation, value: isOverlayVisible)
         .animation(Theme.Motion.fade, value: controller.showsNextEpisode)
+        .animation(Theme.Motion.fade, value: controller.showsSkipOpening)
         .onAppear {
             controller.load(session)
             focus = .surface
@@ -149,13 +150,22 @@ struct PlayerView: View {
         return engine.phase == .paused ? "Lecture" : "Pause"
     }
 
-    /// A click on the picture starts the next episode while its card shows; the Play/Pause key still pauses.
+    /// A click on the picture skips the opening or starts the next episode while its pill shows; Play/Pause still pauses.
     private func surfaceClick() {
+        if panel == nil, !scrubber.isActive, controller.showsSkipOpening {
+            controller.skipOpening()
+            return
+        }
         if panel == nil, !scrubber.isActive, controller.showsNextEpisode {
             controller.playNextEpisode()
             return
         }
         primaryAction()
+    }
+
+    private var playerPill: PlayerPill? {
+        if controller.showsSkipOpening { return .skipOpening }
+        return controller.upNextProgress.map { .upNext(progress: $0) }
     }
 
     private func primaryAction() {

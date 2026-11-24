@@ -75,6 +75,7 @@ struct MobilePlayerView: View {
         }
         .animation(.easeOut(duration: 0.2), value: controller?.engine.phase == .opening)
         .animation(Theme.Motion.fade, value: controller?.showsNextEpisode)
+        .animation(Theme.Motion.fade, value: controller?.showsSkipOpening)
         .animation(.easeOut(duration: 0.2), value: controller == nil)
         .persistentSystemOverlays(.hidden)
         .statusBarHidden(controlsVisible == false)
@@ -184,9 +185,21 @@ struct MobilePlayerView: View {
     }
 
     /// Over the credits, with or without the controls: tap to start the next episode, × to watch the credits.
+    /// During the opening titles: « Passer le générique », never automatic.
     @ViewBuilder
     private func upNext(_ controller: PlayerController) -> some View {
-        if let progress = controller.upNextProgress {
+        if controller.showsSkipOpening {
+            Button {
+                controller.skipOpening()
+            } label: {
+                PlayerPill.skipOpening
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, Theme.Spacing.m)
+            .padding(.bottom, 96)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
+        } else if let progress = controller.upNextProgress {
             HStack(spacing: Theme.Spacing.xs) {
                 Button {
                     controller.dismissUpNext()
@@ -202,7 +215,7 @@ struct MobilePlayerView: View {
                 Button {
                     controller.playNextEpisode()
                 } label: {
-                    UpNextCard(progress: progress)
+                    PlayerPill.upNext(progress: progress)
                 }
                 .buttonStyle(.plain)
             }

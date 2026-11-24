@@ -104,7 +104,7 @@ targets:
           - Player/TrackSelector.swift
           - Player/TrackDisplay.swift
           - Player/UpNext.swift
-          - Player/UpNextCard.swift
+          - Player/PlayerPill.swift
           - Root/AppTab.swift
           - Settings/SettingsSection.swift
           - Root/NavigationRouter.swift
