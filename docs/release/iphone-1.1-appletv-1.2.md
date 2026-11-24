@@ -76,6 +76,10 @@ Then set the promotional text above on both versions: `asc localizations update 
 - 2026-11-23: Apple TV 1.1 released. Apple TV 1.2 submitted with build 202611232128, its notes, the promotional
   text, and new versions of the four subscriptions carrying the descriptions above (they go to review with it).
   The free week exists on both yearly plans in all 175 territories.
+- 2026-11-24: that submission was withdrawn before review and Apple TV 1.2 resubmitted with build 202611240840,
+  which adds the night's fixes (scrub previews no longer spend debrid unlocks, episode numbering of the add-ons,
+  progress moved to it, « Voir la fiche », no profile upsell on Ultra, the new pricing page). Same notes and
+  subscription versions.
 - `APPLE_REJECT_SANDBOX=1` is not set yet: iPhone 1.0 is still in review and App Review buys in sandbox.
 
 ## Steps
