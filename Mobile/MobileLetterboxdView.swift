@@ -8,7 +8,7 @@ struct MobileLetterboxdView: View {
     @Environment(ProfileStore.self) private var profiles
     @State private var username = ""
     @State private var isWorking = false
-    @State private var result: String?
+    @State private var result: LetterboxdSync.Outcome?
     @State private var importsCSV = false
 
     var body: some View {
@@ -23,7 +23,12 @@ struct MobileLetterboxdView: View {
                 Button {
                     Task { await syncFeed() }
                 } label: {
-                    Label("Importer mon journal", systemImage: "arrow.down.circle")
+                    // The spinner takes the icon's place: a separate section pushed the page around.
+                    if isWorking {
+                        Label { Text("Import en cours…") } icon: { ProgressView() }
+                    } else {
+                        Label("Importer mon journal", systemImage: "arrow.down.circle")
+                    }
                 }
                 .disabled(LetterboxdImport.feedURL(username: username) == nil || isWorking)
             } header: {
@@ -41,10 +46,16 @@ struct MobileLetterboxdView: View {
             } footer: {
                 Text("Sur letterboxd.com : Réglages › Import & Export › Export Your Data. Décompressez le fichier reçu dans Fichiers, puis choisissez « watched.csv » et « ratings.csv ».")
             }
-            if isWorking {
-                Section { ProgressView("Import en cours…") }
-            } else if let result {
-                Section("Dernier import") { Text(result) }
+            if let result {
+                Section("Dernier import") {
+                    Label {
+                        Text(result.message)
+                    } icon: {
+                        Image(systemName: result.succeeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(result.succeeded ? Theme.Palette.match : Theme.Palette.danger)
+                    }
+                    .opacity(isWorking ? 0.4 : 1)
+                }
             }
             Section {
                 Text("Les films vus sont marqués « Déjà vu ». Un cœur ou une note de 4 étoiles et plus donne « J’aime », 2 étoiles ou moins « Je n’aime pas ». Vos avis déjà donnés dans Plaid sont gardés. Tout cela affine « Pourrait vous plaire ».")
@@ -78,10 +89,10 @@ struct MobileLetterboxdView: View {
             if let text = try? String(contentsOf: url, encoding: .utf8) { films += LetterboxdImport.parseCSV(text) }
         }
         guard !films.isEmpty else {
-            result = "Aucun film trouvé dans ce fichier : choisissez « watched.csv » ou « ratings.csv »."
+            result = .init(message: "Aucun film trouvé dans ce fichier : choisissez « watched.csv » ou « ratings.csv ».", succeeded: false)
             return
         }
-        result = await LetterboxdImport.apply(films, to: library, service: MediaService()).message
+        result = .init(message: await LetterboxdImport.apply(films, to: library, service: MediaService()).message, succeeded: true)
     }
 }
 
@@ -99,20 +110,25 @@ enum LetterboxdSync {
         UserDefaults.standard.set(trimmed.isEmpty ? nil : trimmed, forKey: "letterboxd.\(profileID.uuidString).username")
     }
 
+    struct Outcome: Equatable {
+        var message: String
+        var succeeded: Bool
+    }
+
     /// Reads the diary feed and applies it; the message to show, or why it failed.
     @MainActor
-    static func importFeed(profileID: UUID, library: LibraryStore) async -> String {
+    static func importFeed(profileID: UUID, library: LibraryStore) async -> Outcome {
         guard let name = username(for: profileID), let url = LetterboxdImport.feedURL(username: name) else {
-            return "Nom d’utilisateur invalide."
+            return Outcome(message: "Nom d’utilisateur invalide.", succeeded: false)
         }
         guard let (data, response) = try? await URLSession.shared.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200 else {
-            return "Profil introuvable ou privé sur Letterboxd."
+            return Outcome(message: "Profil introuvable ou privé sur Letterboxd.", succeeded: false)
         }
         UserDefaults.standard.set(Date(), forKey: "letterboxd.\(profileID.uuidString).lastSync")
         let films = LetterboxdImport.parseFeed(data)
-        guard !films.isEmpty else { return "Aucun film dans le journal de ce profil." }
-        return await LetterboxdImport.apply(films, to: library, service: MediaService()).message
+        guard !films.isEmpty else { return Outcome(message: "Aucun film dans le journal de ce profil.", succeeded: false) }
+        return Outcome(message: await LetterboxdImport.apply(films, to: library, service: MediaService()).message, succeeded: true)
     }
 
     /// At launch: the feed again when a username is set and the last read is older than `refreshInterval`.

@@ -55,5 +55,11 @@ struct LetterboxdImportTests {
         #expect(library.isSeen(anyOf: ["tmdb:348"]))
         #expect(library.feedbackEntries.first { $0.id == "tmdb:536869" }?.value == .liked)
         #expect(summary.message == "2 films marqués vus · 1 J’aime · 1 introuvable sur TMDB")
+
+        // The same diary again: nothing new, said as such rather than « 0 film marqué vu ».
+        let again = await LetterboxdImport.apply(films, to: library, service: service, language: "fr-FR")
+        #expect(again.seen == 0)
+        #expect(again.alreadySeen == 2)
+        #expect(again.message == "Déjà à jour : 2 films de votre journal sont déjà marqués vus. 1 introuvable sur TMDB.")
     }
 }

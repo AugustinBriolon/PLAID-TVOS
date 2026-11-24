@@ -34,11 +34,18 @@ public enum LetterboxdImport {
         public var liked = 0
         public var disliked = 0
         public var notFound = 0
+        /// Films the import found already marked seen in Plaid (an earlier import, or watched here).
+        public var alreadySeen = 0
 
         public init() {}
 
         /// « 48 films marqués vus · 12 J'aime · 2 Je n'aime pas », plus what could not be matched.
         public var message: String {
+            // A second import finds nothing new: « 0 film marqué vu » read as a failure.
+            if seen == 0, liked == 0, disliked == 0, alreadySeen > 0 {
+                let already = "\(alreadySeen) film\(alreadySeen > 1 ? "s" : "") de votre journal \(alreadySeen > 1 ? "sont" : "est") déjà marqué\(alreadySeen > 1 ? "s" : "") vu\(alreadySeen > 1 ? "s" : "")"
+                return "Déjà à jour : \(already)." + (notFound > 0 ? " \(notFound) introuvable\(notFound > 1 ? "s" : "") sur TMDB." : "")
+            }
             var parts = ["\(seen) film\(seen > 1 ? "s" : "") marqué\(seen > 1 ? "s" : "") vu\(seen > 1 ? "s" : "")"]
             if liked > 0 { parts.append("\(liked) J’aime") }
             if disliked > 0 { parts.append("\(disliked) Je n’aime pas") }
@@ -143,6 +150,8 @@ public enum LetterboxdImport {
             if !library.isSeen(anyOf: [item.id]) {
                 library.markSeen(item)
                 summary.seen += 1
+            } else {
+                summary.alreadySeen += 1
             }
             let hasOpinion = library.feedbackEntries.contains { $0.id == item.id }
             if let feedback = film.feedback, !hasOpinion {
