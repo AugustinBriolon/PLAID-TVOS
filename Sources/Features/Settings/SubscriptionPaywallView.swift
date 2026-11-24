@@ -48,6 +48,9 @@ struct SubscriptionPaywallView: View {
             }
             .padding(.horizontal, Theme.Spacing.gutter)
             .padding(.vertical, Theme.Spacing.xl)
+            // One short fade for the whole page: a staggered entrance hid the focused buy button for 0.8 s.
+            .opacity(appeared ? 1 : 0)
+            .animation(Theme.Motion.fade, value: appeared)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .focusSection()
@@ -98,8 +101,6 @@ struct SubscriptionPaywallView: View {
                 .buttonStyle(PillButtonStyle())
                 .focused($focus, equals: .close)
         }
-        .opacity(appeared ? 1 : 0)
-        .animation(.easeOut(duration: 0.4), value: appeared)
     }
 
     /// A white highlight slides between the two periods; the yearly one shows its real saving.
@@ -138,18 +139,11 @@ struct SubscriptionPaywallView: View {
         .padding(Theme.Spacing.xxs)
         .background(Theme.Palette.surface, in: Capsule())
         .focusSection()
-        .opacity(appeared ? 1 : 0)
-        .animation(.easeOut(duration: 0.4).delay(0.05), value: appeared)
     }
 
     private var plansRow: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.l) {
-            ForEach(Array(Self.plans.enumerated()), id: \.element) { index, plan in
-                planCard(plan)
-                    .opacity(appeared ? 1 : 0)
-                    .offset(y: appeared || reduceMotion ? 0 : 40)
-                    .animation(.spring(duration: 0.55, bounce: 0.2).delay(0.1 + 0.09 * Double(index)), value: appeared)
-            }
+            ForEach(Self.plans, id: \.self) { plan in planCard(plan) }
         }
         .focusSection()
     }
@@ -282,8 +276,6 @@ struct SubscriptionPaywallView: View {
         .frame(maxWidth: .infinity)
         .focusSection()
         .animation(Theme.Motion.fade, value: selected)
-        .opacity(appeared ? 1 : 0)
-        .animation(.easeOut(duration: 0.4).delay(0.4), value: appeared)
     }
 
     private var footer: some View {

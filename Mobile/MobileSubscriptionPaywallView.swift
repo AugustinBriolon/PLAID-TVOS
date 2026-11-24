@@ -31,12 +31,7 @@ struct MobileSubscriptionPaywallView: View {
                     header
                     periodPicker
                     VStack(spacing: Theme.Spacing.s) {
-                        ForEach(Array([PlaidPlan.ultra, .pro, .free].enumerated()), id: \.element) { index, plan in
-                            card(plan)
-                                .opacity(appeared ? 1 : 0)
-                                .offset(y: appeared || reduceMotion ? 0 : 24)
-                                .animation(.spring(duration: 0.5, bounce: 0.2).delay(0.08 * Double(index) + 0.1), value: appeared)
-                        }
+                        ForEach([PlaidPlan.ultra, .pro, .free], id: \.self) { plan in card(plan) }
                     }
                     if let error = entitlements.purchaseError {
                         Text(error).font(.footnote).foregroundStyle(Theme.Palette.danger)
@@ -46,6 +41,9 @@ struct MobileSubscriptionPaywallView: View {
                 .padding(.bottom, Theme.Spacing.l)
                 .frame(maxWidth: 620)
                 .frame(maxWidth: .infinity)
+                // One short fade for the whole page: a staggered, bouncing entrance distracted from the prices.
+                .opacity(appeared ? 1 : 0)
+                .animation(Theme.Motion.fade, value: appeared)
             }
             .scrollIndicators(.hidden)
             .safeAreaInset(edge: .bottom) { purchaseBar }
@@ -74,7 +72,6 @@ struct MobileSubscriptionPaywallView: View {
             Image(systemName: "sparkles.tv.fill")
                 .font(.system(size: 44, weight: .semibold))
                 .foregroundStyle(.white)
-                .symbolEffect(.bounce, value: appeared)
                 .padding(.bottom, Theme.Spacing.xxs)
             Text("Tout Plaid, pour tout le foyer")
                 .font(.title.weight(.bold))
@@ -85,8 +82,6 @@ struct MobileSubscriptionPaywallView: View {
                 .multilineTextAlignment(.center)
         }
         .padding(.top, Theme.Spacing.m)
-        .opacity(appeared ? 1 : 0)
-        .animation(.easeOut(duration: 0.4), value: appeared)
     }
 
     /// A capsule whose highlight slides between the two periods; the yearly one shows its saving.
@@ -122,8 +117,6 @@ struct MobileSubscriptionPaywallView: View {
         }
         .padding(4)
         .background(Theme.Palette.surface, in: Capsule())
-        .opacity(appeared ? 1 : 0)
-        .animation(.easeOut(duration: 0.4).delay(0.05), value: appeared)
     }
 
     // MARK: - Cards

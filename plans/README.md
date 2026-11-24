@@ -12,6 +12,7 @@ Written by an audit of the player's motion at commit `14f634d`. Each plan is sel
 | 006 | [Track panel grows from its buttons](006-tvos-track-panel-origin.md) | Apple TV | LOW | DONE |
 | 007 | [Morph the Apple TV play/pause glyph](007-tvos-play-pause-symbol.md) | Apple TV | LOW | DONE |
 | 008 | [« Ma liste » button morphs, bounces and ticks](008-my-list-button-transition.md) | Both | MEDIUM | DONE |
+| 009 | [Open the pricing page with one short fade](009-paywall-single-fade-entrance.md) | Both | HIGH | DONE |
 
 Plan 002 covers two audit findings (restart on every tap, no feedback under Reduce Motion): same struct, same fix.
 
