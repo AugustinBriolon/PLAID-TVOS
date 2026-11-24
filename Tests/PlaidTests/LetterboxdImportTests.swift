@@ -62,4 +62,29 @@ struct LetterboxdImportTests {
         #expect(again.alreadySeen == 2)
         #expect(again.message == "Déjà à jour : 2 films de votre journal sont déjà marqués vus. 1 introuvable sur TMDB.")
     }
+
+    @Test func matchesMoreFilmsThanSearchesRunAtOnceAndReportsProgress() async {
+        var service = StubService()
+        let names = (1...20).map { "Film \($0)" }
+        service.searchResults = [.movie: names.enumerated().map { MediaItem(id: "tmdb:\($0.offset + 1)", name: $0.element, type: .movie, releaseInfo: "2001") }]
+        service.curated = names.indices.map { MediaItem(id: "tmdb:\($0 + 1)", name: names[$0], type: .movie) }
+        let films = names.map { LetterboxdImport.Film(name: $0, year: "2001") } + [LetterboxdImport.Film(name: "Absent", year: "1999")]
+        var reported: [Int] = []
+        let matches = await LetterboxdImport.match(films, service: service, language: "fr-FR") { reported.append($0) }
+        // « Film 1 » also matches « Film 10 »…« Film 19 » by name: the year and the first result settle it.
+        #expect(matches.items.count + matches.notFound == films.count)
+        #expect(matches.notFound >= 1)
+        #expect(reported.last == films.count)
+    }
+
+    @MainActor
+    @Test func watchlistFilmsAreAddedToMyListOnlyWhenChosenAndOnce() {
+        let library = LibraryStore(defaults: UserDefaults(suiteName: "letterboxd-watchlist-\(UUID())")!)
+        let alien = MediaItem(id: "tmdb:348", name: "Alien", type: .movie)
+        let heat = MediaItem(id: "tmdb:949", name: "Heat", type: .movie)
+        library.toggleMyList(alien)
+        #expect(LetterboxdImport.addToMyList([alien, heat], library: library) == 1)
+        #expect(library.isInMyList("tmdb:348"), "already there: not toggled off")
+        #expect(library.isInMyList("tmdb:949"))
+    }
 }

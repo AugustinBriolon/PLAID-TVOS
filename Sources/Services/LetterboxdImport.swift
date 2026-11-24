@@ -126,27 +126,59 @@ public enum LetterboxdImport {
 
     // MARK: Applying
 
-    /// Finds each film on TMDB, marks it seen and records the opinion its rating gives. A film already seen keeps its
-    /// state; an opinion already given in Plaid is never overwritten.
-    @MainActor
-    public static func apply(_ films: [Film], to library: LibraryStore, service: MediaProviding,
-                             language: String? = nil) async -> Summary {
-        let language = language ?? AppPreferences.shared.metadataLanguage
-        var summary = Summary()
+    /// TMDB titles found for Letterboxd entries, each with the entry it came from.
+    public struct Matches: Sendable {
+        public var items: [(film: Film, item: MediaItem)] = []
+        public var notFound = 0
+    }
+
+    /// Searches running at once for films the export names without a TMDB id: one at a time, 472 films took minutes.
+    static let searchConcurrency = 8
+
+    /// Finds each film on TMDB: by its id when the feed gives one, else by name and year. `progress` gets the number
+    /// of films looked up so far, out of `films.count`.
+    public static func match(_ films: [Film], service: MediaProviding, language: String,
+                             progress: (@MainActor (Int) -> Void)? = nil) async -> Matches {
+        var matches = Matches()
         var byID: [Int: Film] = [:]
-        for film in films {
-            var id = film.tmdbID
-            if id == nil { id = await findID(of: film, service: service) }
-            if let id {
-                // The same film twice (a rewatch): keep the strongest opinion.
-                if byID[id] == nil || (film.feedback != nil && byID[id]?.feedback == nil) { byID[id] = film }
-            } else {
-                summary.notFound += 1
+        var done = 0
+        await withTaskGroup(of: (Film, Int?).self) { group in
+            var pending = films.makeIterator()
+            func enqueue() {
+                guard let film = pending.next() else { return }
+                group.addTask { (film, film.tmdbID == nil ? await findID(of: film, service: service) : film.tmdbID) }
+            }
+            for _ in 0..<searchConcurrency { enqueue() }
+            for await (film, id) in group {
+                if let id {
+                    // The same film twice (a rewatch, or in two files): keep the strongest opinion.
+                    if byID[id] == nil || (film.feedback != nil && byID[id]?.feedback == nil) { byID[id] = film }
+                } else {
+                    matches.notFound += 1
+                }
+                done += 1
+                await progress?(done)
+                enqueue()
             }
         }
         let items = await service.fetchCuratedTitles(tmdbIDs: Array(byID.keys), type: .movie, language: language)
-        for item in items {
-            guard let id = Int(item.id.dropFirst("tmdb:".count)), let film = byID[id] else { continue }
+        matches.items = items.compactMap { item in
+            Int(item.id.dropFirst("tmdb:".count)).flatMap { byID[$0] }.map { (film: $0, item: item) }
+        }
+        matches.notFound += byID.count - matches.items.count
+        return matches
+    }
+
+    /// Marks each film seen and records the opinion its rating gives. A film already seen keeps its state; an
+    /// opinion already given in Plaid is never overwritten.
+    @MainActor
+    public static func apply(_ films: [Film], to library: LibraryStore, service: MediaProviding,
+                             language: String? = nil, progress: (@MainActor (Int) -> Void)? = nil) async -> Summary {
+        let matches = await match(films, service: service, language: language ?? AppPreferences.shared.metadataLanguage,
+                                  progress: progress)
+        var summary = Summary()
+        summary.notFound = matches.notFound
+        for (film, item) in matches.items {
             if !library.isSeen(anyOf: [item.id]) {
                 library.markSeen(item)
                 summary.seen += 1
@@ -159,8 +191,16 @@ public enum LetterboxdImport {
                 if feedback == .liked { summary.liked += 1 } else { summary.disliked += 1 }
             }
         }
-        summary.notFound += byID.count - items.count
         return summary
+    }
+
+    /// Adds the chosen watchlist films to My List; one already there stays as it is. Returns how many were added.
+    @MainActor
+    @discardableResult
+    public static func addToMyList(_ items: [MediaItem], library: LibraryStore) -> Int {
+        let added = items.filter { !library.isInMyList($0.id) }
+        added.forEach { library.toggleMyList($0) }
+        return added.count
     }
 
     /// A film from the CSV export, found by name and year among TMDB's search results.
