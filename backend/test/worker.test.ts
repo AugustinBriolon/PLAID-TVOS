@@ -169,6 +169,84 @@ test('likes and dislikes sync per profile: the newest write wins, a withdrawn on
   assert.deepEqual(await pulled(), []);
 });
 
+async function syncingUser() {
+  const user = await register();
+  await call('/api/admin/account/plan', { token: await adminToken(), body: { id: user.accountId, plan: 'pro' } });
+  const push = (body: Record<string, unknown>) => call('/api/sync/push', { token: user.token, body });
+  const pull = async () => (await call('/api/sync/pull', { token: user.token })).data;
+  return { ...user, push, pull };
+}
+
+const SYNC_PROFILE = '3f2504e0-4f89-11d3-9a0c-0305e82c3301';
+
+test('progress sync: newest write wins, a newer deletion blocks older writes, a newer write revives', async () => {
+  const { push, pull } = await syncingUser();
+  const profiles = [{ id: SYNC_PROFILE, name: 'Ana', avatar: { color: 'blue' }, sortOrder: 0 }];
+  const progress = (position: number, updatedAtMs: number) =>
+    ({ profileId: SYNC_PROFILE.toUpperCase(), videoId: 'tt1', item: { id: 'tt1' }, position, duration: 100, updatedAtMs });
+  const rows = async () => (await pull()).progress.map((r: any) => [r.profile_id, r.video_id, r.position, r.updated_at_ms]);
+
+  assert.equal((await push({ profiles, progress: [progress(10, 1000)] })).status, 200);
+  assert.deepEqual(await rows(), [[SYNC_PROFILE, 'tt1', 10, 1000]]);
+
+  await push({ progress: [progress(5, 500)] });
+  assert.deepEqual(await rows(), [[SYNC_PROFILE, 'tt1', 10, 1000]], 'an older position is ignored');
+
+  await push({ deletedProgress: [{ profileId: SYNC_PROFILE, videoId: 'tt1', deletedAtMs: 800 }] });
+  assert.deepEqual(await rows(), [[SYNC_PROFILE, 'tt1', 10, 1000]], 'a deletion older than the row keeps it');
+  assert.deepEqual((await pull()).deletedProgress, []);
+
+  await push({ deletedProgress: [{ profileId: SYNC_PROFILE, videoId: 'tt1', deletedAtMs: 2000 }] });
+  assert.deepEqual(await rows(), []);
+  assert.deepEqual((await pull()).deletedProgress.map((d: any) => d.deleted_at_ms), [2000]);
+
+  await push({ progress: [progress(20, 2000)] });
+  assert.deepEqual(await rows(), [], 'a write as old as the deletion stays deleted');
+
+  await push({ progress: [progress(30, 3000)] });
+  assert.deepEqual(await rows(), [[SYNC_PROFILE, 'tt1', 30, 3000]], 'a newer write revives the item');
+  assert.deepEqual((await pull()).deletedProgress, [], 'and clears its tombstone');
+});
+
+test('progress sync replaces a legacy uppercase twin row', async () => {
+  const { accountId, push, pull } = await syncingUser();
+  await env.DB.prepare('INSERT INTO playback_progress (account_id, profile_id, video_id, item_json, position, duration, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(accountId, SYNC_PROFILE.toUpperCase(), 'tt1', '{}', 1, 100, 100).run();
+  await push({ progress: [{ profileId: SYNC_PROFILE, videoId: 'tt1', item: '{}', position: 7, duration: 100, updatedAtMs: 200 }] });
+  assert.deepEqual((await pull()).progress.map((r: any) => [r.profile_id, r.position]), [[SYNC_PROFILE, 7]]);
+});
+
+test('My List sync follows the same tombstone rules', async () => {
+  const { push, pull } = await syncingUser();
+  const add = (addedAtMs: number) => ({ profileId: SYNC_PROFILE, itemId: 'tt9', item: { id: 'tt9' }, addedAtMs });
+  const items = async () => (await pull()).myList.map((r: any) => [r.item_id, r.updated_at_ms]);
+
+  await push({ myList: [add(1000)] });
+  assert.deepEqual(await items(), [['tt9', 1000]]);
+  await push({ deletedMyList: [{ profileId: SYNC_PROFILE, itemId: 'tt9', deletedAtMs: 500 }] });
+  assert.deepEqual(await items(), [['tt9', 1000]], 'an older deletion keeps the item');
+  await push({ deletedMyList: [{ profileId: SYNC_PROFILE, itemId: 'tt9', deletedAtMs: 1500 }] });
+  assert.deepEqual(await items(), []);
+  await push({ myList: [add(1200)] });
+  assert.deepEqual(await items(), [], 'an add older than the deletion stays deleted');
+  await push({ myList: [add(1600)] });
+  assert.deepEqual(await items(), [['tt9', 1600]]);
+  assert.deepEqual((await pull()).deletedMyList, []);
+});
+
+test('a push writes profiles within the plan cap and nothing for a deleted profile', async () => {
+  const { push, pull } = await syncingUser();
+  const many = Array.from({ length: 12 }, (_, i) => ({ id: `3f2504e0-4f89-11d3-9a0c-0305e82c33${String(i).padStart(2, '0')}`, name: `P${i}`, avatar: {}, sortOrder: i }));
+  await push({ profiles: many });
+  const cap = limitsFor('pro').maxProfiles;
+  assert.equal((await pull()).profiles.length, Math.min(cap, many.length));
+
+  await push({ deletedProfiles: [{ id: many[0].id, deletedAtMs: 10 }], profiles: [many[0]], myList: [{ profileId: many[0].id, itemId: 'tt1', item: '{}', addedAtMs: 20 }] });
+  const after = await pull();
+  assert.ok(!after.profiles.some((p: any) => p.id === many[0].id));
+  assert.deepEqual(after.myList, []);
+});
+
 test('plans: profiles bound the household, Apple devices grow with the plan, the website is never limited', () => {
   assert.deepEqual([limitsFor('free'), limitsFor('pro'), limitsFor('ultra')].map((l) => [l.maxProfiles, l.maxTVSessions, l.maxBrowserSessions]),
     [[1, 1, null], [3, 3, null], [6, null, null]]);
