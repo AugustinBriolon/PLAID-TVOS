@@ -34,6 +34,9 @@ struct ShelfSkeleton: View {
 
 /// Placeholder for a catalog page (billboard text block, then shelves).
 struct CatalogSkeleton: View {
+    /// The page opens with « Reprendre la lecture », whose landscape cards are shorter than posters.
+    var showsResumeRow = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
@@ -48,6 +51,7 @@ struct CatalogSkeleton: View {
             .padding(.bottom, Theme.Spacing.xl)
             .frame(maxWidth: .infinity, minHeight: Theme.Layout.billboardHeight, alignment: .bottomLeading)
 
+            if showsResumeRow { ShelfSkeleton(cardSize: Theme.Card.landscapeSize) }
             ShelfSkeleton()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

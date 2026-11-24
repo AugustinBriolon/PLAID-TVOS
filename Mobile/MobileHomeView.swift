@@ -22,20 +22,28 @@ struct MobileHomeView: View {
             LazyVStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 if let billboard = model.billboard {
                     PosterLink(item: billboard, context: "billboard") { MobileBillboard(item: billboard) }
+                } else if isLoading {
+                    MobileBillboardSkeleton()
                 }
                 MobileContinueShelf(entries: library.continueWatching(type: model.scope)) { entry in
                     Task { await playback.play(item: entry.item, video: entry.video) }
                 } onRemove: { entry in
                     library.removeFromContinueWatching(titleID: entry.item.id)
                 }
-                discoveryRows
-                ForEach(model.shelves) { MobileShelf(title: $0.title, items: $0.items) }
+                // The rows wait for the catalog: shown one by one, the Top 10 and the billboard pushed the rest down.
+                if isLoading {
+                    ForEach(0..<3, id: \.self) { _ in MobileShelfSkeleton() }
+                } else {
+                    discoveryRows
+                    ForEach(model.shelves) { MobileShelf(title: $0.title, items: $0.items) }
+                }
             }
+            .animation(Theme.Motion.fade, value: isLoading)
             .padding(.bottom, Theme.Spacing.xl)
             .frame(maxWidth: sizeClass == .regular ? 1100 : .infinity)
             .frame(maxWidth: .infinity)
         }
-        .overlay { MobileLoadOverlay(state: model.state) }
+        .overlay { if model.state.isFailure { MobileLoadOverlay(state: model.state) } }
         .animation(Theme.Motion.fade, value: forYou.items)
         // What was watched, liked or disliked changed, or another profile took over: rank again.
         .task(id: library.tasteSignature) {
@@ -73,6 +81,7 @@ struct MobileHomeView: View {
 }
 
 extension MobileHomeView {
+    private var isLoading: Bool { model.state == .idle || model.state == .loading }
     private var top10: some View { MobileTop10Shelf(title: model.top10Title, items: model.top10) }
     private var forYouRow: some View { MobileShelf(title: ForYouViewModel.title, items: forYou.items, offersFeedback: true) }
     private var nowPlaying: some View { MobileShelf(title: "Actuellement au cinéma", items: model.nowPlaying) }
@@ -114,9 +123,11 @@ private struct MobileBillboard: View {
     let item: MediaItem
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    static func height(regular: Bool) -> CGFloat { regular ? 420 : 520 }
+
     var body: some View {
         // Phone: upright poster. iPad: wide backdrop so the first viewport uses the tablet width.
-        let height: CGFloat = sizeClass == .regular ? 420 : 520
+        let height = Self.height(regular: sizeClass == .regular)
         let url = sizeClass == .regular ? (item.backgroundURL ?? item.posterURL) : (item.posterURL ?? item.backgroundURL)
         Color.clear
             .frame(height: height)
@@ -263,13 +274,53 @@ struct MobilePoster: View {
     let item: MediaItem
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    static func size(regular: Bool) -> CGSize { regular ? CGSize(width: 152, height: 228) : CGSize(width: 112, height: 168) }
+
     var body: some View {
-        let width: CGFloat = sizeClass == .regular ? 152 : 112
-        let height: CGFloat = sizeClass == .regular ? 228 : 168
+        let size = Self.size(regular: sizeClass == .regular)
         RemoteImage(url: item.posterURL, maxPixel: Theme.Card.posterPixel)
-            .frame(width: width, height: height)
+            .frame(width: size.width, height: size.height)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
             .accessibilityLabel(item.name)
+    }
+}
+
+/// The billboard's place while the catalog loads: same height, so nothing below it moves when it arrives.
+private struct MobileBillboardSkeleton: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        Theme.Palette.surface
+            .frame(height: MobileBillboard.height(regular: sizeClass == .regular))
+            .accessibilityElement()
+            .accessibilityLabel("Chargement du catalogue")
+    }
+}
+
+/// A `MobileShelf` still loading: same title line, poster size and insets.
+private struct MobileShelfSkeleton: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        let poster = MobilePoster.size(regular: sizeClass == .regular)
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            // The headline's line height, so the row is as tall as the real one.
+            Text("Chargement").font(.headline).hidden()
+                .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: Theme.Radius.badge).fill(Theme.Palette.surface).frame(width: 160)
+                }
+                .padding(.horizontal, Theme.Spacing.m)
+            HStack(spacing: Theme.Spacing.s) {
+                ForEach(0..<8, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: Theme.Radius.badge).fill(Theme.Palette.surface)
+                        .frame(width: poster.width, height: poster.height)
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipped()
+        }
+        .accessibilityHidden(true)
     }
 }
 

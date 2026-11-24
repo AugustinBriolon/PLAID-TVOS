@@ -194,5 +194,14 @@ write([
     "info": info,
 ], to: appIcon.appendingPathComponent("Contents.json"))
 
+// MARK: iOS / iPad launch screen colour: `Theme.Palette.canvas`, so launch does not flash white before the app.
+write([
+    "colors": [[
+        "color": ["color-space": "srgb", "components": ["alpha": "1.000", "red": "0x14", "green": "0x14", "blue": "0x14"]],
+        "idiom": "universal",
+    ]],
+    "info": info,
+], to: root.appendingPathComponent("LaunchBackground.colorset/Contents.json"))
+
 print("Brand assets written to \(root.path)")
 print("iOS AppIcon written to \(appIcon.path)")

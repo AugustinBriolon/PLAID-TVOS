@@ -94,7 +94,7 @@ struct HomeView: View {
     private var content: some View {
         switch model.state {
         case .idle, .loading:
-            CatalogSkeleton()
+            CatalogSkeleton(showsResumeRow: !library.continueWatching(type: model.scope).isEmpty)
         case .failed(let message):
             StateView(kind: .error(message) { Task { await model.load() } })
         case .loaded:
