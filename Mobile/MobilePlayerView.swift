@@ -186,7 +186,7 @@ struct MobilePlayerView: View {
     /// Over the credits, with or without the controls: tap to start the next episode, × to watch the credits.
     @ViewBuilder
     private func upNext(_ controller: PlayerController) -> some View {
-        if let progress = controller.upNextProgress, let next = controller.nextEpisode {
+        if let progress = controller.upNextProgress {
             HStack(spacing: Theme.Spacing.xs) {
                 Button {
                     controller.dismissUpNext()
@@ -202,7 +202,7 @@ struct MobilePlayerView: View {
                 Button {
                     controller.playNextEpisode()
                 } label: {
-                    UpNextCard(episode: next, progress: progress)
+                    UpNextCard(progress: progress)
                 }
                 .buttonStyle(.plain)
             }

@@ -18,13 +18,11 @@ struct UpNextTests {
         #expect(UpNext.creditsStart(duration: 1420, chapters: early) == 1360)
     }
 
-    @Test func theCardFillsInTenSecondsOfPlayback() {
-        #expect(UpNext.progress(currentTime: 1289, duration: 1420, creditsStart: 1290) == nil)
-        #expect(UpNext.progress(currentTime: 1290, duration: 1420, creditsStart: 1290) == 0)
-        #expect(UpNext.progress(currentTime: 1295, duration: 1420, creditsStart: 1290) == 0.5)
-        #expect(UpNext.progress(currentTime: 1310, duration: 1420, creditsStart: 1290) == 1)
-        // Credits shorter than the countdown fill by the end of the file.
-        #expect(UpNext.progress(currentTime: 1418, duration: 1420, creditsStart: 1416) == 0.5)
-        #expect(UpNext.progress(currentTime: 10, duration: 0, creditsStart: 0) == nil)
+    @Test func theCardFillsOnWhatIsWatchedAfterItAppears() {
+        #expect(UpNext.progress(playedSinceShown: 0) == 0)
+        #expect(UpNext.progress(playedSinceShown: 5) == 0.5)
+        #expect(UpNext.progress(playedSinceShown: 10) == 1)
+        #expect(UpNext.progress(playedSinceShown: 40) == 1)
+        #expect(UpNext.progress(playedSinceShown: -3) == 0)
     }
 }

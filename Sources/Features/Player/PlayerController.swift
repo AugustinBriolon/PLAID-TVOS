@@ -25,6 +25,8 @@ final class PlayerController {
     static let saveInterval: Double = 10
     /// « Regarder le générique »: the card stays away until the viewer goes back before the credits.
     private(set) var upNextDismissed = false
+    /// `engine.playedSeconds` when the card appeared: its countdown runs on what the viewer watches from then on.
+    private(set) var upNextShownAt: Double?
 
     init(playback: PlaybackCoordinator, language: String? = nil, preferences: AppPreferences = .shared) {
         self.playback = playback
@@ -38,19 +40,35 @@ final class PlayerController {
 
     /// How full the « Épisode suivant » card is, or nil while it is hidden.
     var upNextProgress: Double? {
-        guard nextEpisode != nil, !upNextDismissed, engine.phase == .playing || engine.phase == .paused else { return nil }
-        return UpNext.progress(currentTime: engine.currentTime, duration: engine.duration, creditsStart: creditsStart)
+        guard nextEpisode != nil, !upNextDismissed, let shownAt = upNextShownAt else { return nil }
+        return UpNext.progress(playedSinceShown: engine.playedSeconds - shownAt)
     }
 
     var showsNextEpisode: Bool { upNextProgress != nil }
 
     func dismissUpNext() { upNextDismissed = true }
 
+    /// The credits show the card; going back before them hides it and resets it, dismissed or not.
+    private func updateUpNext() {
+        guard nextEpisode != nil, engine.duration > 0 else { return }
+        guard engine.currentTime >= creditsStart else {
+            upNextShownAt = nil
+            upNextDismissed = false
+            return
+        }
+        if upNextShownAt == nil { upNextShownAt = engine.playedSeconds }
+        if let progress = upNextProgress, progress >= 1 {
+            upNextDismissed = true // once: the next session takes a few ticks to load
+            playNextEpisode()
+        }
+    }
+
     func load(_ newSession: PlaybackSession) {
         guard newSession.id != session?.id else { return }
         saveProgress(force: true)
         didClose = false
         upNextDismissed = false
+        upNextShownAt = nil
         session = newSession
         candidateIndex = 0
         // Pick the tracks the moment playback starts instead of on the next 1 s tick: every
@@ -130,11 +148,10 @@ final class PlayerController {
             }
             applyDefaultTracksIfNeeded()
             saveProgress(force: false)
-            if upNextDismissed, engine.duration > 0, engine.currentTime < creditsStart { upNextDismissed = false }
-            if let progress = upNextProgress, progress >= 1 {
-                upNextDismissed = true // once: the next session takes a few ticks to load
-                playNextEpisode()
-            }
+            updateUpNext()
+        case .paused:
+            // A seek back while paused still hides the card.
+            updateUpNext()
         default:
             break
         }

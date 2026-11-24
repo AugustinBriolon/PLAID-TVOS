@@ -19,8 +19,10 @@ Accepted.
   - the last chapter in the second half of the file whose name reads like credits (« Ending », « ED », « Credits »,
     « Outro », « Générique de fin », « Staff roll »); libVLC gives the chapters of Matroska files;
   - else 60 seconds before the end.
-- From there a card « Épisode suivant · S2:É4 » shows whether the controls are up or not. Its red fill grows over
-  10 seconds of playback, following the playback clock, so a pause holds it. Full, it starts the next episode.
+- From there a sober card « Épisode suivant » shows whether the controls are up or not. Its red fill grows over the
+  10 seconds the viewer actually plays from the moment it appears, not from the credits start: jumping into the
+  middle of the credits still gives the full 10 seconds, a pause holds it, a jump forward does not fill it. Full, it
+  starts the next episode. Going back before the credits hides it and resets it.
 - Dismissing it (× on iPhone, Menu on Apple TV) lets the credits play; it comes back if the viewer goes back before
   the credits. The last episode of a series has no card.
 - iPhone/iPad: the card is a button. Apple TV: the card is not focusable; a click on the picture starts the next

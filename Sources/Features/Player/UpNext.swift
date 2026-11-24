@@ -30,10 +30,9 @@ enum UpNext {
         return named?.start ?? max(duration - fallbackLead, 0)
     }
 
-    /// 0…1 while the card shows, nil before the credits. It follows the playback clock, so a pause holds it.
-    static func progress(currentTime: Double, duration: Double, creditsStart: Double) -> Double? {
-        guard duration > 0, currentTime >= creditsStart else { return nil }
-        let length = min(countdown, max(duration - creditsStart, 1))
-        return min((currentTime - creditsStart) / length, 1)
+    /// 0…1 from the seconds actually played since the card appeared. Not the position in the episode: a viewer who
+    /// jumps into the credits still sees the card fill for ten seconds, and a pause holds it.
+    static func progress(playedSinceShown: Double) -> Double {
+        min(max(playedSinceShown / countdown, 0), 1)
     }
 }

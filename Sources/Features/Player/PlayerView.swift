@@ -76,8 +76,8 @@ struct PlayerView: View {
 
             // Over the credits, controls or not. Not focusable: a click on the picture starts it, Menu dismisses it,
             // so the surface keeps the focus it already manages (ADR 0054).
-            if let progress = controller.upNextProgress, let next = controller.nextEpisode, panel == nil, !scrubber.isActive {
-                UpNextCard(episode: next, progress: progress, hint: "Cliquez pour regarder · Retour : générique")
+            if let progress = controller.upNextProgress, panel == nil, !scrubber.isActive {
+                UpNextCard(progress: progress)
                     .padding(.trailing, Theme.Spacing.gutter)
                     .padding(.bottom, isOverlayVisible ? Self.controlsBandHeight + Theme.Spacing.m : Theme.Spacing.xl)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
