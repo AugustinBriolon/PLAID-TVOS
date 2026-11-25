@@ -26,7 +26,7 @@ import {
 import { handleDemoExtension } from './demo-extension.ts';
 import { recomputePlan } from './entitlements.ts';
 import { verifyAppleTransaction } from './apple-jws.ts';
-import { applyAppleTransaction, appleVerifyOptions, handleAppleNotification } from './apple-billing.ts';
+import { applyAppleTransaction, appleVerifyOptionsFor, handleAppleNotification } from './apple-billing.ts';
 import { probeExtensionPlayback } from './extension-probe.ts';
 import { downloadAllowlist } from './downloads.ts';
 import { recordEvent, APP_EVENTS, appEventsAllowed } from './metrics.ts';
@@ -1091,7 +1091,7 @@ export default {
       }
       let payload: any;
       try {
-        payload = await verifyAppleTransaction(signedTransaction, appleVerifyOptions(env));
+        payload = await verifyAppleTransaction(signedTransaction, await appleVerifyOptionsFor(env, session.accountId));
       } catch (error) {
         // The reason stays in the logs: a client only learns that Apple's signature did not check out.
         console.error(JSON.stringify({ apple: 'transaction_rejected', reason: error instanceof Error ? error.message : String(error) }));

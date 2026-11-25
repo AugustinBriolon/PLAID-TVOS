@@ -571,11 +571,30 @@ appleTest('at public launch Sandbox purchases stop unlocking plans', async () =>
   env.APPLE_REJECT_SANDBOX = '1';
   try {
     assert.equal((await call('/api/billing/apple', { token: user.token, body: { signedTransaction: signed() } })).status, 400);
-    assert.equal((await notify(notification('DID_RENEW', {}))).status, 400);
+    // Expected after the switch: acknowledged so Apple stops retrying, and changes nothing.
+    assert.equal((await notify(notification('DID_RENEW', {}))).status, 200);
     const production = await call('/api/billing/apple', { token: user.token, body: { signedTransaction: signed({ environment: 'Production', originalTransactionId: '557' }) } });
     assert.equal(production.data.plan, 'pro');
   } finally {
     delete env.APPLE_REJECT_SANDBOX;
+  }
+});
+
+appleTest('after the launch switch App Review and listed testers can still buy in Sandbox', async () => {
+  const review = await register('review@plaid-tv.app');
+  const owner = await register('Owner@Example.com');
+  const stranger = await register('someone@example.com');
+  env.APPLE_REJECT_SANDBOX = '1';
+  env.APPLE_SANDBOX_EMAILS = ' owner@example.com ';
+  try {
+    const reviewBuy = await call('/api/billing/apple', { token: review.token, body: { signedTransaction: signed({ originalTransactionId: '901' }) } });
+    assert.equal(reviewBuy.data.plan, 'pro');
+    const ownerBuy = await call('/api/billing/apple', { token: owner.token, body: { signedTransaction: signed({ originalTransactionId: '902' }) } });
+    assert.equal(ownerBuy.data.plan, 'pro');
+    assert.equal((await call('/api/billing/apple', { token: stranger.token, body: { signedTransaction: signed({ originalTransactionId: '903' }) } })).status, 400);
+  } finally {
+    delete env.APPLE_REJECT_SANDBOX;
+    delete env.APPLE_SANDBOX_EMAILS;
   }
 });
 

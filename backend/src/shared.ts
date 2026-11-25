@@ -17,6 +17,8 @@ export interface Env {
   APPLE_ROOT_CA_SHA256?: string;
   /** Set to `1` at public launch: StoreKit `Sandbox` purchases (TestFlight, App Review) stop unlocking plans. */
   APPLE_REJECT_SANDBOX?: string;
+  /** With the launch switch on, comma-separated account e-mails whose Sandbox purchases stay accepted (besides App Review's). */
+  APPLE_SANDBOX_EMAILS?: string;
   /** Incoming-webhook URL of the owner's chat (Telegram bot, Discord, Slack). Unset: no alert is sent. */
   ALERT_WEBHOOK_URL?: string;
   /** Cloudflare Turnstile widget of the support form (ADR 0058). Both unset: the form works without the check. */

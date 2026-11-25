@@ -55,7 +55,9 @@ Accepted. Amends [ADR 0024](0024-plaid-tiers.md) (source of truth for the plan).
   signature is checked with the leaf key; the certificates must have been valid at the signed date; the bundle id
   must be `com.h6245.plaid`; the environment must be `Production` or `Sandbox` (TestFlight and App Review; local
   Xcode testing is signed by a local CA and never accepted). With `APPLE_REJECT_SANDBOX=1` (public launch) only
-  `Production` is accepted. WebCrypto and a small DER reader: no SDK, no network.
+  `Production` is accepted, except for the App Review account `review@plaid-tv.app` and the e-mails listed in
+  `APPLE_SANDBOX_EMAILS` (amended 2026-11-25): every later version is reviewed with Sandbox purchases, and refusing
+  them would get it rejected. Sandbox server notifications are then acknowledged and ignored. WebCrypto and a small DER reader: no SDK, no network.
   A rejection answers `400` and logs its reason (`wrangler tail`).
 - **One Apple purchase unlocks one account.** A signed transaction is not secret, so the entitlement stores Apple's
   `originalTransactionId` (unique index, migration `0005_apple_original_transaction.sql`); posting it from another

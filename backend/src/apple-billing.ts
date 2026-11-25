@@ -7,8 +7,25 @@ import { verifyAppleNotification, type VerifyOptions } from './apple-jws.ts';
 import { getEntitlement, isActive, planForProductId, rankPlan, recomputePlan, removeEntitlement, setEntitlement } from './entitlements.ts';
 import { json, parsePlan, type Env } from './shared.ts';
 
+/** The account App Review signs in with: it buys in Sandbox, so its purchases stay accepted after the launch switch. */
+export const REVIEW_ACCOUNT_EMAIL = 'review@plaid-tv.app';
+
 export function appleVerifyOptions(env: Env): VerifyOptions {
   return { rootSha256: env.APPLE_ROOT_CA_SHA256, rejectSandbox: env.APPLE_REJECT_SANDBOX === '1' };
+}
+
+/**
+ * Options for a purchase posted by an account. With the launch switch on, Sandbox stays open to the App Review
+ * account and to the addresses in `APPLE_SANDBOX_EMAILS` (comma-separated, e.g. the owner testing a TestFlight
+ * build): every later version is reviewed with Sandbox purchases, and refusing them would get it rejected.
+ */
+export async function appleVerifyOptionsFor(env: Env, accountId: string): Promise<VerifyOptions> {
+  const options = appleVerifyOptions(env);
+  if (!options.rejectSandbox) return options;
+  const account: any = await env.DB.prepare('SELECT email FROM accounts WHERE id = ?').bind(accountId).first();
+  const email = String(account?.email ?? '').trim().toLowerCase();
+  const allowed = [REVIEW_ACCOUNT_EMAIL, ...(env.APPLE_SANDBOX_EMAILS ?? '').split(',')].map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return allowed.includes(email) ? { ...options, rejectSandbox: false } : options;
 }
 
 async function appleOwner(env: Env, originalTransactionId: string): Promise<string | null> {
@@ -61,7 +78,14 @@ export async function handleAppleNotification(request: Request, env: Env): Promi
     if (typeof signedPayload !== 'string') throw new Error('missing signedPayload');
     notification = await verifyAppleNotification(signedPayload, appleVerifyOptions(env));
   } catch (error) {
-    console.error(JSON.stringify({ apple: 'notification_rejected', reason: error instanceof Error ? error.message : String(error) }));
+    const reason = error instanceof Error ? error.message : String(error);
+    // After the launch switch a Sandbox notification is expected (TestFlight, App Review): acknowledged so Apple
+    // stops retrying it, and ignored.
+    if (env.APPLE_REJECT_SANDBOX === '1' && reason === 'environment Sandbox') {
+      console.log(JSON.stringify({ apple: 'notification', outcome: 'sandbox_ignored' }));
+      return json({ received: true });
+    }
+    console.error(JSON.stringify({ apple: 'notification_rejected', reason }));
     return json({ error: 'Notification non reconnue.' }, 400);
   }
   const originalTransactionId = notification.transaction?.originalTransactionId;
