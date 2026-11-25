@@ -48,7 +48,9 @@ struct PlayerView: View {
             .transaction { $0.animation = nil }
             .ignoresSafeArea()
 
-            if engine.phase == .opening {
+            if controller.isAdvancing {
+                StateView(kind: .loading("Chargement de l’épisode suivant…"))
+            } else if engine.phase == .opening {
                 StateView(kind: .loading(controller.candidateIndex == 0
                     ? "Chargement de la vidéo…"
                     : "Source illisible, essai de la source \(controller.candidateIndex + 1)…"))

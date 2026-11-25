@@ -33,6 +33,12 @@ final class PlaybackCoordinator {
     /// The title whose streams are being looked up, between the click on "Lecture" and the player opening.
     private(set) var resolvingItem: MediaItem?
     @ObservationIgnored private var resolveToken = 0
+    /// The next episode's sources, looked up while the credits play so « Épisode suivant » starts at once.
+    @ObservationIgnored private var prefetched: (videoID: String, candidates: [StreamItem], at: Date)?
+    @ObservationIgnored private var prefetchTask: Task<Void, Never>?
+    @ObservationIgnored private var prefetchingVideoID: String?
+    /// Stream links can expire (debrid links last hours): an older lookup is done again.
+    private static let prefetchLifetime: TimeInterval = 600
     var isResolving: Bool { resolvingItem != nil }
     var errorMessage: String?
 
@@ -72,18 +78,19 @@ final class PlaybackCoordinator {
         }
 
         let videoID = target?.id ?? item.id
+        // A tap during the lookup waits for it rather than asking the extensions twice.
+        if preferred == nil, prefetchingVideoID == videoID { await prefetchTask?.value }
+        guard token == resolveToken else { return }
         var candidates: [StreamItem]
         if let preferred {
             candidates = [preferred]
+        } else if let prefetched, prefetched.videoID == videoID, !prefetched.candidates.isEmpty,
+                  Date().timeIntervalSince(prefetched.at) < Self.prefetchLifetime {
+            candidates = prefetched.candidates
         } else {
-            let streams = await service.fetchStreams(type: item.type, id: videoID, extensionBaseURLs: extensions.activeURLs)
-            candidates = StreamRanker.playbackCandidates(streams, device: device)
-            // Resume on the source used last time: another release may lack the subtitles or the audio chosen then.
-            if let key = library.playbackChoice(for: videoID)?.sourceKey,
-               let same = streams.first(where: { $0.isPlayable && $0.sourceKey == key }) {
-                candidates = [same] + candidates.filter { $0.id != same.id }
-            }
+            candidates = await lookUpCandidates(type: item.type, videoID: videoID)
         }
+        prefetched = nil
         guard token == resolveToken else { return }
         guard !candidates.isEmpty else {
             return fail(extensions.activeURLs.isEmpty
@@ -96,6 +103,32 @@ final class PlaybackCoordinator {
             item: item, video: target, episodes: allEpisodes,
             candidates: candidates, resumePosition: resume
         )
+    }
+
+    /// The playable streams of a title or episode, best first.
+    private func lookUpCandidates(type: MediaType, videoID: String) async -> [StreamItem] {
+        let streams = await service.fetchStreams(type: type, id: videoID, extensionBaseURLs: extensions.activeURLs)
+        var candidates = StreamRanker.playbackCandidates(streams, device: device)
+        // Resume on the source used last time: another release may lack the subtitles or the audio chosen then.
+        if let key = library.playbackChoice(for: videoID)?.sourceKey,
+           let same = streams.first(where: { $0.isPlayable && $0.sourceKey == key }) {
+            candidates = [same] + candidates.filter { $0.id != same.id }
+        }
+        return candidates
+    }
+
+    /// Looks up the next episode's sources in the background while the credits play (ADR 0054).
+    func prefetchNextEpisode() {
+        guard let current = session, let next = current.nextEpisode, prefetchTask == nil,
+              prefetched?.videoID != next.id else { return }
+        prefetchingVideoID = next.id
+        prefetchTask = Task { [weak self] in
+            guard let self else { return }
+            let candidates = await self.lookUpCandidates(type: current.item.type, videoID: next.id)
+            self.prefetched = (next.id, candidates, Date())
+            self.prefetchTask = nil
+            self.prefetchingVideoID = nil
+        }
     }
 
     /// Plays a finished offline download from a local file URL.

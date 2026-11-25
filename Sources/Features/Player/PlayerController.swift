@@ -29,6 +29,8 @@ final class PlayerController {
     private(set) var upNextDismissed = false
     /// `engine.playedSeconds` when the card appeared: its countdown runs on what the viewer watches from then on.
     private(set) var upNextShownAt: Double?
+    /// « Épisode suivant » was chosen: the current episode is stopped and a loader shows until the next one opens.
+    private(set) var isAdvancing = false
 
     init(playback: PlaybackCoordinator, language: String? = nil, preferences: AppPreferences = .shared) {
         self.playback = playback
@@ -42,7 +44,7 @@ final class PlayerController {
 
     /// How full the « Épisode suivant » card is, or nil while it is hidden.
     var upNextProgress: Double? {
-        guard nextEpisode != nil, !upNextDismissed, let shownAt = upNextShownAt else { return nil }
+        guard nextEpisode != nil, !upNextDismissed, !isAdvancing, let shownAt = upNextShownAt else { return nil }
         return UpNext.progress(playedSinceShown: engine.playedSeconds - shownAt)
     }
 
@@ -70,9 +72,11 @@ final class PlayerController {
             upNextDismissed = false
             return
         }
-        if upNextShownAt == nil { upNextShownAt = engine.playedSeconds }
+        if upNextShownAt == nil {
+            upNextShownAt = engine.playedSeconds
+            playback.prefetchNextEpisode()
+        }
         if let progress = upNextProgress, progress >= 1 {
-            upNextDismissed = true // once: the next session takes a few ticks to load
             playNextEpisode()
         }
     }
@@ -83,6 +87,7 @@ final class PlayerController {
         didClose = false
         upNextDismissed = false
         upNextShownAt = nil
+        isAdvancing = false
         session = newSession
         candidateIndex = 0
         // Pick the tracks the moment playback starts instead of on the next 1 s tick: every
@@ -118,7 +123,11 @@ final class PlayerController {
     }
 
     func playNextEpisode() {
+        guard !isAdvancing else { return }
         saveProgress(force: true)
+        // At once: the credits playing on while the next sources load read as a tap that did nothing.
+        isAdvancing = true
+        engine.stop()
         Task { await playback.playNextEpisode() }
     }
 

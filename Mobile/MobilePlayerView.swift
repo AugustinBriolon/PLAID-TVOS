@@ -39,7 +39,7 @@ struct MobilePlayerView: View {
                 .sensoryFeedback(.impact(weight: .light), trigger: skipCount)
                 .accessibilityHidden(true) // VoiceOver has the two 10 s buttons.
 
-                if controller.engine.phase == .opening {
+                if controller.engine.phase == .opening || controller.isAdvancing {
                     ProgressView().controlSize(.large).tint(.white)
                         .transition(.opacity)
                         .allowsHitTesting(false)
