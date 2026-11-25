@@ -11,6 +11,7 @@ import { cancelStripeSubscription } from './stripe.ts';
 import { alertOwner, saleMessage } from './alerts.ts';
 import { handleDownloadAllowlist } from './downloads.ts';
 import { metrics } from './metrics.ts';
+import { listReports, setReportStatus } from './reports.ts';
 
 const ADMIN_TOKEN_TTL_S = 8 * 60 * 60;
 const ACCOUNT_LIST_LIMIT = 200;
@@ -341,12 +342,14 @@ export async function handleAdminApi(request: Request, env: Env, url: URL): Prom
   if (route === 'GET /api/admin/accounts') return listAccounts(env, url.searchParams.get('q') || '');
   if (route === 'GET /api/admin/account') return accountDetail(env, url.searchParams.get('id'));
   if (route === 'GET /api/admin/downloads') return handleDownloadAllowlist(env, route, {});
+  if (route === 'GET /api/admin/reports') return listReports(env, url.searchParams.get('kind'));
   if (route === 'GET /api/admin/metrics') return metrics(env, Math.min(365, Math.max(1, Number(url.searchParams.get('days')) || 30)));
 
   const body = request.method === 'POST' ? ((await request.json().catch(() => ({}))) as any) : {};
   switch (route) {
     case 'POST /api/admin/account/plan': return setPlan(env, body);
     case 'POST /api/admin/account/source/remove': return removeSource(env, body);
+    case 'POST /api/admin/report/status': return setReportStatus(env, body);
     case 'POST /api/admin/alert/test': return sendSampleAlert(env);
     case 'POST /api/admin/downloads/add':
     case 'POST /api/admin/downloads/remove': return handleDownloadAllowlist(env, route, body);

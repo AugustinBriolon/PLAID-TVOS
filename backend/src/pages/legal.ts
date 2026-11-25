@@ -58,6 +58,23 @@ const shell = (title: string, body: string) => `<!DOCTYPE html>
       box-shadow: 0 18px 40px -12px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.10);
     }
     .card p, .card li { color: var(--secondary); }
+    .report { margin-top: 18px; display: grid; gap: 10px; }
+    .report label { color: var(--secondary); font-size: 13px; }
+    .report .choice { display: flex; gap: 18px; }
+    .report .choice label { font-size: 15px; color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
+    .report .choice input { accent-color: var(--accent); }
+    .report textarea, .report input[type="email"] {
+      width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--border);
+      background: rgba(0,0,0,.35); color: var(--text); font: inherit; resize: vertical;
+    }
+    .report textarea:focus-visible, .report input:focus-visible, .report button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+    .report button {
+      height: 44px; border: 0; border-radius: 12px; background: var(--text); color: #000;
+      font: 600 15px/1 inherit; cursor: pointer; transition: transform 150ms ease-out;
+    }
+    .report button:active { transform: scale(0.98); }
+    .report button:disabled { opacity: .5; }
+    .report #report-status { min-height: 1.5em; }
     .card p + p, .card ul { margin-top: 12px; }
     .card ul { padding-left: 1.15rem; }
     .card li + li { margin-top: 8px; }
@@ -141,5 +158,48 @@ export const supportHTML = shell(
      <p><a href="/privacy">Politique de confidentialité</a>.</p>
      <h2>Contact</h2>
      <p><a href="mailto:a.briolon92@gmail.com">a.briolon92@gmail.com</a></p>
-   </div>`
+   </div>
+   <form class="card report" id="report-form">
+     <h2 id="report-title">Signaler un problème ou proposer une idée</h2>
+     <div class="choice" role="radiogroup" aria-labelledby="report-title">
+       <label><input type="radio" name="kind" value="bug" checked> Un problème</label>
+       <label><input type="radio" name="kind" value="idea"> Une idée</label>
+     </div>
+     <label for="report-message">Votre message</label>
+     <textarea id="report-message" rows="6" maxlength="2000" required placeholder="Que s’est-il passé, sur quel appareil ? Ou : qu’aimeriez-vous voir dans Plaid ?"></textarea>
+     <label for="report-contact">Votre e-mail, si vous souhaitez une réponse (facultatif)</label>
+     <input id="report-contact" type="email" autocomplete="email" maxlength="254" placeholder="vous@exemple.fr">
+     <button type="submit" id="report-send">Envoyer</button>
+     <p id="report-status" role="status" aria-live="polite"></p>
+   </form>
+   <script>
+   (function () {
+     var form = document.getElementById('report-form');
+     var status = document.getElementById('report-status');
+     var wanted = new URLSearchParams(location.search).get('kind');
+     if (wanted === 'idea' || wanted === 'bug') form.querySelector('input[value="' + wanted + '"]').checked = true;
+     form.addEventListener('submit', function (event) {
+       event.preventDefault();
+       var send = document.getElementById('report-send');
+       var contact = document.getElementById('report-contact').value.trim();
+       send.disabled = true;
+       status.textContent = 'Envoi…';
+       fetch('/api/reports', {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({
+           kind: form.querySelector('input[name="kind"]:checked').value,
+           message: document.getElementById('report-message').value,
+           platform: 'web', wantsReply: contact !== '', contact: contact
+         })
+       }).then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+         .then(function (res) {
+           status.textContent = res.ok ? 'Merci, votre message est bien arrivé.' : (res.data.error || 'Envoi impossible.');
+           if (res.ok) form.reset();
+         })
+         .catch(function () { status.textContent = 'Envoi impossible. Vérifiez votre connexion.'; })
+         .then(function () { send.disabled = false; });
+     });
+   })();
+   </script>`
 );

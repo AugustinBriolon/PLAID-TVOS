@@ -1160,3 +1160,58 @@ test('deleting an account cancels its web subscription first, and keeps the acco
     assert.ok(calls[0].url.endsWith('/subscriptions/sub_1'));
   });
 });
+
+test('reports: anyone can send a bug or an idea, the admin lists them and sets a status', async () => {
+  const { token } = await register();
+  const bug = await call('/api/reports', { token, body: { kind: 'bug', message: '  La lecture se fige  ', platform: 'ios', appVersion: '1.1 (42)', wantsReply: true } });
+  assert.equal(bug.status, 200);
+  const idea = await call('/api/reports', { ip: '1.2.3.4', body: { kind: 'idea', message: 'Un mode enfant', wantsReply: true, contact: 'lea@example.com' } });
+  assert.equal(idea.status, 200);
+
+  const admin = await adminToken();
+  const list = (await call('/api/admin/reports', { token: admin })).data.reports;
+  assert.deepEqual(list.map((r: any) => r.kind).sort(), ['bug', 'idea']);
+  const listedBug = list.find((r: any) => r.kind === 'bug');
+  assert.equal(listedBug.message, 'La lecture se fige');
+  assert.equal(listedBug.replyTo, 'ana@example.com');
+  assert.equal(listedBug.detail.appVersion, '1.1 (42)');
+  assert.equal(list.find((r: any) => r.kind === 'idea').replyTo, 'lea@example.com');
+
+  assert.equal((await call('/api/admin/report/status', { token: admin, body: { id: listedBug.id, status: 'done' } })).status, 200);
+  assert.equal((await call('/api/admin/report/status', { token: admin, body: { id: listedBug.id, status: 'nope' } })).status, 400);
+  const bugs = (await call('/api/admin/reports?kind=bug', { token: admin })).data.reports;
+  assert.equal(bugs.length, 1);
+  assert.equal(bugs[0].status, 'done');
+});
+
+test('reports: refuses an empty message, an unknown kind and a reply without an address', async () => {
+  assert.equal((await call('/api/reports', { body: { kind: 'bug', message: '   ' } })).status, 400);
+  assert.equal((await call('/api/reports', { body: { kind: 'spam', message: 'x' } })).status, 400);
+  assert.equal((await call('/api/reports', { body: { kind: 'idea', message: 'x', wantsReply: true, contact: 'nope' } })).status, 400);
+  assert.equal((await call('/api/admin/reports')).status, 401);
+});
+
+test('reports: a sender is limited per hour, crash reports are counted apart and keep their frames', async () => {
+  for (let i = 0; i < 5; i++) {
+    assert.equal((await call('/api/reports', { ip: '9.9.9.9', body: { kind: 'bug', message: `bug ${i}` } })).status, 200);
+  }
+  assert.equal((await call('/api/reports', { ip: '9.9.9.9', body: { kind: 'idea', message: 'encore' } })).status, 429);
+  assert.equal((await call('/api/reports', { ip: '8.8.8.8', body: { kind: 'idea', message: 'autre adresse' } })).status, 200);
+  const crash = await call('/api/reports', { ip: '9.9.9.9', body: { kind: 'crash', message: 'EXC_BAD_ACCESS (SIGSEGV)', frames: ['PlaidMobile +0x1234', 7, 'libVLC +0x99'] } });
+  assert.equal(crash.status, 200);
+  const crashes = (await call('/api/admin/reports?kind=crash', { token: await adminToken() })).data.reports;
+  assert.deepEqual(crashes[0].detail.frames, ['PlaidMobile +0x1234', 'libVLC +0x99']);
+  // The address itself is never stored.
+  const stored = await env.DB.prepare('SELECT sender FROM reports').all();
+  assert.ok(stored.results.every((r: any) => !r.sender.includes('9.9.9.9')));
+});
+
+test('reports: deleting the account keeps its reports without the account', async () => {
+  const { token } = await register();
+  await call('/api/reports', { token, body: { kind: 'bug', message: 'reste', wantsReply: true } });
+  assert.equal((await call('/api/auth/delete-account', { method: 'POST', token })).status, 200);
+  const list = (await call('/api/admin/reports', { token: await adminToken() })).data.reports;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].accountId, null);
+  assert.equal(list[0].replyTo, null);
+});

@@ -61,6 +61,12 @@ const styles = String.raw`
 .downloads { display: grid; gap: 12px; margin-top: 32px; }
 .downloads .row { padding: 12px 14px; gap: 12px; align-items: center; }
 .downloads .row-title { font-size: 14px; overflow-wrap: anywhere; }
+.reports { display: grid; gap: 12px; margin-top: 32px; }
+.reports .row { align-items: flex-start; gap: 12px; }
+.reports .report-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.reports .report-frames { margin-top: 6px; font-size: 12px; color: var(--text-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.reports .done .report-text { color: var(--text-3); }
+.reports select { background: var(--panel-raised); color: var(--text); border: 0; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; }
 .drawer .summary { display: grid; gap: 6px; }
 .drawer .summary-plan { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .drawer .summary .badge { height: 26px; font-size: 14px; padding: 0 10px; }
@@ -115,6 +121,17 @@ const body = `
     </div>
     <p class="faint" id="list-caption" style="margin-top:12px"></p>
 
+    <section class="card reports" aria-labelledby="reports-title">
+      <h2 class="title-md" id="reports-title">Signalements</h2>
+      <div class="seg" id="report-kinds" role="radiogroup" aria-label="Type de signalement">
+        <label><input type="radio" name="report-kind" value="" checked>Tous</label>
+        <label><input type="radio" name="report-kind" value="bug">Problèmes</label>
+        <label><input type="radio" name="report-kind" value="idea">Idées</label>
+        <label><input type="radio" name="report-kind" value="crash">Plantages</label>
+      </div>
+      <div class="list" id="reports"></div>
+    </section>
+
     <section class="card downloads" aria-labelledby="downloads-title">
       <h2 class="title-md" id="downloads-title">Téléchargements autorisés sur iPhone</h2>
       <p class="muted">Seules les sources de ces extensions peuvent être enregistrées hors ligne. App Store : uniquement des contenus libres de droits ou dont vous détenez les droits.</p>
@@ -164,6 +181,7 @@ function showConsole() {
   $('#console-screen').hidden = false;
   loadAccounts();
   loadMetrics();
+  loadReports();
   loadDownloads();
 }
 
@@ -197,6 +215,37 @@ function loadMetrics() {
     $('#metrics-caption').textContent = 'Ventes sans les essais en cours. Conversion : comptes payants sur nouveaux comptes. Achats de test à part : ' + m.testSales + '.';
   });
 }
+var REPORT_KINDS = { bug: 'Problème', idea: 'Idée', crash: 'Plantage' };
+var REPORT_STATUSES = { new: 'Nouveau', doing: 'En cours', done: 'Fait' };
+function reportRow(r) {
+  var d = r.detail || {};
+  var origin = [d.platform, d.appVersion, d.device, d.os].filter(Boolean).join(' · ');
+  var options = Object.keys(REPORT_STATUSES).map(function (key) {
+    return '<option value="' + key + '"' + (key === r.status ? ' selected' : '') + '>' + REPORT_STATUSES[key] + '</option>';
+  }).join('');
+  return '<div class="row' + (r.status === 'done' ? ' done' : '') + '"><div class="row-main">' +
+    '<div class="row-sub"><span class="badge">' + REPORT_KINDS[r.kind] + '</span> ' + esc(relativeTime(r.atMs)) + (origin ? ' · ' + esc(origin) : '') + '</div>' +
+    '<div class="report-text">' + esc(r.message) + '</div>' +
+    (d.frames && d.frames.length ? '<details><summary class="faint">Pile d’appels</summary><div class="report-frames mono">' + esc(d.frames.join('\n')) + '</div></details>' : '') +
+    (r.replyTo ? '<div class="row-sub">Répondre à <a href="mailto:' + esc(r.replyTo) + '">' + esc(r.replyTo) + '</a></div>' : '') +
+    '</div><select data-report="' + r.id + '" aria-label="Statut">' + options + '</select></div>';
+}
+function loadReports() {
+  var kind = document.querySelector('input[name="report-kind"]:checked').value;
+  return admin('/api/admin/reports?kind=' + kind).then(function (res) {
+    if (!res.ok) return;
+    $('#reports').innerHTML = res.data.reports.length ? res.data.reports.map(reportRow).join('') : '<p class="empty">Aucun signalement.</p>';
+  });
+}
+$('#report-kinds').addEventListener('change', loadReports);
+$('#reports').addEventListener('change', function (e) {
+  var select = e.target.closest('[data-report]');
+  if (!select) return;
+  admin('/api/admin/report/status', { body: { id: Number(select.dataset.report), status: select.value } }).then(function (res) {
+    if (!res.ok) { toast(res.data.error || 'Action impossible.', 'error'); }
+    loadReports();
+  });
+});
 function loadDownloads() {
   return admin('/api/admin/downloads').then(function (res) { if (res.ok) renderDownloads(res.data.prefixes); });
 }

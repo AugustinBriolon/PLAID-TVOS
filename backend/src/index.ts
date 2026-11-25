@@ -30,6 +30,7 @@ import { applyAppleTransaction, appleVerifyOptions, handleAppleNotification } fr
 import { probeExtensionPlayback } from './extension-probe.ts';
 import { downloadAllowlist } from './downloads.ts';
 import { recordEvent } from './metrics.ts';
+import { submitReport } from './reports.ts';
 import { handleStripeApi, cancelStripeSubscription, stripeBillingState } from './stripe.ts';
 import type { Env, PlaidPlan, PlanLimits, SessionKind } from './shared.ts';
 
@@ -1065,6 +1066,12 @@ export default {
       const platform = body?.platform === 'tvos' || body?.platform === 'ios' ? body.platform : 'unknown';
       await recordEvent(env, 'paywall_view', claims?.accountId ?? null, { platform });
       return json({ recorded: true });
+    }
+
+    // MARK: - POST /api/reports (a bug, an idea or a crash report, signed in or not, ADR 0055)
+    if (url.pathname === '/api/reports' && request.method === 'POST') {
+      const claims = token ? await authenticate(token, env) : null;
+      return submitReport(request, env, claims?.accountId ?? null);
     }
 
     // MARK: - POST /api/billing/apple (StoreKit 2 JWS → entitlements)
