@@ -258,6 +258,56 @@ public final class AuthService {
         ]
     }
 
+    // MARK: - « Lire sur… » (ADR 0060)
+
+    private func authorizedRequest(_ path: String, method: String = "GET", body: Data? = nil) throws -> URLRequest {
+        guard let token, let url = URL(string: "\(apiBaseURL)\(path)") else { throw URLError(.userAuthenticationRequired) }
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = body
+        return req
+    }
+
+    /// The Apple TVs of the account this device can hand a title to.
+    public func castTargets() async -> [CastTarget] {
+        await refreshDevices()
+        return CastTarget.targets(from: devices)
+    }
+
+    /// Hands `request` to `target`; returns the request id to follow its pick-up.
+    public func cast(_ request: CastRequest, to target: CastTarget) async throws -> String {
+        let payload = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request))
+        let body = try JSONSerialization.data(withJSONObject: ["targetId": target.id, "payload": payload])
+        let (data, response) = try await URLSession.shared.data(for: authorizedRequest("/api/cast", method: "POST", body: body))
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        guard (response as? HTTPURLResponse)?.statusCode == 200, let id = json?["id"] as? String else {
+            throw NSError(domain: "AuthService", code: (response as? HTTPURLResponse)?.statusCode ?? -1,
+                          userInfo: [NSLocalizedDescriptionKey: json?["error"] as? String ?? "Envoi impossible."])
+        }
+        return id
+    }
+
+    /// `playing` once the screen picked the request up, `waiting` before, `expired` after two minutes.
+    public func castStatus(_ id: String) async -> String {
+        guard let req = try? authorizedRequest("/api/cast/status?id=\(id)"),
+              let (data, _) = try? await URLSession.shared.data(for: req),
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return "unknown" }
+        return json["status"] as? String ?? "unknown"
+    }
+
+    /// The request another screen handed to this one, if any (asked while the app is open).
+    public func nextCast() async -> CastRequest? {
+        guard let req = try? authorizedRequest("/api/cast/next"),
+              let (data, response) = try? await URLSession.shared.data(for: req),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let request = json["request"] as? [String: Any],
+              let encoded = try? JSONSerialization.data(withJSONObject: request) else { return nil }
+        return try? JSONDecoder().decode(CastRequest.self, from: encoded)
+    }
+
     /// A step of the launch funnel counted by the Worker (ADR 0038, 0056). Raw value: the path under `/api/events/`.
     public enum AppEvent: String, Sendable {
         case paywallView = "paywall"

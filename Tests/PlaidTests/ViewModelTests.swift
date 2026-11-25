@@ -377,3 +377,35 @@ struct HomeFallbackTests {
         #expect(model.failureCode.count <= 24)
     }
 }
+
+struct CastTests {
+    private func device(_ id: String, _ name: String, model: String?, kind: String? = "tv", seenAgo: TimeInterval, current: Bool = false, now: Date) -> DeviceSession {
+        let json: [String: Any?] = ["id": id, "name": name, "model": model, "kind": kind,
+                                    "lastSeenAtMs": (now.timeIntervalSince1970 - seenAgo) * 1000, "isCurrent": current]
+        return try! JSONDecoder().decode(DeviceSession.self, from: JSONSerialization.data(withJSONObject: json.compactMapValues { $0 }))
+    }
+
+    @Test func onlyOtherAppleTVsAreTargetsAwakeOnesFirst() {
+        let now = Date()
+        let devices = [
+            device("1", "Chambre", model: "Apple TV HD", seenAgo: 3600, now: now),
+            device("2", "Salon", model: "Apple TV 4K (3rd generation)", seenAgo: 60, now: now),
+            device("3", "iPhone de Léa", model: "iPhone 16 Pro", seenAgo: 10, now: now),
+            device("4", "Ce Mac", model: "Safari", kind: "browser", seenAgo: 10, now: now),
+            device("5", "Bureau", model: "Apple TV 4K (2nd generation)", seenAgo: 10, current: true, now: now),
+        ]
+        let targets = CastTarget.targets(from: devices, now: now)
+        #expect(targets.map(\.name) == ["Salon", "Chambre"])
+        #expect(targets.map(\.isAwake) == [true, false])
+    }
+
+    @Test func aHandOverStartsAFewSecondsBackAndRoundTrips() throws {
+        let request = CastRequest(item: MediaItem(id: "tmdb:1", name: "F", type: .movie), video: nil,
+                                  stream: StreamItem(name: "Ext", url: "https://x/y.mkv"), position: 3,
+                                  audioTitle: "Français", subtitlesOff: true)
+        #expect(request.startPosition == 0)
+        #expect(CastRequest(item: request.item, video: nil, stream: request.stream, position: 600).startPosition == 595)
+        let decoded = try JSONDecoder().decode(CastRequest.self, from: JSONEncoder().encode(request))
+        #expect(decoded == request)
+    }
+}

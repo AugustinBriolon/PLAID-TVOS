@@ -6,6 +6,7 @@ struct MobilePlayerView: View {
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var controller: PlayerController?
+    @State private var showsCast = false
     @State private var controlsVisible = true
     @State private var lastInteraction = Date()
     /// Position under the finger while the slider is dragged; the engine seeks once on release.
@@ -79,6 +80,9 @@ struct MobilePlayerView: View {
         .animation(.easeOut(duration: 0.2), value: controller == nil)
         .persistentSystemOverlays(.hidden)
         .statusBarHidden(controlsVisible == false)
+        .sheet(isPresented: $showsCast) {
+            if let controller { MobileCastSheet(controller: controller) }
+        }
         .task(id: playback.session?.id) {
             guard let session = playback.session else { return }
             let controller = controller ?? PlayerController(playback: playback)
@@ -134,6 +138,17 @@ struct MobilePlayerView: View {
             .allowsHitTesting(false)
 
             Spacer(minLength: 0).allowsHitTesting(false)
+
+            Button {
+                showsCast = true
+            } label: {
+                Image(systemName: "tv")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Lire sur l’Apple TV")
 
             trackMenu(
                 "Audio",

@@ -1399,3 +1399,42 @@ test('tmdb relay: adds the key, forwards only the endpoints the Samsung app uses
   }
   assert.equal((await call('/api/tmdb/trending/movie/day')).status, 503);
 });
+
+test('cast: a phone hands a title to another screen of the account, which picks it up once', async () => {
+  const phone = await register('cast@example.com', 'secret123');
+  const tv = (await call('/api/auth/login', { body: { email: 'cast@example.com', password: 'secret123', clientKind: 'tv', deviceName: 'Salon' } })).data;
+  const tvId = (await call('/api/devices', { token: tv.token })).data.devices.find((d: any) => d.isCurrent).id;
+  const payload = { item: { id: 'tmdb:1', name: 'Film', type: 'movie' }, stream: { url: 'https://x/y.mkv' }, position: 1234 };
+
+  assert.equal((await call('/api/cast', { token: phone.token, body: { targetId: 'nope', payload } })).status, 404);
+  assert.equal((await call('/api/cast', { token: tv.token, body: { targetId: tvId, payload } })).status, 400); // not to itself
+  const sent = await call('/api/cast', { token: phone.token, body: { targetId: tvId, payload } });
+  assert.equal(sent.status, 200);
+  assert.equal((await call(`/api/cast/status?id=${sent.data.id}`, { token: phone.token })).data.status, 'waiting');
+
+  // Another account cannot read or target it.
+  const other = await register('other@example.com', 'secret123');
+  assert.equal((await call('/api/cast', { token: other.token, body: { targetId: tvId, payload } })).status, 404);
+  assert.equal((await call(`/api/cast/status?id=${sent.data.id}`, { token: other.token })).data.status, 'unknown');
+  assert.equal((await call('/api/cast/next', { token: phone.token })).data.request, null); // not the phone's
+
+  const picked = (await call('/api/cast/next', { token: tv.token })).data.request;
+  assert.equal(picked.position, 1234);
+  assert.equal(picked.item.name, 'Film');
+  assert.equal((await call('/api/cast/next', { token: tv.token })).data.request, null); // handed over once
+  assert.equal((await call(`/api/cast/status?id=${sent.data.id}`, { token: phone.token })).data.status, 'playing');
+});
+
+test('cast: the newest request replaces a pending one, and a stale one is dropped', async () => {
+  const phone = await register('stale@example.com', 'secret123');
+  const tv = (await call('/api/auth/login', { body: { email: 'stale@example.com', password: 'secret123', clientKind: 'tv', deviceName: 'Salon' } })).data;
+  const tvId = (await call('/api/devices', { token: tv.token })).data.devices.find((d: any) => d.isCurrent).id;
+  await call('/api/cast', { token: phone.token, body: { targetId: tvId, payload: { n: 1 } } });
+  await call('/api/cast', { token: phone.token, body: { targetId: tvId, payload: { n: 2 } } });
+  assert.equal((await call('/api/cast/next', { token: tv.token })).data.request.n, 2);
+
+  const old = await call('/api/cast', { token: phone.token, body: { targetId: tvId, payload: { n: 3 } } });
+  await env.DB.prepare('UPDATE cast_requests SET created_at_ms = ? WHERE id = ?').bind(Date.now() - 3 * 60 * 1000, old.data.id).run();
+  assert.equal((await call('/api/cast/next', { token: tv.token })).data.request, null);
+  assert.equal((await call(`/api/cast/status?id=${old.data.id}`, { token: phone.token })).data.status, 'expired');
+});

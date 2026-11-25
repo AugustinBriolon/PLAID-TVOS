@@ -32,6 +32,7 @@ import { downloadAllowlist } from './downloads.ts';
 import { recordEvent, APP_EVENTS, appEventsAllowed } from './metrics.ts';
 import { submitReport } from './reports.ts';
 import { proxyTmdb } from './tmdb-proxy.ts';
+import { sendCast, nextCast, castStatus } from './cast.ts';
 import { handleStripeApi, cancelStripeSubscription, stripeBillingState } from './stripe.ts';
 import type { Env, PlaidPlan, PlanLimits, SessionKind } from './shared.ts';
 
@@ -1074,6 +1075,16 @@ export default {
       const installId = typeof body?.installId === 'string' && /^[0-9a-f-]{36}$/i.test(body.installId) ? body.installId.toLowerCase() : undefined;
       await recordEvent(env, name, claims?.accountId ?? null, { platform, ...(code ? { code } : {}), ...(installId ? { installId } : {}) });
       return json({ recorded: true });
+    }
+
+    // MARK: - « Lire sur… » (ADR 0060)
+    if (url.pathname === '/api/cast' || url.pathname.startsWith('/api/cast/')) {
+      const session = await authenticate(token, env);
+      if (!session) return json({ error: 'Non authentifié' }, 401);
+      if (url.pathname === '/api/cast' && request.method === 'POST') return sendCast(env, request, session.accountId, session.sessionId ?? undefined);
+      if (url.pathname === '/api/cast/next' && request.method === 'GET') return nextCast(env, session.accountId, session.sessionId ?? undefined);
+      if (url.pathname === '/api/cast/status' && request.method === 'GET') return castStatus(env, session.accountId, url.searchParams.get('id'));
+      return json({ error: 'Route introuvable' }, 404);
     }
 
     // MARK: - GET /api/tmdb/* (catalog relay for the Samsung TV app, ADR 0059)

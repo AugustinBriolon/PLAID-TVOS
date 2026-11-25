@@ -59,7 +59,8 @@ final class PlaybackCoordinator {
     }
 
     /// Plays `video` (or, for a series without one, the resume/first episode). `preferred` comes from the source picker.
-    func play(item: MediaItem, video: VideoItem? = nil, episodes: [VideoItem]? = nil, preferred: StreamItem? = nil) async {
+    /// `startAt` overrides the saved resume point: a « Lire sur… » from another screen opens at its second (ADR 0060).
+    func play(item: MediaItem, video: VideoItem? = nil, episodes: [VideoItem]? = nil, preferred: StreamItem? = nil, startAt: Double? = nil) async {
         guard !isResolving else { return }
         // Drop any prior session first so a new PlayerView cannot overlap a live VLC instance.
         if session != nil { close() }
@@ -102,11 +103,23 @@ final class PlaybackCoordinator {
                 : "Aucune source lisible sur cet appareil. Essayez « Choisir une source » ou une autre extension.")
         }
 
-        let resume = library.resumePosition(for: videoID)
+        let resume = startAt ?? library.resumePosition(for: videoID)
         session = PlaybackSession(
             item: item, video: target, episodes: allEpisodes,
             candidates: candidates, resumePosition: resume
         )
+    }
+
+    /// Plays what another screen handed over: its source, its second, its audio and subtitles.
+    func play(_ cast: CastRequest) async {
+        let videoID = cast.video?.id ?? cast.item.id
+        library.rememberPlayback(for: videoID) { choice in
+            choice.sourceKey = cast.stream.sourceKey
+            if let audio = cast.audioTitle { choice.audioTitle = audio }
+            if let subtitle = cast.subtitleTitle { choice.subtitleTitle = subtitle }
+            if let off = cast.subtitlesOff { choice.subtitlesOff = off }
+        }
+        await play(item: cast.item, video: cast.video, preferred: cast.stream, startAt: cast.startPosition)
     }
 
     /// The playable streams of a title or episode, best first.

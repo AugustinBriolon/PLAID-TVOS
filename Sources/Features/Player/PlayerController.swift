@@ -181,6 +181,19 @@ final class PlayerController {
         }
     }
 
+    /// What « Lire sur… » hands to another screen: this source at this second, with these tracks (ADR 0060).
+    var castRequest: CastRequest? {
+        guard let session, candidateIndex < session.candidates.count else { return nil }
+        let audio = engine.audioTracks.filter { $0.id >= 0 }
+        let subtitles = engine.subtitleTracks.filter { $0.id >= 0 }
+        return CastRequest(
+            item: session.item, video: session.video, stream: session.candidates[candidateIndex],
+            position: engine.currentTime,
+            audioTitle: TrackDisplay.titles(for: audio)[engine.selectedAudioID],
+            subtitleTitle: TrackDisplay.titles(for: subtitles)[engine.selectedSubtitleID],
+            subtitlesOff: engine.selectedSubtitleID < 0)
+    }
+
     /// The viewer's pick in the track panel: applied, and remembered for the next resume of this title.
     func chooseAudio(_ id: Int32) {
         engine.selectAudio(id)

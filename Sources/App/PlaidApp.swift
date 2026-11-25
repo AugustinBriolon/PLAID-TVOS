@@ -66,6 +66,16 @@ struct PlaidApp: App {
                         try? await Task.sleep(for: .seconds(60))
                     }
                 }
+                // « Lire sur… »: while Plaid is open, pick up what a phone hands to this Apple TV (ADR 0060).
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    while !Task.isCancelled {
+                        if auth.isAuthenticated, let cast = await auth.nextCast() {
+                            await playback.play(cast)
+                        }
+                        try? await Task.sleep(for: .seconds(5))
+                    }
+                }
         }
     }
 }
