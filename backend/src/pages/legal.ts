@@ -80,6 +80,7 @@ const shell = (title: string, body: string) => `<!DOCTYPE html>
     .report button:active { transform: scale(0.98); }
     .report button:disabled { opacity: .5; }
     .report #report-status { min-height: 1.5em; }
+    .report .cf-turnstile { min-height: 65px; }
     .card p + p, .card ul { margin-top: 12px; }
     .card ul { padding-left: 1.15rem; }
     .card li + li { margin-top: 8px; }
@@ -152,7 +153,8 @@ export const privacyPolicyHTML = shell(
    <div class="card"><pre>${privacyPolicyText.replace(/</g, '&lt;')}</pre></div>`
 );
 
-export const supportHTML = shell(
+/** The support page; with a Turnstile site key the form proves a person before sending (ADR 0058). */
+export const supportPage = (turnstileSiteKey?: string) => shell(
   'Support',
   `<h1>Support</h1>
    <p class="lede">Plaid est une app Apple TV pour découvrir films et séries, gérer les profils du foyer et reprendre la lecture sur chaque Apple TV.</p>
@@ -175,6 +177,7 @@ export const supportHTML = shell(
      <label for="report-contact">Votre e-mail, si vous souhaitez une réponse (facultatif)</label>
      <input id="report-contact" type="email" autocomplete="email" maxlength="254" placeholder="vous@exemple.fr">
      <input type="text" id="report-website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+     ${turnstileSiteKey ? `<div class="cf-turnstile" data-sitekey="${turnstileSiteKey.replace(/[^\w-]/g, '')}" data-theme="dark" data-language="fr" data-size="flexible"></div>` : ''}
      <button type="submit" id="report-send">Envoyer</button>
      <p id="report-status" role="status" aria-live="polite"></p>
    </form>
@@ -196,16 +199,20 @@ export const supportHTML = shell(
          body: JSON.stringify({
            kind: form.querySelector('input[name="kind"]:checked').value,
            message: document.getElementById('report-message').value,
-           platform: 'web', wantsReply: contact !== '', contact: contact, website: document.getElementById('report-website').value
+           platform: 'web', wantsReply: contact !== '', contact: contact, website: document.getElementById('report-website').value,
+           turnstileToken: (form.querySelector('[name="cf-turnstile-response"]') || {}).value || ''
          })
        }).then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
          .then(function (res) {
            status.textContent = res.ok ? 'Merci, votre message est bien arrivé.' : (res.data.error || 'Envoi impossible.');
            if (res.ok) form.reset();
+           // A Turnstile token works once.
+           if (window.turnstile) window.turnstile.reset();
          })
          .catch(function () { status.textContent = 'Envoi impossible. Vérifiez votre connexion.'; })
          .then(function () { send.disabled = false; });
      });
    })();
-   </script>`
+   </script>
+   ${turnstileSiteKey ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>' : ''}`
 );

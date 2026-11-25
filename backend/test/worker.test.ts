@@ -1286,3 +1286,68 @@ test('spam: the form honeypot, the daily ceiling on reports and the hourly ceili
   assert.equal(dropped.data.recorded, false);
   assert.equal(((await env.DB.prepare("SELECT COUNT(*) AS n FROM events WHERE name = 'first_play'").first()) as any).n, 0);
 });
+
+test('spam: a full anonymous day still lets signed-in senders through, and the owner is told once', async () => {
+  const now = Date.now();
+  for (let i = 0; i < 300; i++) {
+    await env.DB.prepare("INSERT INTO reports (kind, message, sender, at_ms) VALUES ('bug', 'x', ?, ?)").bind(`ip:${i}`, now).run();
+  }
+  const sent: any[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (_input: any, init: any = {}) => { sent.push(JSON.parse(init.body)); return new Response('{}', { status: 200 }); }) as any;
+  env.ALERT_WEBHOOK_URL = 'https://chat.test/hook';
+  try {
+    assert.equal((await call('/api/reports', { ip: '1.1.1.1', body: { kind: 'bug', message: 'anonyme' } })).status, 429);
+    assert.equal((await call('/api/reports', { ip: '2.2.2.2', body: { kind: 'bug', message: 'anonyme bis' } })).status, 429);
+    const { token } = await register();
+    assert.equal((await call('/api/reports', { token, body: { kind: 'bug', message: 'connecté' } })).status, 200);
+    const capAlerts = sent.filter((m) => String(m.text).includes('Plafond atteint'));
+    assert.equal(capAlerts.length, 1);
+  } finally {
+    globalThis.fetch = original;
+    delete env.ALERT_WEBHOOK_URL;
+  }
+});
+
+test('spam: with Turnstile set up, the web form needs a token Cloudflare confirms, and skips the anonymous ceiling', async () => {
+  const original = globalThis.fetch;
+  const verified: string[] = [];
+  globalThis.fetch = (async (input: any, init: any = {}) => {
+    if (String(input).includes('challenges.cloudflare.com')) {
+      const token = new URLSearchParams(init.body).get('response') || '';
+      verified.push(token);
+      return new Response(JSON.stringify({ success: token === 'good' }), { status: 200 });
+    }
+    return new Response('{}', { status: 200 });
+  }) as any;
+  env.TURNSTILE_SECRET = 'secret';
+  try {
+    assert.equal((await call('/api/reports', { ip: '3.3.3.3', body: { kind: 'idea', message: 'sans jeton', platform: 'web' } })).status, 403);
+    assert.equal((await call('/api/reports', { ip: '3.3.3.3', body: { kind: 'idea', message: 'faux jeton', platform: 'web', turnstileToken: 'bad' } })).status, 403);
+    const now = Date.now();
+    for (let i = 0; i < 300; i++) {
+      await env.DB.prepare("INSERT INTO reports (kind, message, sender, at_ms) VALUES ('bug', 'x', ?, ?)").bind(`ip:${i}`, now).run();
+    }
+    assert.equal((await call('/api/reports', { ip: '3.3.3.3', body: { kind: 'idea', message: 'humain', platform: 'web', turnstileToken: 'good' } })).status, 200);
+    assert.deepEqual(verified, ['bad', 'good']);
+    // An app (no widget) that is not signed in still falls under the anonymous ceiling.
+    assert.equal((await call('/api/reports', { ip: '4.4.4.4', body: { kind: 'bug', message: 'app', platform: 'ios' } })).status, 429);
+    const page = await (await worker.fetch(new Request('https://plaid.test/support'), { ...env, TURNSTILE_SITE_KEY: '0x4AAAA-test' })).text();
+    assert.ok(page.includes('data-sitekey="0x4AAAA-test"'));
+    assert.ok(page.includes('challenges.cloudflare.com/turnstile/v0/api.js'));
+  } finally {
+    globalThis.fetch = original;
+    delete env.TURNSTILE_SECRET;
+  }
+});
+
+test('funnel: one install counts once however many times it sends', async () => {
+  const install = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  for (let i = 0; i < 5; i++) await call('/api/events/first-open', { body: { platform: 'ios', installId: install } });
+  await call('/api/events/first-open', { body: { platform: 'ios', installId: '7c9e6679-7425-40de-944b-e07fc1f90ae7' } });
+  await call('/api/events/first-open', { body: { platform: 'ios', installId: 'not-a-uuid' } });
+  const m = (await call('/api/admin/metrics?days=30', { token: await adminToken() })).data;
+  // Two real installs, plus the send without a valid id that counts alone.
+  assert.equal(m.firstOpens, 3);
+  assert.equal(m.daily.at(-1).firstOpens, 3);
+});

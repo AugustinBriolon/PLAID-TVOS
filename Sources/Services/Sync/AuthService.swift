@@ -281,10 +281,20 @@ public final class AuthService {
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        var body = ["platform": Self.platform]
+        var body = ["platform": Self.platform, "installId": Self.installID()]
         if let code { body["code"] = code }
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         Task.detached { _ = try? await URLSession.shared.data(for: req) }
+    }
+
+    /// A random id drawn at the first event and kept for the life of the install: the funnel counts installs, not
+    /// sends (ADR 0058). Not tied to the device or the person; a reinstall draws a new one.
+    public static func installID(defaults: UserDefaults = .standard) -> String {
+        let key = "plaid.installId"
+        if let saved = defaults.string(forKey: key) { return saved }
+        let fresh = UUID().uuidString.lowercased()
+        defaults.set(fresh, forKey: key)
+        return fresh
     }
 
     /// Counts an event the first time only on this install (first open, first playback).

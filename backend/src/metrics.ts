@@ -3,9 +3,10 @@
  * throws: a failed insert must not undo a sale or a sign-in.
  */
 import { json } from './shared.ts';
+import { alertOwner } from './alerts.ts';
 import type { Env } from './shared.ts';
 
-export type EventName = 'sale' | 'checkout_started' | 'limit_kick' | 'paywall_view' | 'first_open' | 'first_play' | 'play_failed' | 'home_failed';
+export type EventName = 'sale' | 'checkout_started' | 'limit_kick' | 'paywall_view' | 'first_open' | 'first_play' | 'play_failed' | 'home_failed' | 'cap_reached';
 
 /** What an app may report at `POST /api/events/<key>` (ADR 0038, 0056): the steps of the launch funnel. */
 export const APP_EVENTS: Record<string, EventName> = {
@@ -19,12 +20,37 @@ export const APP_EVENTS: Record<string, EventName> = {
 /** App events an hour, all senders together: beyond it they are dropped, so nobody can fill the table or bend the figures far. */
 export const APP_EVENTS_PER_HOUR = 3000;
 
-/** Whether one more event sent by an app may be stored. */
+/** Whether one more event sent by an app may be stored. The first refusal of the hour tells the owner. */
 export async function appEventsAllowed(env: Env, now = Date.now()): Promise<boolean> {
   const names = Object.values(APP_EVENTS).map((n) => `'${n}'`).join(', ');
   const row: any = await env.DB.prepare(`SELECT COUNT(*) AS n FROM events WHERE at_ms >= ? AND name IN (${names})`).bind(now - 3_600_000).first();
-  return Number(row?.n ?? 0) < APP_EVENTS_PER_HOUR;
+  if (Number(row?.n ?? 0) < APP_EVENTS_PER_HOUR) return true;
+  await noteCapReached(env, 'events', 3_600_000, now);
+  return false;
 }
+
+const CAP_MESSAGES: Record<string, string> = {
+  events: `Plus de ${APP_EVENTS_PER_HOUR} mesures envoyées par les apps en une heure : les suivantes sont ignorées pendant l’heure. Possible envoi en masse.`,
+  reports: 'Plafond des signalements anonymes atteint pour 24 h : les suivants sont refusés, ceux des comptes connectés passent toujours. Possible spam.',
+};
+
+/** Records that a ceiling was hit and alerts the owner, once per `windowMs` and ceiling (ADR 0058). */
+export async function noteCapReached(env: Env, cap: 'events' | 'reports', windowMs: number, now = Date.now()): Promise<void> {
+  const last: any = await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM events WHERE name = 'cap_reached' AND json_extract(detail, '$.cap') = ? AND at_ms >= ?"
+  ).bind(cap, now - windowMs).first();
+  if (Number(last?.n ?? 0) > 0) return;
+  await recordEvent(env, 'cap_reached', null, { cap });
+  console.error(JSON.stringify({ cap_reached: cap }));
+  const text = `⚠️ Plaid · Plafond atteint\n${CAP_MESSAGES[cap]}`;
+  await alertOwner(env, { html: text.replace(/&/g, '&amp;').replace(/</g, '&lt;'), plain: text });
+}
+
+/**
+ * One install counts once: an event carries the app's random install id, so a thousand sends from one install
+ * add one (ADR 0058). Events from builds without the id count each.
+ */
+const INSTALL = "COALESCE(json_extract(detail, '$.installId'), 'row:' || rowid)";
 
 export async function recordEvent(env: Env, name: EventName, accountId: string | null, detail: Record<string, unknown> = {}): Promise<void> {
   try {
@@ -49,8 +75,8 @@ export async function metrics(env: Env, days: number, now = Date.now()): Promise
        (SELECT COUNT(*) FROM events WHERE name = 'checkout_started' AND at_ms >= ?) AS checkouts_started,
        (SELECT COUNT(*) FROM events WHERE name = 'paywall_view' AND at_ms >= ?) AS paywall_views,
        (SELECT COUNT(*) FROM events WHERE name = 'limit_kick' AND at_ms >= ?) AS limit_kicks,
-       (SELECT COUNT(*) FROM events WHERE name = 'first_open' AND at_ms >= ?) AS first_opens,
-       (SELECT COUNT(*) FROM events WHERE name = 'first_play' AND at_ms >= ?) AS first_plays,
+       (SELECT COUNT(DISTINCT ${INSTALL}) FROM events WHERE name = 'first_open' AND at_ms >= ?) AS first_opens,
+       (SELECT COUNT(DISTINCT ${INSTALL}) FROM events WHERE name = 'first_play' AND at_ms >= ?) AS first_plays,
        (SELECT COUNT(*) FROM events WHERE name = 'play_failed' AND at_ms >= ?) AS play_failures`
   ).bind(...Array(12).fill(since)).first();
   const ratio = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : null);
@@ -93,7 +119,8 @@ export async function dailySeries(env: Env, days: number, now = Date.now()): Pro
   const since = now - days * 86_400_000;
   const [events, accounts] = await Promise.all([
     env.DB.prepare(
-      `SELECT date(at_ms / 1000, 'unixepoch') AS day, name, COUNT(*) AS n FROM events
+      `SELECT date(at_ms / 1000, 'unixepoch') AS day, name,
+         CASE WHEN name IN ('first_open', 'first_play') THEN COUNT(DISTINCT ${INSTALL}) ELSE COUNT(*) END AS n FROM events
        WHERE at_ms >= ? AND (name IN ('first_open', 'first_play', 'paywall_view')
          OR (name = 'sale' AND json_extract(detail, '$.test') = 0 AND IFNULL(json_extract(detail, '$.trial'), 0) = 0))
        GROUP BY day, name`

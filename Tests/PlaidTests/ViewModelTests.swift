@@ -307,6 +307,15 @@ struct FunnelEventTests {
         #expect(defaults.bool(forKey: "plaid.event.first-play"))
         #expect(AuthService.AppEvent.playFailed.rawValue == "play-failed")
     }
+
+    @Test func theInstallIdIsDrawnOnceAndKept() throws {
+        let name = "install-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let first = AuthService.installID(defaults: defaults)
+        #expect(first.count == 36 && first == first.lowercased())
+        #expect(AuthService.installID(defaults: defaults) == first)
+    }
 }
 
 @MainActor

@@ -5,7 +5,7 @@
 
 import { renderWebPortal } from './pages/web-portal.ts';
 import { renderAdminPortal } from './pages/admin-portal.ts';
-import { privacyPolicyHTML, supportHTML } from './pages/legal.ts';
+import { privacyPolicyHTML, supportPage } from './pages/legal.ts';
 import { handleAdminApi } from './admin.ts';
 import {
   json,
@@ -393,7 +393,7 @@ export default {
     }
 
     if (url.pathname === '/support' || url.pathname === '/support/') {
-      return new Response(supportHTML, {
+      return new Response(supportPage(env.TURNSTILE_SITE_KEY), {
         headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
       });
     }
@@ -1069,7 +1069,9 @@ export default {
       const platform = body?.platform === 'tvos' || body?.platform === 'ios' ? body.platform : 'unknown';
       // A short anonymous reason ("url:-1009", "http:429"), only what that shape allows.
       const code = typeof body?.code === 'string' && /^[a-z0-9:_-]{1,24}$/.test(body.code) ? body.code : undefined;
-      await recordEvent(env, name, claims?.accountId ?? null, code ? { platform, code } : { platform });
+      // The app's random install id (a UUID): one install counts once in the funnel (ADR 0058).
+      const installId = typeof body?.installId === 'string' && /^[0-9a-f-]{36}$/i.test(body.installId) ? body.installId.toLowerCase() : undefined;
+      await recordEvent(env, name, claims?.accountId ?? null, { platform, ...(code ? { code } : {}), ...(installId ? { installId } : {}) });
       return json({ recorded: true });
     }
 
