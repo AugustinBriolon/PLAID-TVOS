@@ -120,11 +120,39 @@ const styles = String.raw`
 .downloads .row { padding: 12px 14px; gap: 12px; align-items: center; }
 .downloads .row-title { font-size: 14px; overflow-wrap: anywhere; }
 .reports { display: grid; gap: 12px; }
-.reports .row { align-items: flex-start; gap: 12px; }
-.reports .report-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
-.reports .report-frames { margin-top: 6px; font-size: 12px; color: var(--text-3); white-space: pre-wrap; overflow-wrap: anywhere; }
-.reports .done .report-text { color: var(--text-3); }
-.reports select { background: var(--panel-raised); color: var(--text); border: 0; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; }
+.reports > .seg { max-width: 520px; }
+.board { display: grid; gap: 12px; align-items: start; }
+.lane { background: var(--panel); border-radius: var(--r-lg); padding: 12px; display: grid; gap: 10px; min-width: 0; align-content: start; outline: 2px solid transparent; outline-offset: -2px; transition: outline-color 120ms var(--ease-out), background-color 120ms var(--ease-out); }
+.lane[data-over] { outline-color: var(--text); background: var(--panel-raised); }
+.lane-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px; font-size: 14px; font-weight: 600; }
+.lane-head i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+.lane[data-status="new"] .lane-head i { background: var(--warn); }
+.lane[data-status="doing"] .lane-head i { background: #6aa9ff; }
+.lane[data-status="done"] .lane-head i { background: var(--ok); }
+.lane-count { margin-left: auto; min-width: 24px; padding: 0 8px; border-radius: 999px; background: rgb(255 255 255 / 0.08); color: var(--text-2); font-size: 12px; line-height: 22px; text-align: center; font-variant-numeric: tabular-nums; }
+.lane-empty { padding: 20px 8px; text-align: center; font-size: 13px; color: var(--text-3); border: 1px dashed var(--line-strong); border-radius: var(--r-md); }
+.ticket { background: var(--panel-raised); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; display: grid; gap: 8px; cursor: grab; }
+.ticket:active { cursor: grabbing; }
+.ticket[data-dragging] { opacity: 0.4; }
+.ticket:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.ticket-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); }
+.ticket-id { font-variant-numeric: tabular-nums; }
+.ticket-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.ticket-frames { margin-top: 6px; font-size: 12px; color: var(--text-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ticket-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ticket select { background: rgb(255 255 255 / 0.08); color: var(--text); border: 0; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; }
+/* Someone is waiting for an answer: the only card that carries the brand red. */
+.ticket[data-reply] { border-color: rgb(229 9 20 / 0.55); box-shadow: inset 3px 0 0 var(--accent); }
+.reply { display: grid; gap: 6px; padding: 10px; border-radius: 10px; background: rgb(229 9 20 / 0.1); }
+.reply-label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #ff8a8f; }
+.reply-to { font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+.reply .btn { justify-self: start; }
+.lane[data-status="done"] .ticket { opacity: 0.6; }
+.lane[data-status="done"] .ticket[data-reply] { border-color: var(--line); box-shadow: none; }
+.lane[data-status="done"] .reply { background: rgb(255 255 255 / 0.05); }
+.lane[data-status="done"] .reply-label { color: var(--text-3); }
+@media (min-width: 900px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .lane { transition: none; } }
 .drawer .summary { display: grid; gap: 6px; }
 .drawer .summary-plan { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .drawer .summary .badge { height: 26px; font-size: 14px; padding: 0 10px; }
@@ -228,7 +256,8 @@ const body = `
         <label><input type="radio" name="report-kind" value="idea">Idées</label>
         <label><input type="radio" name="report-kind" value="crash">Plantages</label>
       </div>
-      <div class="list" id="reports"></div>
+      <p class="faint">Glissez une carte d’une colonne à l’autre, ou changez son statut dans le menu de la carte.</p>
+      <div class="board" id="reports"></div>
     </section>
 
     <section data-view="settings" aria-labelledby="settings-title" hidden>
@@ -427,36 +456,79 @@ function loadMetrics() {
   });
 }
 var REPORT_KINDS = { bug: 'Problème', idea: 'Idée', crash: 'Plantage' };
-var REPORT_STATUSES = { new: 'Nouveau', doing: 'En cours', done: 'Fait' };
-function reportRow(r) {
+var REPORT_STATUSES = { new: 'À traiter', doing: 'En cours', done: 'Résolu' };
+function ticket(r) {
   var d = r.detail || {};
   var origin = [d.platform, d.appVersion, d.device, d.os].filter(Boolean).join(' · ');
   var options = Object.keys(REPORT_STATUSES).map(function (key) {
     return '<option value="' + key + '"' + (key === r.status ? ' selected' : '') + '>' + REPORT_STATUSES[key] + '</option>';
   }).join('');
-  return '<div class="row' + (r.status === 'done' ? ' done' : '') + '"><div class="row-main">' +
-    '<div class="row-sub"><span class="badge">' + REPORT_KINDS[r.kind] + '</span> ' + esc(relativeTime(r.atMs)) + (origin ? ' · ' + esc(origin) : '') + '</div>' +
-    '<div class="report-text">' + esc(r.message) + '</div>' +
-    (d.frames && d.frames.length ? '<details><summary class="faint">Pile d’appels</summary><div class="report-frames mono">' + esc(d.frames.join('\n')) + '</div></details>' : '') +
-    (r.replyTo ? '<div class="row-sub">Répondre à <a href="mailto:' + esc(r.replyTo) + '">' + esc(r.replyTo) + '</a></div>' : '') +
-    '</div><select data-report="' + r.id + '" aria-label="Statut">' + options + '</select></div>';
+  var subject = encodeURIComponent('Plaid : votre ' + (r.kind === 'idea' ? 'idée' : 'signalement'));
+  var quote = encodeURIComponent('\n\n> ' + r.message.split('\n').join('\n> '));
+  return '<article class="ticket" draggable="true" tabindex="0" data-id="' + r.id + '" data-status="' + r.status + '"' + (r.replyTo ? ' data-reply' : '') + '>' +
+    '<div class="ticket-meta"><span class="badge">' + REPORT_KINDS[r.kind] + '</span><span class="ticket-id">#' + r.id + '</span><span>' + esc(relativeTime(r.atMs)) + '</span></div>' +
+    '<div class="ticket-text">' + esc(r.message) + '</div>' +
+    (d.frames && d.frames.length ? '<details><summary class="faint">Pile d’appels</summary><div class="ticket-frames mono">' + esc(d.frames.join('\n')) + '</div></details>' : '') +
+    (r.replyTo ? '<div class="reply"><span class="reply-label">' + (r.status === 'done' ? 'Réponse demandée' : 'Réponse attendue') + '</span>' +
+      '<span class="reply-to">' + esc(r.replyTo) + '</span>' +
+      '<a class="btn btn-sm" draggable="false" href="mailto:' + esc(r.replyTo) + '?subject=' + subject + '&body=' + quote + '">Répondre</a></div>' : '') +
+    '<div class="ticket-foot"><span class="faint">' + esc(origin) + '</span><select data-report="' + r.id + '" aria-label="Statut du signalement ' + r.id + '">' + options + '</select></div>' +
+    '</article>';
+}
+function renderBoard(reports) {
+  $('#reports').innerHTML = Object.keys(REPORT_STATUSES).map(function (status) {
+    var cards = reports.filter(function (r) { return r.status === status; });
+    // Whoever waits for an answer comes first.
+    cards.sort(function (a, b) { return (b.replyTo ? 1 : 0) - (a.replyTo ? 1 : 0) || b.atMs - a.atMs; });
+    return '<section class="lane" data-status="' + status + '" aria-label="' + REPORT_STATUSES[status] + '">' +
+      '<div class="lane-head"><i></i>' + REPORT_STATUSES[status] + '<span class="lane-count">' + cards.length + '</span></div>' +
+      (cards.length ? cards.map(ticket).join('') : '<div class="lane-empty">Rien ici</div>') + '</section>';
+  }).join('');
 }
 function loadReports() {
   var kind = document.querySelector('input[name="report-kind"]:checked').value;
   return admin('/api/admin/reports?kind=' + kind).then(function (res) {
-    if (!res.ok) return;
-    $('#reports').innerHTML = res.data.reports.length ? res.data.reports.map(reportRow).join('') : '<p class="empty">Aucun signalement.</p>';
+    if (res.ok) renderBoard(res.data.reports);
+  });
+}
+function moveReport(id, status) {
+  return admin('/api/admin/report/status', { body: { id: Number(id), status: status } }).then(function (res) {
+    if (!res.ok) { toast(res.data.error || 'Action impossible.', 'error'); }
+    loadReports();
+    loadMetrics();
   });
 }
 $('#report-kinds').addEventListener('change', loadReports);
 $('#reports').addEventListener('change', function (e) {
   var select = e.target.closest('[data-report]');
-  if (!select) return;
-  admin('/api/admin/report/status', { body: { id: Number(select.dataset.report), status: select.value } }).then(function (res) {
-    if (!res.ok) { toast(res.data.error || 'Action impossible.', 'error'); }
-    loadReports();
-    loadMetrics();
-  });
+  if (select) moveReport(select.dataset.report, select.value);
+});
+var dragged = null;
+$('#reports').addEventListener('dragstart', function (e) {
+  var card = e.target.closest ? e.target.closest('.ticket') : null;
+  if (!card) return;
+  dragged = card;
+  card.setAttribute('data-dragging', '');
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', card.dataset.id);
+});
+$('#reports').addEventListener('dragend', function () {
+  if (dragged) dragged.removeAttribute('data-dragging');
+  dragged = null;
+  document.querySelectorAll('.lane[data-over]').forEach(function (lane) { lane.removeAttribute('data-over'); });
+});
+$('#reports').addEventListener('dragover', function (e) {
+  var lane = e.target.closest('.lane');
+  if (!lane || !dragged) return;
+  e.preventDefault();
+  document.querySelectorAll('.lane[data-over]').forEach(function (other) { if (other !== lane) other.removeAttribute('data-over'); });
+  lane.setAttribute('data-over', '');
+});
+$('#reports').addEventListener('drop', function (e) {
+  var lane = e.target.closest('.lane');
+  if (!lane || !dragged) return;
+  e.preventDefault();
+  if (lane.dataset.status !== dragged.dataset.status) moveReport(dragged.dataset.id, lane.dataset.status);
 });
 function loadDownloads() {
   return admin('/api/admin/downloads').then(function (res) { if (res.ok) renderDownloads(res.data.prefixes); });
