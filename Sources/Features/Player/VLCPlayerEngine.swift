@@ -183,6 +183,24 @@ final class VLCPlayerEngine: NSObject {
 
     var hasVideoOutput: Bool { player.hasVideoOut }
 
+    /// The Chromecast the picture goes to; nil while it plays on this screen.
+    private(set) var castName: String?
+    var isCasting: Bool { castName != nil }
+
+    #if os(iOS)
+    /// Sends playback to a Chromecast, or back here with nil. libVLC remuxes the Matroska file and converts the sound
+    /// on the phone as it streams, so the Chromecast gets a format it plays. It takes a renderer only before playback
+    /// starts: the file reopens at the same second.
+    func cast(to renderer: VLCRendererItem?) {
+        guard let url = currentURL else { return }
+        let resume = currentTime
+        player.stop()
+        player.setRendererItem(renderer)
+        castName = renderer?.name
+        open(url, startAt: resume)
+    }
+    #endif
+
     func open(_ url: URL, startAt seconds: Double?) {
         didNotifyPlaying = false
         currentURL = url

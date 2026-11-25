@@ -28,6 +28,12 @@ struct MobilePlayerView: View {
                 MobileVideoSurface(view: controller.engine.videoView)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
+                if let castName = controller.engine.castName {
+                    Label("Lecture sur \(castName)", systemImage: "tv")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                        .allowsHitTesting(false)
+                }
 
                 // Always above the video so a tap can show controls again after they hide. The outer thirds also take
                 // a double tap to skip 10 s; the middle stays single-tap only, so it answers without the double-tap wait.
@@ -142,13 +148,13 @@ struct MobilePlayerView: View {
             Button {
                 showsCast = true
             } label: {
-                Image(systemName: "tv")
+                Image(systemName: controller.engine.isCasting ? "tv.fill" : "tv")
                     .font(.body.weight(.semibold))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Lire sur l’Apple TV")
+            .accessibilityLabel("Lire sur un autre écran")
 
             trackMenu(
                 "Audio",

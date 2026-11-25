@@ -1,4 +1,4 @@
-# 60. « Lire sur… »: hand playback to Plaid on an Apple TV, not to AirPlay or Chromecast
+# 60. « Lire sur… »: Plaid on an Apple TV, or a Chromecast through libVLC
 
 Date: 2026-11-26
 
@@ -27,11 +27,17 @@ Accepted.
   background), then plays that source 5 seconds before the phone's position, with its tracks. The phone follows
   `GET /api/cast/status` for 8 seconds, closes its player once the TV has picked the request up, and otherwise
   says to open Plaid on the TV.
-- AirPlay and Chromecast are not offered; the sheet says why in one line.
+- Chromecast (amended the same day, owner's request): libVLC's own Chromecast output, already in MobileVLCKit
+  (`stream_out_chromecast`, discovery by `bonjour_renderer`), takes over the phone's player: it remuxes the Matroska
+  file and converts unsupported audio on the phone while it streams over the Wi-Fi. The file reopens at the same
+  second on the Chromecast; the phone keeps the controls. iOS asks for local network access
+  (`NSLocalNetworkUsageDescription`, `NSBonjourServices: _googlecast._tcp`).
+- AirPlay is not offered: libVLC has no AirPlay video output.
 
 ## Consequences
 
-- Works only towards Plaid on Apple TV, and only while Plaid is open there.
+- Apple TV: only while Plaid is open there. Chromecast: the phone does the conversion, so it must stay awake, in
+  Plaid and on the same Wi-Fi; a heavy 4K file may stutter on an older phone.
 - An open Apple TV makes one small request every 5 seconds (about 720 an hour), well within the Workers free plan
   for a household.
 - The request carries the source URL, which may embed the account's debrid key: it stays in the account's own

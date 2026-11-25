@@ -172,6 +172,7 @@
 		93959544DB6E6646D2D07CF2 /* UpNextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 343F4F0498A200BAAD5DEC28 /* UpNextTests.swift */; };
 		93E543B5912B7CDAF69E61A1 /* PlaybackFocusRestorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EEB7CD59D81E2DB1C5F4BF9 /* PlaybackFocusRestorer.swift */; };
 		9575CF6659EF43E0BBCE2EDB /* MobileStreamsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 675E2F2B5460EB929E0EF1AB /* MobileStreamsView.swift */; };
+		966919EBA97D7788B2192310 /* ChromecastFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2061482762E645B8F8A31AD9 /* ChromecastFinder.swift */; };
 		9690CADED357E7C23E46556E /* MobileVLCKit.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3CFE92D4EB9BE8FC107FA20F /* MobileVLCKit.xcframework */; };
 		97728324E9FEA890DBD2CA07 /* PlaidApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F235BF90CDF5B589C9C680E /* PlaidApp.swift */; };
 		9AED7E3DAADC072866F201DB /* SearchResults.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23B2C45EF2BB1CDB3759879 /* SearchResults.swift */; };
@@ -342,6 +343,7 @@
 		16F8EBCAC3FA57136D859F65 /* TrackPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackPanelView.swift; sourceTree = "<group>"; };
 		1D9A397A25B35ED9A5021F77 /* PlayerPill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerPill.swift; sourceTree = "<group>"; };
 		1E934CB9EB52AB3C496797ED /* NavigationRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationRouterTests.swift; sourceTree = "<group>"; };
+		2061482762E645B8F8A31AD9 /* ChromecastFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromecastFinder.swift; sourceTree = "<group>"; };
 		212575FBB8C476C399BAFFF1 /* TopShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopShelf.swift; sourceTree = "<group>"; };
 		25377CE9C5B0E0B5855E783F /* HubCatalogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HubCatalogView.swift; sourceTree = "<group>"; };
 		25F6517A07A25D4897CD151E /* TrackSelectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackSelectorTests.swift; sourceTree = "<group>"; };
@@ -796,6 +798,7 @@
 		B4E2F5C89DDB66A5386FA709 /* Mobile */ = {
 			isa = PBXGroup;
 			children = (
+				2061482762E645B8F8A31AD9 /* ChromecastFinder.swift */,
 				10698361767BC744EA4055E4 /* CrashReporter.swift */,
 				9D728D2EC47633EF33253D24 /* MobileCastSheet.swift */,
 				3E99B580084C730DDFA0E072 /* MobileDetailView.swift */,
@@ -1283,6 +1286,7 @@
 				AE053C1E02B41BA3F9895581 /* AwardsService.swift in Sources */,
 				82748CE51E18F0A2F67B3029 /* BrandHubCard.swift in Sources */,
 				BD7E7C92B2D4CD46B896F9B1 /* Cast.swift in Sources */,
+				966919EBA97D7788B2192310 /* ChromecastFinder.swift in Sources */,
 				0CBBCA7DBB4586EAB445D069 /* CloudSyncEngine.swift in Sources */,
 				E97D1B8CF58A76DFEEB48466 /* Color+Hex.swift in Sources */,
 				412F0BD8E3F27EB771B857C2 /* CrashReporter.swift in Sources */,
