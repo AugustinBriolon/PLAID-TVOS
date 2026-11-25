@@ -99,7 +99,7 @@ struct PairingModalSheet: View {
             // QR Code à gauche
             VStack(spacing: 16) {
                 if let urlString = auth.activePairingURL,
-                   let qrImage = generateQRCode(from: urlString) {
+                   let qrImage = QRCode.image(from: urlString) {
                     Image(uiImage: qrImage)
                         .interpolation(.none)
                         .resizable()
@@ -283,22 +283,5 @@ struct PairingModalSheet: View {
             directError = error.localizedDescription
         }
         isSubmitting = false
-    }
-
-    // MARK: - Générateur de QR Code
-
-    private func generateQRCode(from string: String) -> UIImage? {
-        guard !string.isEmpty, let data = string.data(using: .utf8) else { return nil }
-        guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
-        filter.setValue(data, forKey: "inputMessage")
-        filter.setValue("M", forKey: "inputCorrectionLevel")
-
-        guard let outputImage = filter.outputImage else { return nil }
-        let transform = CGAffineTransform(scaleX: 8, y: 8)
-        let scaledImage = outputImage.transformed(by: transform)
-
-        let context = CIContext()
-        guard let cgImage = context.createCGImage(scaledImage, from: scaledImage.extent) else { return nil }
-        return UIImage(cgImage: cgImage)
     }
 }

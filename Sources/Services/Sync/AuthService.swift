@@ -269,6 +269,25 @@ public final class AuthService {
         Task.detached { _ = try? await URLSession.shared.data(for: req) }
     }
 
+    /// Sends a bug report, an idea or a crash report (ADR 0055), signed in or not. Throws the server's message.
+    public func send(_ report: Report, platform: String) async throws {
+        guard let url = URL(string: "\(apiBaseURL)/api/reports") else { throw URLError(.badURL) }
+        var filled = report
+        if filled.device.isEmpty { filled.device = DeviceIdentity.current.model }
+        if filled.os.isEmpty { filled.os = UIDevice.current.systemVersion }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        req.httpBody = try JSONSerialization.data(withJSONObject: filled.body(platform: platform))
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            throw NSError(domain: "AuthService", code: (response as? HTTPURLResponse)?.statusCode ?? -1,
+                          userInfo: [NSLocalizedDescriptionKey: json?["error"] as? String ?? "Envoi impossible."])
+        }
+    }
+
     /// Posts a StoreKit 2 transaction JWS so the Worker can set `accounts.plan`.
     public func reportApplePurchase(jwsRepresentation: String) async throws {
         guard let token, let url = URL(string: "\(apiBaseURL)/api/billing/apple") else {

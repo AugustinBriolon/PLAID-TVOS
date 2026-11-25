@@ -543,7 +543,36 @@ struct SettingsView: View {
                 .font(Theme.Typography.caption)
                 .foregroundStyle(Theme.Palette.textTertiary)
                 .padding(.top, Theme.Spacing.s)
+            supportRow
         }
+    }
+
+    /// Typing a long text with the remote is painful: the form opens on a phone (ADR 0055).
+    private var supportRow: some View {
+        let address = "\(auth.portalHost)/support"
+        return HStack(alignment: .center, spacing: Theme.Spacing.l) {
+            if let code = QRCode.image(from: "https://\(address)") {
+                Image(uiImage: code)
+                    .interpolation(.none)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 160, height: 160)
+                    .padding(10)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: Theme.Radius.badge, style: .continuous))
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text("Un problème, une idée ?")
+                    .font(Theme.Typography.cardTitle)
+                    .foregroundStyle(.white)
+                Text("Scannez ce code avec votre téléphone pour nous écrire, ou ouvrez \(address).")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.top, Theme.Spacing.l)
+        .accessibilityElement(children: .combine)
     }
 
     private func aboutRow(label: String, value: String) -> some View {

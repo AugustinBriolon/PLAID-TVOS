@@ -250,3 +250,43 @@ struct DetailBackdropTests {
         #expect(DetailViewModel(item: bare, service: StubService()).backdropURL == bare.backgroundURL)
     }
 }
+
+struct ReportTests {
+    @Test func bodyCarriesWhatTheServerReads() {
+        var report = Report(kind: .idea, message: "Un mode enfant", wantsReply: true)
+        report.appVersion = "1.1 (42)"
+        report.device = "iPad Air"
+        report.os = "27.2"
+        let body = report.body(platform: "ios")
+        #expect(body["kind"] as? String == "idea")
+        #expect(body["message"] as? String == "Un mode enfant")
+        #expect(body["wantsReply"] as? Bool == true)
+        #expect(body["appVersion"] as? String == "1.1 (42)")
+        #expect(body["frames"] == nil)
+    }
+
+    private func tree(depth: Int) -> Data {
+        var frame: [String: Any] = ["binaryName": "dyld", "offsetIntoBinaryTextSegment": depth]
+        for index in stride(from: depth - 1, through: 1, by: -1) {
+            frame = ["binaryName": index == 1 ? "PlaidMobile" : "UIKitCore", "offsetIntoBinaryTextSegment": index, "subFrames": [frame]]
+        }
+        let stacks: [[String: Any]] = [
+            ["threadAttributed": false, "callStackRootFrames": [["binaryName": "other", "offsetIntoBinaryTextSegment": 9]]],
+            ["threadAttributed": true, "callStackRootFrames": [frame]]
+        ]
+        return try! JSONSerialization.data(withJSONObject: ["callStacks": stacks])
+    }
+
+    @Test func crashFramesFollowTheCrashedThread() {
+        #expect(Report.frames(fromCallStackTree: tree(depth: 3)) == ["PlaidMobile +0x1", "UIKitCore +0x2", "dyld +0x3"])
+        #expect(Report.frames(fromCallStackTree: Data("nope".utf8)).isEmpty)
+    }
+
+    @Test func aLongCrashStackKeepsBothEnds() {
+        let frames = Report.frames(fromCallStackTree: tree(depth: 40))
+        #expect(frames.count == Report.maxFrames)
+        #expect(frames.first == "PlaidMobile +0x1")
+        #expect(frames.last == "dyld +0x28")
+        #expect(frames.contains("…"))
+    }
+}

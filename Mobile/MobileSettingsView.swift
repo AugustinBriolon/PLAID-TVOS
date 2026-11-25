@@ -61,6 +61,18 @@ struct MobileSettingsView: View {
                         }
                     }
                 }
+                Section {
+                    NavigationLink {
+                        MobileReportView(kind: .bug)
+                    } label: {
+                        Label("Signaler un problème", systemImage: "ladybug")
+                    }
+                    NavigationLink {
+                        MobileReportView(kind: .idea)
+                    } label: {
+                        Label("Proposer une idée", systemImage: "lightbulb")
+                    }
+                }
             }
             .navigationTitle("Réglages")
             .toolbar {
