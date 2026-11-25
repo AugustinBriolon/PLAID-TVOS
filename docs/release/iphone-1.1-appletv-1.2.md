@@ -85,6 +85,10 @@ Then set the promotional text above on both versions: `asc localizations update 
   host api.tmdb.org, two more attempts, « Réessayer », reload on foreground). The rejected version was renamed 1.1
   and resubmitted with build 202611251040, the 1.1 screenshots, the promotional text and review notes that open
   with the answer and carry the offline-download note. Being the app's first iOS version, it has no release notes.
+- 2026-11-25, later: the owner saw the home error again on a first launch with build 202611251040. The version
+  was withdrawn from review and resubmitted with build 202611251204 (ADR 0057: requests wait for connectivity,
+  the home retries by itself, failures are reported with their reason), which also carries the report forms,
+  crash diagnostics and funnel counts; App Privacy was updated first. Submission ae165c74 (the former empty draft).
 - `APPLE_REJECT_SANDBOX=1` is not set yet: iPhone 1.0 is still in review and App Review buys in sandbox.
 
 ## Steps
