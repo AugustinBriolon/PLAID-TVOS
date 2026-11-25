@@ -80,6 +80,11 @@ Then set the promotional text above on both versions: `asc localizations update 
   which adds the night's fixes (scrub previews no longer spend debrid unlocks, episode numbering of the add-ons,
   progress moved to it, « Voir la fiche », no profile upsell on Ultra, the new pricing page). Same notes and
   subscription versions.
+- 2026-11-25: App Review rejected iPhone 1.0 (2.1(a)): on an iPad Air 11-inch (M3) the home showed
+  « Chargement impossible » after its single round of TMDB requests failed. Fixed in 28da787 (TMDB's alternate
+  host api.tmdb.org, two more attempts, « Réessayer », reload on foreground). The rejected version was renamed 1.1
+  and resubmitted with build 202611251040, the 1.1 screenshots, the promotional text and review notes that open
+  with the answer and carry the offline-download note. Being the app's first iOS version, it has no release notes.
 - `APPLE_REJECT_SANDBOX=1` is not set yet: iPhone 1.0 is still in review and App Review buys in sandbox.
 
 ## Steps
