@@ -174,6 +174,7 @@ export const supportHTML = shell(
      <textarea id="report-message" rows="6" maxlength="2000" required placeholder="Que s’est-il passé, sur quel appareil ? Ou : qu’aimeriez-vous voir dans Plaid ?"></textarea>
      <label for="report-contact">Votre e-mail, si vous souhaitez une réponse (facultatif)</label>
      <input id="report-contact" type="email" autocomplete="email" maxlength="254" placeholder="vous@exemple.fr">
+     <input type="text" id="report-website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
      <button type="submit" id="report-send">Envoyer</button>
      <p id="report-status" role="status" aria-live="polite"></p>
    </form>
@@ -195,7 +196,7 @@ export const supportHTML = shell(
          body: JSON.stringify({
            kind: form.querySelector('input[name="kind"]:checked').value,
            message: document.getElementById('report-message').value,
-           platform: 'web', wantsReply: contact !== '', contact: contact
+           platform: 'web', wantsReply: contact !== '', contact: contact, website: document.getElementById('report-website').value
          })
        }).then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
          .then(function (res) {

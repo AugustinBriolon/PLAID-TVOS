@@ -29,7 +29,7 @@ import { verifyAppleTransaction } from './apple-jws.ts';
 import { applyAppleTransaction, appleVerifyOptions, handleAppleNotification } from './apple-billing.ts';
 import { probeExtensionPlayback } from './extension-probe.ts';
 import { downloadAllowlist } from './downloads.ts';
-import { recordEvent, APP_EVENTS } from './metrics.ts';
+import { recordEvent, APP_EVENTS, appEventsAllowed } from './metrics.ts';
 import { submitReport } from './reports.ts';
 import { handleStripeApi, cancelStripeSubscription, stripeBillingState } from './stripe.ts';
 import type { Env, PlaidPlan, PlanLimits, SessionKind } from './shared.ts';
@@ -1062,7 +1062,8 @@ export default {
     if (url.pathname.startsWith('/api/events/') && request.method === 'POST') {
       const name = APP_EVENTS[url.pathname.slice('/api/events/'.length)];
       if (!name) return json({ error: 'Événement inconnu.' }, 404);
-      // shortcut: events from signed-out apps are accepted without a rate limit; add one if a figure gets spammed.
+      // Signed-out apps report too, so there is no per-sender limit: an hourly ceiling for everyone bounds the damage.
+      if (!(await appEventsAllowed(env))) return json({ recorded: false });
       const claims = token ? await authenticate(token, env) : null;
       const body = (await request.json().catch(() => ({}))) as any;
       const platform = body?.platform === 'tvos' || body?.platform === 'ios' ? body.platform : 'unknown';

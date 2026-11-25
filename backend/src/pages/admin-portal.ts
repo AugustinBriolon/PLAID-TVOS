@@ -141,12 +141,21 @@ const styles = String.raw`
 .ticket-frames { margin-top: 6px; font-size: 12px; color: var(--text-3); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ticket-origin { font-size: 12px; color: var(--text-3); }
 /* Someone is waiting for an answer: one quiet line, no colour block. */
-.reply { display: flex; align-items: center; gap: 8px; padding-top: 8px; box-shadow: 0 -1px 0 var(--line); font-size: 13px; color: var(--text-2); text-decoration: none; overflow-wrap: anywhere; }
+.reply { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-top: 8px; box-shadow: 0 -1px 0 var(--line); font-size: 13px; color: var(--text-2); text-decoration: none; overflow-wrap: anywhere; }
 .reply .icon { width: 16px; height: 16px; }
 .reply b { color: var(--text); font-weight: 600; white-space: nowrap; }
 @media (hover: hover) and (pointer: fine) { .reply:hover b { text-decoration: underline; } }
 .reply:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
 .lane[data-status="done"] .ticket { opacity: 0.6; }
+.ticket { cursor: pointer; }
+.ticket-text { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.reply-state { margin-left: auto; font-size: 12px; white-space: nowrap; color: var(--warn); }
+.reply-state[data-done] { color: var(--ok); }
+#report-body .full-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.5; }
+#report-body .frames { padding: 12px; border-radius: 8px; background: rgb(0 0 0 / 0.25); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); }
+#report-body .answer { display: grid; gap: 12px; }
+#report-body .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; cursor: pointer; }
+#report-body .check input { width: 20px; height: 20px; accent-color: var(--ok); }
 @media (min-width: 900px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .lane { transition: none; } }
 .drawer .summary { display: grid; gap: 6px; }
@@ -277,6 +286,11 @@ const body = `
   </main>
 </div>
 
+<dialog id="report-dialog" class="sheet drawer" aria-labelledby="report-dialog-title">
+  <div class="sheet-head"><h2 id="report-dialog-title" class="title-md">Signalement</h2><button class="btn btn-icon" data-close aria-label="Fermer">${icon('close')}</button></div>
+  <div class="sheet-body" id="report-body"></div>
+</dialog>
+
 <dialog id="account-drawer" class="sheet drawer" aria-labelledby="drawer-title">
   <div class="sheet-head"><h2 id="drawer-title" class="title-md">Compte</h2><button class="btn btn-icon" data-close aria-label="Fermer">${icon('close')}</button></div>
   <div class="sheet-body" id="drawer-body"></div>
@@ -285,7 +299,7 @@ const body = `
 
 const script = String.raw`
 var TOKEN_KEY = 'plaid_admin_token';
-var state = { token: null, detail: null, query: '', metrics: null, totals: null };
+var state = { token: null, detail: null, query: '', metrics: null, totals: null, reports: [], report: null };
 
 function readToken() { try { return sessionStorage.getItem(TOKEN_KEY); } catch (_) { return null; } }
 function storeToken(token) {
@@ -305,6 +319,7 @@ function admin(path, options) {
 function showLogin(message) {
   storeToken(null);
   closeDialog($('#account-drawer'));
+  closeDialog($('#report-dialog'));
   $('#console-screen').hidden = true;
   $('#login-screen').hidden = false;
   $('#login-error').hidden = !message;
@@ -457,18 +472,72 @@ var REPORT_STATUSES = { new: 'À traiter', doing: 'En cours', done: 'Résolu' };
 function ticket(r) {
   var d = r.detail || {};
   var origin = [d.platform, d.appVersion, d.device, d.os].filter(Boolean).join(' · ');
-  var subject = encodeURIComponent('Plaid : votre ' + (r.kind === 'idea' ? 'idée' : 'signalement'));
-  var quote = encodeURIComponent('\n\n> ' + r.message.split('\n').join('\n> '));
-  return '<article class="ticket" draggable="true" tabindex="0" data-id="' + r.id + '" data-status="' + r.status + '" aria-label="Signalement ' + r.id + ', ' + REPORT_STATUSES[r.status] + '. Flèches gauche et droite pour changer de colonne.">' +
+  return '<article class="ticket" draggable="true" tabindex="0" data-id="' + r.id + '" data-status="' + r.status + '" aria-label="Signalement ' + r.id + ', ' + REPORT_STATUSES[r.status] + '. Entrée pour ouvrir, flèches gauche et droite pour changer de colonne.">' +
     '<div class="ticket-meta"><span class="badge">' + REPORT_KINDS[r.kind] + '</span><span class="ticket-id">#' + r.id + '</span><span>' + esc(relativeTime(r.atMs)) + '</span></div>' +
     '<div class="ticket-text">' + esc(r.message) + '</div>' +
     (d.frames && d.frames.length ? '<details><summary class="faint">Pile d’appels</summary><div class="ticket-frames mono">' + esc(d.frames.join('\n')) + '</div></details>' : '') +
     (origin ? '<div class="ticket-origin">' + esc(origin) + '</div>' : '') +
-    (r.replyTo ? '<a class="reply" draggable="false" href="mailto:' + esc(r.replyTo) + '?subject=' + subject + '&body=' + quote + '">' + icon('reply') +
-      '<b>Répondre</b><span>' + esc(r.replyTo) + '</span></a>' : '') +
+    (r.replyTo ? '<a class="reply" draggable="false" href="' + replyLink(r) + '">' + icon('reply') +
+      '<b>Répondre</b><span>' + esc(r.replyTo) + '</span>' +
+      '<span class="reply-state"' + (r.replied ? ' data-done>Répondu' : '>En attente') + '</span></a>' : '') +
     '</article>';
 }
+function replyLink(r) {
+  var subject = encodeURIComponent('Plaid : votre ' + (r.kind === 'idea' ? 'idée' : 'signalement'));
+  var quote = encodeURIComponent('\n\n> ' + r.message.split('\n').join('\n> '));
+  return 'mailto:' + esc(r.replyTo) + '?subject=' + subject + '&body=' + quote;
+}
+function renderReport(r) {
+  var d = r.detail || {};
+  var facts = [['Type', REPORT_KINDS[r.kind]], ['Reçu', absoluteTime(r.atMs) + ' (' + relativeTime(r.atMs) + ')'], ['Plateforme', d.platform],
+    ['Version de l’app', d.appVersion], ['Appareil', d.device], ['Système', d.os]].filter(function (f) { return f[1]; });
+  $('#report-dialog-title').textContent = REPORT_KINDS[r.kind] + ' #' + r.id;
+  $('#report-body').innerHTML =
+    '<div class="seg" id="report-status" role="radiogroup" aria-label="Statut">' + Object.keys(REPORT_STATUSES).map(function (key) {
+      return '<label><input type="radio" name="report-status" value="' + key + '"' + (key === r.status ? ' checked' : '') + '>' + REPORT_STATUSES[key] + '</label>';
+    }).join('') + '</div>' +
+    '<p class="full-text">' + esc(r.message) + '</p>' +
+    (r.replyTo ? '<div class="card answer"><h3 class="title-md">Réponse attendue</h3>' +
+      '<p class="muted">' + esc(r.replyTo) + '</p>' +
+      '<div><a class="btn" href="' + replyLink(r) + '">' + icon('reply') + 'Répondre par e-mail</a></div>' +
+      '<label class="check"><input type="checkbox" id="report-replied"' + (r.replied ? ' checked' : '') + '>Réponse envoyée</label>' +
+      '<p class="faint">À cocher une fois votre e-mail parti : la carte ne peut pas passer en Résolu avant.</p></div>' : '') +
+    '<dl class="kv">' + facts.map(function (f) { return '<dt>' + f[0] + '</dt><dd>' + esc(f[1]) + '</dd>'; }).join('') + '</dl>' +
+    (d.frames && d.frames.length ? '<div><h3 class="title-md" style="margin-bottom:8px">Pile d’appels</h3><div class="frames mono">' + esc(d.frames.join('\n')) + '</div></div>' : '') +
+    (r.accountId ? '<div><button class="btn" id="report-account">' + icon('user') + 'Voir le compte</button></div>' : '<p class="faint">Envoyé sans compte connecté.</p>');
+}
+function openReport(id) {
+  var report = (state.reports || []).filter(function (r) { return String(r.id) === String(id); })[0];
+  if (!report) return;
+  state.report = report;
+  renderReport(report);
+  var dialog = $('#report-dialog');
+  if (!dialog.open) dialog.showModal();
+}
+$('#report-body').addEventListener('change', function (e) {
+  var r = state.report;
+  if (!r) return;
+  if (e.target.id === 'report-replied') {
+    admin('/api/admin/report/replied', { body: { id: r.id, replied: e.target.checked } }).then(function (res) {
+      if (!res.ok) toast(res.data.error || 'Action impossible.', 'error');
+      loadReports();
+    });
+  }
+  if (e.target.name === 'report-status') moveReport(r.id, e.target.value);
+});
+$('#report-body').addEventListener('click', function (e) {
+  if (!e.target.closest('#report-account') || !state.report) return;
+  closeDialog($('#report-dialog'));
+  openAccount(state.report.accountId);
+});
+
 function renderBoard(reports) {
+  state.reports = reports;
+  // An open ticket follows what the server now says (a refused move, a status changed from the board).
+  if (state.report && $('#report-dialog').open) {
+    var fresh = reports.filter(function (r) { return r.id === state.report.id; })[0];
+    if (fresh) { state.report = fresh; renderReport(fresh); }
+  }
   $('#reports').innerHTML = Object.keys(REPORT_STATUSES).map(function (status) {
     var cards = reports.filter(function (r) { return r.status === status; });
     // Whoever waits for an answer comes first.
@@ -492,9 +561,15 @@ function moveReport(id, status) {
   });
 }
 $('#report-kinds').addEventListener('change', loadReports);
-// Without a mouse: a focused card moves with the left and right arrows.
+$('#reports').addEventListener('click', function (e) {
+  var card = e.target.closest('.ticket');
+  // The reply link and the call-stack toggle keep their own click.
+  if (card && !e.target.closest('a, summary, details')) openReport(card.dataset.id);
+});
+// Without a mouse: Enter opens a focused card, the left and right arrows move it.
 $('#reports').addEventListener('keydown', function (e) {
   var card = e.target.closest('.ticket'), order = Object.keys(REPORT_STATUSES);
+  if (card && e.target === card && e.key === 'Enter') { e.preventDefault(); openReport(card.dataset.id); return; }
   if (!card || e.target !== card || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
   var next = order[order.indexOf(card.dataset.status) + (e.key === 'ArrowRight' ? 1 : -1)];
   if (!next) return;

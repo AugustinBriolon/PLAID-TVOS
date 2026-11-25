@@ -16,6 +16,16 @@ export const APP_EVENTS: Record<string, EventName> = {
   'home-failed': 'home_failed',
 };
 
+/** App events an hour, all senders together: beyond it they are dropped, so nobody can fill the table or bend the figures far. */
+export const APP_EVENTS_PER_HOUR = 3000;
+
+/** Whether one more event sent by an app may be stored. */
+export async function appEventsAllowed(env: Env, now = Date.now()): Promise<boolean> {
+  const names = Object.values(APP_EVENTS).map((n) => `'${n}'`).join(', ');
+  const row: any = await env.DB.prepare(`SELECT COUNT(*) AS n FROM events WHERE at_ms >= ? AND name IN (${names})`).bind(now - 3_600_000).first();
+  return Number(row?.n ?? 0) < APP_EVENTS_PER_HOUR;
+}
+
 export async function recordEvent(env: Env, name: EventName, accountId: string | null, detail: Record<string, unknown> = {}): Promise<void> {
   try {
     await env.DB.prepare('INSERT INTO events (name, account_id, detail, at_ms) VALUES (?, ?, ?, ?)')

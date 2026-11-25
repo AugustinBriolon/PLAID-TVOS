@@ -157,6 +157,7 @@ CREATE TABLE IF NOT EXISTS reports (
     account_id TEXT REFERENCES accounts(id) ON DELETE SET NULL,
     contact TEXT, -- e-mail typed by a signed-out sender who wants an answer
     wants_reply INTEGER NOT NULL DEFAULT 0,
+    replied INTEGER NOT NULL DEFAULT 0, -- the owner answered (migration 0010)
     sender TEXT NOT NULL, -- account id or hashed IP address: only for the rate limit
     status TEXT NOT NULL DEFAULT 'new', -- new | doing | done
     at_ms INTEGER NOT NULL

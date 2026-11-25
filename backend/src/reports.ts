@@ -19,6 +19,8 @@ const WRITTEN_PER_HOUR = 5;
 const CRASHES_PER_DAY = 10;
 const HOUR_MS = 3_600_000;
 const ADMIN_LIST_LIMIT = 200;
+/** Whatever the number of senders: a flood from many addresses stops here, and so do its chat alerts. */
+const REPORTS_PER_DAY = 300;
 
 const TITLES: Record<ReportKind, string> = {
   bug: '🐞 Plaid · Problème signalé',
@@ -68,6 +70,14 @@ export async function submitReport(request: Request, env: Env, accountId: string
     return json({ error: 'Trop d’envois pour le moment. Réessayez dans une heure.' }, 429);
   }
 
+  // The support form's hidden field: a person never fills it, a form-filling robot does. Answer as if it worked.
+  if (text(body?.website, 1)) return json({ recorded: true });
+  const today: any = await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE at_ms >= ?').bind(now - 24 * HOUR_MS).first();
+  if (Number(today?.n ?? 0) >= REPORTS_PER_DAY) {
+    console.error(JSON.stringify({ reports: 'daily_cap_reached', cap: REPORTS_PER_DAY }));
+    return json({ error: 'Trop de messages reçus aujourd’hui. Réessayez demain ou écrivez-nous par e-mail.' }, 429);
+  }
+
   const detail: Record<string, unknown> = {};
   for (const key of ['platform', 'appVersion', 'device', 'os']) {
     const value = text(body?.[key], MAX_FIELD);
@@ -94,7 +104,7 @@ export async function submitReport(request: Request, env: Env, accountId: string
 export async function listReports(env: Env, kind: string | null): Promise<Response> {
   const filter = KINDS.find((k) => k === kind) ?? '';
   const rows = await env.DB.prepare(
-    `SELECT r.id, r.kind, r.message, r.detail, r.status, r.at_ms, r.wants_reply, r.account_id,
+    `SELECT r.id, r.kind, r.message, r.detail, r.status, r.at_ms, r.wants_reply, r.replied, r.account_id,
        CASE WHEN r.wants_reply = 1 THEN COALESCE(a.email, r.contact) END AS reply_to
      FROM reports r LEFT JOIN accounts a ON a.id = r.account_id
      WHERE ? = '' OR r.kind = ?
@@ -103,14 +113,28 @@ export async function listReports(env: Env, kind: string | null): Promise<Respon
   return json({
     reports: (rows.results as any[]).map((r) => ({
       id: r.id, kind: r.kind, message: r.message, detail: JSON.parse(r.detail || '{}'), status: r.status,
-      atMs: r.at_ms, replyTo: r.reply_to ?? null, accountId: r.account_id ?? null,
+      atMs: r.at_ms, replyTo: r.reply_to ?? null, wantsReply: r.wants_reply === 1, replied: r.replied === 1, accountId: r.account_id ?? null,
     })),
   });
 }
 
-/** POST /api/admin/report/status */
+/** POST /api/admin/report/status. A report whose sender waits for an answer cannot be solved before it is answered. */
 export async function setReportStatus(env: Env, body: any): Promise<Response> {
   if (!STATUSES.includes(body?.status)) return json({ error: 'Statut inconnu.' }, 400);
-  const res = await env.DB.prepare('UPDATE reports SET status = ? WHERE id = ?').bind(body.status, Number(body.id)).run();
+  const report: any = await env.DB.prepare('SELECT wants_reply, replied FROM reports WHERE id = ?').bind(Number(body.id)).first();
+  if (!report) return json({ error: 'Signalement introuvable.' }, 404);
+  if (body.status === 'done' && report.wants_reply === 1 && report.replied !== 1) {
+    return json({ error: 'Cette personne attend une réponse : répondez-lui, cochez « Réponse envoyée », puis passez la carte en Résolu.' }, 409);
+  }
+  await env.DB.prepare('UPDATE reports SET status = ? WHERE id = ?').bind(body.status, Number(body.id)).run();
+  return json({ success: true });
+}
+
+/** POST /api/admin/report/replied. Unchecking it sends a solved report back to « in progress ». */
+export async function setReportReplied(env: Env, body: any): Promise<Response> {
+  const replied = body?.replied === true ? 1 : 0;
+  const res = await env.DB.prepare(
+    `UPDATE reports SET replied = ?, status = CASE WHEN ? = 0 AND status = 'done' AND wants_reply = 1 THEN 'doing' ELSE status END WHERE id = ?`
+  ).bind(replied, replied, Number(body?.id)).run();
   return res.meta.changes ? json({ success: true }) : json({ error: 'Signalement introuvable.' }, 404);
 }

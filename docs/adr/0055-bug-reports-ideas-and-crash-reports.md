@@ -28,6 +28,12 @@ Accepted.
 - Crashes: MetricKit (`MXDiagnosticPayload`), Apple's own crash diagnostics, delivered at the next launch. The app
   sends the exception, the termination reason and the top frames (binary + offset, not symbolicated).
 
+- Follow-up (2026-11-25): the admin shows the reports as a board (to handle, in progress, solved); a card opens
+  as a sheet with everything known about it. A report whose sender wants an answer carries a « Réponse envoyée »
+  check (`replied`, migration 0010) and the Worker refuses to mark it solved until that check is on.
+- Spam: a hidden field on the support form that only robots fill, 300 reports a day for all senders together, and
+  3 000 app events an hour for all senders together (events have no per-sender limit: signed-out apps send them).
+
 ## Consequences
 
 - No new service, secret or SDK. The Worker cost is one insert and one webhook call per report.

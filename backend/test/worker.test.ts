@@ -1196,6 +1196,7 @@ test('reports: anyone can send a bug or an idea, the admin lists them and sets a
   assert.equal(listedBug.detail.appVersion, '1.1 (42)');
   assert.equal(list.find((r: any) => r.kind === 'idea').replyTo, 'lea@example.com');
 
+  await call('/api/admin/report/replied', { token: admin, body: { id: listedBug.id, replied: true } });
   assert.equal((await call('/api/admin/report/status', { token: admin, body: { id: listedBug.id, status: 'done' } })).status, 200);
   assert.equal((await call('/api/admin/report/status', { token: admin, body: { id: listedBug.id, status: 'nope' } })).status, 400);
   const bugs = (await call('/api/admin/reports?kind=bug', { token: admin })).data.reports;
@@ -1242,4 +1243,46 @@ test('every page shows the app icon and sets it as the tab icon', async () => {
     assert.ok(html.includes('<link rel="icon" type="image/svg+xml"'), `${path} has a tab icon`);
     assert.ok(!html.includes('<span class="brand-mark">P</span>'), `${path} no longer shows the letter`);
   }
+});
+
+test('reports: one waiting for an answer cannot be solved before it is answered', async () => {
+  const { token } = await register();
+  await call('/api/reports', { token, body: { kind: 'bug', message: 'répondez-moi', wantsReply: true } });
+  await call('/api/reports', { token, body: { kind: 'idea', message: 'sans réponse' } });
+  const admin = await adminToken();
+  const list = (await call('/api/admin/reports', { token: admin })).data.reports;
+  const waiting = list.find((r: any) => r.wantsReply), plain = list.find((r: any) => !r.wantsReply);
+  assert.equal(waiting.replied, false);
+
+  assert.equal((await call('/api/admin/report/status', { token: admin, body: { id: plain.id, status: 'done' } })).status, 200);
+  const refused = await call('/api/admin/report/status', { token: admin, body: { id: waiting.id, status: 'done' } });
+  assert.equal(refused.status, 409);
+  assert.match(refused.data.error, /Réponse envoyée/);
+  assert.equal((await call('/api/admin/report/status', { token: admin, body: { id: waiting.id, status: 'doing' } })).status, 200);
+
+  assert.equal((await call('/api/admin/report/replied', { token: admin, body: { id: waiting.id, replied: true } })).status, 200);
+  assert.equal((await call('/api/admin/report/status', { token: admin, body: { id: waiting.id, status: 'done' } })).status, 200);
+  // Unchecking the answer reopens it.
+  await call('/api/admin/report/replied', { token: admin, body: { id: waiting.id, replied: false } });
+  const after = (await call('/api/admin/reports', { token: admin })).data.reports.find((r: any) => r.id === waiting.id);
+  assert.deepEqual([after.status, after.replied], ['doing', false]);
+});
+
+test('spam: the form honeypot, the daily ceiling on reports and the hourly ceiling on app events', async () => {
+  const trapped = await call('/api/reports', { body: { kind: 'bug', message: 'robot', website: 'http://spam.example' } });
+  assert.equal(trapped.status, 200);
+  assert.equal(((await env.DB.prepare('SELECT COUNT(*) AS n FROM reports').first()) as any).n, 0);
+
+  const now = Date.now();
+  for (let i = 0; i < 300; i++) {
+    await env.DB.prepare("INSERT INTO reports (kind, message, sender, at_ms) VALUES ('bug', 'x', ?, ?)").bind(`s${i}`, now).run();
+  }
+  assert.equal((await call('/api/reports', { ip: '7.7.7.7', body: { kind: 'bug', message: 'un de trop' } })).status, 429);
+
+  for (let i = 0; i < 3000; i++) {
+    await env.DB.prepare("INSERT INTO events (name, detail, at_ms) VALUES ('first_open', '{}', ?)").bind(now).run();
+  }
+  const dropped = await call('/api/events/first-play', { body: { platform: 'ios' } });
+  assert.equal(dropped.data.recorded, false);
+  assert.equal(((await env.DB.prepare("SELECT COUNT(*) AS n FROM events WHERE name = 'first_play'").first()) as any).n, 0);
 });

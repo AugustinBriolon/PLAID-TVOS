@@ -11,7 +11,7 @@ import { cancelStripeSubscription } from './stripe.ts';
 import { alertOwner, saleMessage } from './alerts.ts';
 import { handleDownloadAllowlist } from './downloads.ts';
 import { metrics } from './metrics.ts';
-import { listReports, setReportStatus } from './reports.ts';
+import { listReports, setReportStatus, setReportReplied } from './reports.ts';
 
 const ADMIN_TOKEN_TTL_S = 8 * 60 * 60;
 const ACCOUNT_LIST_LIMIT = 200;
@@ -350,6 +350,7 @@ export async function handleAdminApi(request: Request, env: Env, url: URL): Prom
     case 'POST /api/admin/account/plan': return setPlan(env, body);
     case 'POST /api/admin/account/source/remove': return removeSource(env, body);
     case 'POST /api/admin/report/status': return setReportStatus(env, body);
+    case 'POST /api/admin/report/replied': return setReportReplied(env, body);
     case 'POST /api/admin/alert/test': return sendSampleAlert(env);
     case 'POST /api/admin/downloads/add':
     case 'POST /api/admin/downloads/remove': return handleDownloadAllowlist(env, route, body);
