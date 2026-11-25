@@ -93,6 +93,13 @@ Then set the promotional text above on both versions: `asc localizations update 
   every catalog comes back empty (seen once on the owner's iPad). Submission 58086933.
 - `APPLE_REJECT_SANDBOX=1` is not set yet: iPhone 1.0 is still in review and App Review buys in sandbox.
 
+## Next version (approved by the owner on 2026-11-25)
+
+Create iPhone 1.2 and Apple TV 1.3 right after both current versions are approved, with the builds that carry the
+fixes of 2026-11-25 (detail pages ignore taps during the zoom back, home fallback, install counts), and apply the
+App Store page of `app-store-page.md` as written: name « Plaid : films et séries », subtitle « Quoi regarder ce
+soir ? », its keywords and descriptions. Retake the iPhone and iPad screenshots first.
+
 ## Steps
 
 1. When both current versions are approved: set `APPLE_REJECT_SANDBOX=1`, release them.
