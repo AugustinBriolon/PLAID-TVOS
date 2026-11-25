@@ -1370,3 +1370,32 @@ test('funnel: one install counts once however many times it sends', async () => 
   assert.equal(m.firstOpens, 3);
   assert.equal(m.daily.at(-1).firstOpens, 3);
 });
+
+test('tmdb relay: adds the key, forwards only the endpoints the Samsung app uses', async () => {
+  const original = globalThis.fetch;
+  const asked: string[] = [];
+  globalThis.fetch = (async (input: any) => {
+    asked.push(String(input));
+    return new Response(JSON.stringify({ results: [{ id: 1 }] }), { status: 200 });
+  }) as any;
+  env.TMDB_API_KEY = 'secret-key';
+  try {
+    const ok = await call('/api/tmdb/trending/movie/day?language=fr-FR&api_key=forged');
+    assert.equal(ok.status, 200);
+    assert.deepEqual(ok.data.results, [{ id: 1 }]);
+    assert.equal(ok.res.headers.get('access-control-allow-origin'), '*');
+    const sent = new URL(asked[0]);
+    assert.equal(sent.pathname, '/3/trending/movie/day');
+    assert.equal(sent.searchParams.get('api_key'), 'secret-key');
+    assert.equal(sent.searchParams.get('language'), 'fr-FR');
+    for (const path of ['tv/1399/season/2', 'movie/27205/external_ids', 'search/multi?query=loki', 'discover/tv?with_genres=18']) {
+      assert.equal((await call(`/api/tmdb/${path}`)).status, 200, path);
+    }
+    assert.equal((await call('/api/tmdb/account/1/lists')).status, 404);
+    assert.equal((await call('/api/tmdb/../../etc')).status, 404);
+  } finally {
+    globalThis.fetch = original;
+    delete env.TMDB_API_KEY;
+  }
+  assert.equal((await call('/api/tmdb/trending/movie/day')).status, 503);
+});

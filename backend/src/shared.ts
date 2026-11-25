@@ -24,6 +24,8 @@ export interface Env {
   /** Cloudflare Turnstile widget of the support form (ADR 0058). Both unset: the form works without the check. */
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET?: string;
+  /** TMDB v3 key, used only by the Samsung TV app's catalog relay (ADR 0059). */
+  TMDB_API_KEY?: string;
 }
 
 export const MIN_PASSWORD_LENGTH = 6;

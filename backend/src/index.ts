@@ -31,6 +31,7 @@ import { probeExtensionPlayback } from './extension-probe.ts';
 import { downloadAllowlist } from './downloads.ts';
 import { recordEvent, APP_EVENTS, appEventsAllowed } from './metrics.ts';
 import { submitReport } from './reports.ts';
+import { proxyTmdb } from './tmdb-proxy.ts';
 import { handleStripeApi, cancelStripeSubscription, stripeBillingState } from './stripe.ts';
 import type { Env, PlaidPlan, PlanLimits, SessionKind } from './shared.ts';
 
@@ -1073,6 +1074,11 @@ export default {
       const installId = typeof body?.installId === 'string' && /^[0-9a-f-]{36}$/i.test(body.installId) ? body.installId.toLowerCase() : undefined;
       await recordEvent(env, name, claims?.accountId ?? null, { platform, ...(code ? { code } : {}), ...(installId ? { installId } : {}) });
       return json({ recorded: true });
+    }
+
+    // MARK: - GET /api/tmdb/* (catalog relay for the Samsung TV app, ADR 0059)
+    if (url.pathname.startsWith('/api/tmdb/') && request.method === 'GET') {
+      return proxyTmdb(env, url);
     }
 
     // MARK: - POST /api/reports (a bug, an idea or a crash report, signed in or not, ADR 0055)

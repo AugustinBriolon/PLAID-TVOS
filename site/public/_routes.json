@@ -1,1 +1,1 @@
-{ "version": 1, "include": ["/*"], "exclude": ["/robots.txt"] }
+{"version": 1, "include": ["/*"], "exclude": ["/robots.txt", "/tv", "/tv/*"]}
