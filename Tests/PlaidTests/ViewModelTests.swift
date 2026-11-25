@@ -340,3 +340,27 @@ struct HomeRecoveryTests {
         #expect((1...6).map { HomeViewModel.retryDelay(afterFailures: $0) } == [5, 10, 20, 30, 30, 30].map { Duration.seconds($0) })
     }
 }
+
+@MainActor
+struct HomeFallbackTests {
+    @Test func emptyCatalogsFallBackToTheWeeksTrends() async {
+        var service = StubService()
+        service.trending["movie/week"] = (0..<14).map { movie("w\($0)") }
+        let model = HomeViewModel(scope: .movie, service: service, retryDelays: [])
+        await model.loadIfNeeded()
+        #expect(model.state == .loaded)
+        #expect(model.top10.count == 10)
+        #expect(model.shelves.map(\.title) == ["Tendances de la semaine"])
+        #expect(model.degradedCode?.hasPrefix("fb:empty:r") == true)
+        #expect(model.failureCount == 0)
+    }
+
+    @Test func withoutTrendsTheEmptyReasonSaysWhatCameBack() async {
+        let model = HomeViewModel(scope: .series, service: StubService(), retryDelays: [])
+        await model.loadIfNeeded()
+        #expect(model.state.isFailure)
+        #expect(model.failureCode.hasPrefix("empty:r"))
+        #expect(model.failureCode.hasSuffix(":i0"))
+        #expect(model.failureCode.count <= 24)
+    }
+}

@@ -24,6 +24,12 @@ Accepted.
   `http:<status>`, `decoding`, `empty`. The admin lists the reasons for the period. A non-200 answer from TMDB now
   carries its status instead of a generic « bad server response ».
 
+- Follow-up (same day): a failure came back from one of the owner's devices as `empty`: every catalog answered
+  without an error, three rounds in a row, and held nothing. Retrying cannot cure that, so before any error screen
+  the home now asks another endpoint, TMDB's trending list of the week, and fills a minimal home from it (Top 10
+  and « Tendances de la semaine »). That case is reported as `fb:<reason>`. The empty reason now says how many
+  answers came back and how many titles they held before the type filter (`empty:r14:i0`).
+
 ## Consequences
 
 - The cause of the first-launch failure is still unknown; the next occurrence will name it in the admin.

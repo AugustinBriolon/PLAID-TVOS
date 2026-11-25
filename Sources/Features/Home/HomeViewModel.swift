@@ -23,6 +23,8 @@ final class HomeViewModel {
     /// by itself and tells the Worker, so a failure in the field can be explained (ADR 0057).
     private(set) var failureCount = 0
     private(set) var failureCode = ""
+    /// Set when the catalogs failed but TMDB's trending list filled the home instead: "fb:" and the reason.
+    private(set) var degradedCode: String?
     private(set) var billboard: MediaItem?
     private(set) var top10: [MediaItem] = []
     private(set) var shelves: [Shelf] = []
@@ -86,7 +88,13 @@ final class HomeViewModel {
         let lists = zip(specs, results).map { spec, result in ((try? result.get()) ?? []).filter { $0.type == spec.type } }
         guard lists.contains(where: { !$0.isEmpty }) else {
             let firstError = results.compactMap { if case .failure(let error) = $0 { return error } else { return nil } }.first
-            failureCode = firstError.map(Self.code) ?? "empty"
+            let reason = firstError.map(Self.code) ?? Self.emptyCode(results: results)
+            // Another TMDB endpoint before any error screen: a reviewer must never land on one.
+            if await loadTrendingFallback(type: plan.top.type) {
+                degradedCode = "fb:" + reason
+                return
+            }
+            failureCode = reason
             failureCount += 1
             state = firstError.map(LoadState.failure) ?? .failed("Catalogue indisponible.")
             return
@@ -125,6 +133,27 @@ final class HomeViewModel {
     /// Seconds before the home tries again by itself after its nth failure in a row: 5, 10, 20, then every 30.
     static func retryDelay(afterFailures count: Int) -> Duration {
         .seconds(min(30, 5 * (1 << max(0, min(count, 4) - 1))))
+    }
+
+    /// Every catalog answered without an error and nothing was left: how many answers came back and how many titles
+    /// they held before the type filter ("empty:r14:i0"), to tell an empty answer from a lost one.
+    static func emptyCode(results: [Result<[MediaItem], Error>]) -> String {
+        let titles = results.reduce(0) { $0 + ((try? $1.get())?.count ?? 0) }
+        return "empty:r\(results.count):i\(min(titles, 9999))"
+    }
+
+    /// The week's trending titles as a minimal home. Returns false when that list is empty too.
+    private func loadTrendingFallback(type: MediaType) async -> Bool {
+        let week = await service.fetchTrending(type: type, period: "week", language: AppPreferences.shared.metadataLanguage)
+            .filter { $0.type == type }
+        guard !week.isEmpty else { return false }
+        top10 = Array(week.prefix(10))
+        shelves = week.count > 10 ? [Shelf(title: "Tendances de la semaine", items: Array(week.dropFirst(10)))] : []
+        billboard = Self.pickBillboard(from: week)
+        failureCount = 0
+        state = .loaded
+        await loadEnrichedDiscovery()
+        return true
     }
 
     /// A short, anonymous reason for a failed load.

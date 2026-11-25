@@ -7,7 +7,12 @@ struct HomeFailureRecovery: ViewModifier {
     @Environment(AuthService.self) private var auth
 
     func body(content: Content) -> some View {
-        content.task(id: model.failureCount) {
+        content
+        // The home was filled from the trending list: nothing to retry, but the reason is worth knowing.
+        .onChange(of: model.degradedCode) { _, code in
+            if let code { auth.report(.homeFailed, code: code) }
+        }
+        .task(id: model.failureCount) {
             guard model.state.isFailure else { return }
             auth.report(.homeFailed, code: model.failureCode)
             try? await Task.sleep(for: HomeViewModel.retryDelay(afterFailures: model.failureCount))
