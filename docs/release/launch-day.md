@@ -1,7 +1,8 @@
 # Launch day checklist
 
 The day iPhone 1.1 and Apple TV 1.2 are both approved (`asc versions list --app 6834354595` shows
-`PENDING_DEVELOPER_RELEASE`). The sandbox switch is set beforehand (see the README); nothing else to prepare.
+`PENDING_DEVELOPER_RELEASE`). The sandbox switch is already on (set 2026-11-25, with the owner's e-mail in `APPLE_SANDBOX_EMAILS`); nothing else
+to prepare.
 
 ## 1. Release
 
