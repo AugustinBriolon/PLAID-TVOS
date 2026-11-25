@@ -5,7 +5,7 @@
 import { json } from './shared.ts';
 import type { Env } from './shared.ts';
 
-export type EventName = 'sale' | 'checkout_started' | 'limit_kick' | 'paywall_view' | 'first_open' | 'first_play' | 'play_failed';
+export type EventName = 'sale' | 'checkout_started' | 'limit_kick' | 'paywall_view' | 'first_open' | 'first_play' | 'play_failed' | 'home_failed';
 
 /** What an app may report at `POST /api/events/<key>` (ADR 0038, 0056): the steps of the launch funnel. */
 export const APP_EVENTS: Record<string, EventName> = {
@@ -13,6 +13,7 @@ export const APP_EVENTS: Record<string, EventName> = {
   'first-open': 'first_open',
   'first-play': 'first_play',
   'play-failed': 'play_failed',
+  'home-failed': 'home_failed',
 };
 
 export async function recordEvent(env: Env, name: EventName, accountId: string | null, detail: Record<string, unknown> = {}): Promise<void> {
@@ -43,9 +44,15 @@ export async function metrics(env: Env, days: number, now = Date.now()): Promise
        (SELECT COUNT(*) FROM events WHERE name = 'play_failed' AND at_ms >= ?) AS play_failures`
   ).bind(...Array(12).fill(since)).first();
   const ratio = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : null);
+  // Why homes failed to load, most frequent first: the reason an app reports with `home-failed` (ADR 0057).
+  const homeFailures = await env.DB.prepare(
+    `SELECT IFNULL(json_extract(detail, '$.code'), '?') AS code, COUNT(*) AS n FROM events
+     WHERE name = 'home_failed' AND at_ms >= ? GROUP BY code ORDER BY n DESC LIMIT 5`
+  ).bind(since).all();
   const newReports: any = await env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE status = 'new'").first();
   return json({
     daily: await dailySeries(env, days, now),
+    homeFailures: (homeFailures.results as any[]).map((r) => ({ code: r.code, count: Number(r.n) })),
     // Reports nobody has looked at yet, whatever their age.
     newReports: Number(newReports?.n ?? 0),
     days,

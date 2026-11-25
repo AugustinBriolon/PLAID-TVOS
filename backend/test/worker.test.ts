@@ -148,6 +148,11 @@ test('launch measurements: checkouts, limit kicks and sales are logged; test sal
   assert.deepEqual([today.firstOpens, today.newAccounts, today.firstPlays, today.paywallViews, today.sales], [2, 1, 1, 2, 2]);
   assert.deepEqual(funnel.daily[0].paywallViews, 0);
   assert.equal(funnel.newReports, 0);
+  await call('/api/events/home-failed', { body: { platform: 'ios', code: 'url:-1009' } });
+  await call('/api/events/home-failed', { body: { platform: 'ios', code: 'url:-1009' } });
+  await call('/api/events/home-failed', { body: { platform: 'tvos', code: '<script>' } });
+  const failures = (await call('/api/admin/metrics?days=30', { token: admin })).data.homeFailures;
+  assert.deepEqual(failures, [{ code: 'url:-1009', count: 2 }, { code: '?', count: 1 }]);
   assert.equal(m.sales, 2);
   assert.equal(m.payingAccounts, 1);
   assert.equal(m.conversionPercent, 100);

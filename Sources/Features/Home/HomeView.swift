@@ -78,6 +78,7 @@ struct HomeView: View {
                   isShown, path.isEmpty, !railBlocker.railFocused else { return }
             restoreFocusSoon("billboard")
         }
+        .modifier(HomeFailureRecovery(model: model))
         .onChange(of: path.count) { _, count in
             guard count == 0, let nextToken = pendingFocusToken else { return }
             pendingFocusToken = nil
@@ -96,7 +97,7 @@ struct HomeView: View {
         case .idle, .loading:
             CatalogSkeleton(showsResumeRow: !library.continueWatching(type: model.scope).isEmpty)
         case .failed(let message):
-            StateView(kind: .error(message) { Task { await model.load() } })
+            StateView(kind: .error(message) { Task { await model.retry() } })
         case .loaded:
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: Theme.Spacing.xl) {

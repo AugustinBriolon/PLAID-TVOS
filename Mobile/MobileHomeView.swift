@@ -49,6 +49,7 @@ struct MobileHomeView: View {
                 MobileLoadOverlay(state: model.state) { Task { await model.retry() } }
             }
         }
+        .modifier(HomeFailureRecovery(model: model))
         // Back from the background (network settings, another app): a failed home loads again by itself.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.retry() } }

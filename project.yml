@@ -96,6 +96,7 @@ targets:
       - path: Sources/Features
         includes:
           - "**/*ViewModel.swift"
+          - Home/HomeFailureRecovery.swift
           - Streams/StreamsViewModel.swift
           - Player/PlaybackCoordinator.swift
           - Player/PlayerController.swift

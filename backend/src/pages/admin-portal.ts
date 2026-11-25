@@ -139,18 +139,14 @@ const styles = String.raw`
 .ticket-id { font-variant-numeric: tabular-nums; }
 .ticket-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
 .ticket-frames { margin-top: 6px; font-size: 12px; color: var(--text-3); white-space: pre-wrap; overflow-wrap: anywhere; }
-.ticket-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ticket select { background: rgb(255 255 255 / 0.08); color: var(--text); border: 0; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; }
-/* Someone is waiting for an answer: the only card that carries the brand red. */
-.ticket[data-reply] { border-color: rgb(229 9 20 / 0.55); box-shadow: inset 3px 0 0 var(--accent); }
-.reply { display: grid; gap: 6px; padding: 10px; border-radius: 10px; background: rgb(229 9 20 / 0.1); }
-.reply-label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #ff8a8f; }
-.reply-to { font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
-.reply .btn { justify-self: start; }
+.ticket-origin { font-size: 12px; color: var(--text-3); }
+/* Someone is waiting for an answer: one quiet line, no colour block. */
+.reply { display: flex; align-items: center; gap: 8px; padding-top: 8px; box-shadow: 0 -1px 0 var(--line); font-size: 13px; color: var(--text-2); text-decoration: none; overflow-wrap: anywhere; }
+.reply .icon { width: 16px; height: 16px; }
+.reply b { color: var(--text); font-weight: 600; white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) { .reply:hover b { text-decoration: underline; } }
+.reply:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
 .lane[data-status="done"] .ticket { opacity: 0.6; }
-.lane[data-status="done"] .ticket[data-reply] { border-color: var(--line); box-shadow: none; }
-.lane[data-status="done"] .reply { background: rgb(255 255 255 / 0.05); }
-.lane[data-status="done"] .reply-label { color: var(--text-3); }
 @media (min-width: 900px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .lane { transition: none; } }
 .drawer .summary { display: grid; gap: 6px; }
@@ -256,7 +252,7 @@ const body = `
         <label><input type="radio" name="report-kind" value="idea">Idées</label>
         <label><input type="radio" name="report-kind" value="crash">Plantages</label>
       </div>
-      <p class="faint">Glissez une carte d’une colonne à l’autre, ou changez son statut dans le menu de la carte.</p>
+      <p class="faint">Glissez une carte d’une colonne à l’autre.</p>
       <div class="board" id="reports"></div>
     </section>
 
@@ -405,7 +401,8 @@ function renderOverview() {
     '<div>Part de Pro dans les ventes<b>' + pct(m.proSharePercent) + '</b></div>' +
     '<div>Paiements web lancés<b>' + m.checkoutsStarted + '</b></div>' +
     '<div>Bloqués par une limite<b>' + m.limitKicks + '</b></div>' +
-    '<div>Achats de test<b>' + m.testSales + '</b></div>';
+    '<div>Achats de test<b>' + m.testSales + '</b></div>' +
+    '<div>Accueils en échec<b>' + (m.homeFailures.length ? m.homeFailures.map(function (f) { return esc(f.code) + ' ×' + f.count; }).join(', ') : '0') + '</b></div>';
   renderDays();
 }
 
@@ -460,19 +457,15 @@ var REPORT_STATUSES = { new: 'À traiter', doing: 'En cours', done: 'Résolu' };
 function ticket(r) {
   var d = r.detail || {};
   var origin = [d.platform, d.appVersion, d.device, d.os].filter(Boolean).join(' · ');
-  var options = Object.keys(REPORT_STATUSES).map(function (key) {
-    return '<option value="' + key + '"' + (key === r.status ? ' selected' : '') + '>' + REPORT_STATUSES[key] + '</option>';
-  }).join('');
   var subject = encodeURIComponent('Plaid : votre ' + (r.kind === 'idea' ? 'idée' : 'signalement'));
   var quote = encodeURIComponent('\n\n> ' + r.message.split('\n').join('\n> '));
-  return '<article class="ticket" draggable="true" tabindex="0" data-id="' + r.id + '" data-status="' + r.status + '"' + (r.replyTo ? ' data-reply' : '') + '>' +
+  return '<article class="ticket" draggable="true" tabindex="0" data-id="' + r.id + '" data-status="' + r.status + '" aria-label="Signalement ' + r.id + ', ' + REPORT_STATUSES[r.status] + '. Flèches gauche et droite pour changer de colonne.">' +
     '<div class="ticket-meta"><span class="badge">' + REPORT_KINDS[r.kind] + '</span><span class="ticket-id">#' + r.id + '</span><span>' + esc(relativeTime(r.atMs)) + '</span></div>' +
     '<div class="ticket-text">' + esc(r.message) + '</div>' +
     (d.frames && d.frames.length ? '<details><summary class="faint">Pile d’appels</summary><div class="ticket-frames mono">' + esc(d.frames.join('\n')) + '</div></details>' : '') +
-    (r.replyTo ? '<div class="reply"><span class="reply-label">' + (r.status === 'done' ? 'Réponse demandée' : 'Réponse attendue') + '</span>' +
-      '<span class="reply-to">' + esc(r.replyTo) + '</span>' +
-      '<a class="btn btn-sm" draggable="false" href="mailto:' + esc(r.replyTo) + '?subject=' + subject + '&body=' + quote + '">Répondre</a></div>' : '') +
-    '<div class="ticket-foot"><span class="faint">' + esc(origin) + '</span><select data-report="' + r.id + '" aria-label="Statut du signalement ' + r.id + '">' + options + '</select></div>' +
+    (origin ? '<div class="ticket-origin">' + esc(origin) + '</div>' : '') +
+    (r.replyTo ? '<a class="reply" draggable="false" href="mailto:' + esc(r.replyTo) + '?subject=' + subject + '&body=' + quote + '">' + icon('reply') +
+      '<b>Répondre</b><span>' + esc(r.replyTo) + '</span></a>' : '') +
     '</article>';
 }
 function renderBoard(reports) {
@@ -499,9 +492,14 @@ function moveReport(id, status) {
   });
 }
 $('#report-kinds').addEventListener('change', loadReports);
-$('#reports').addEventListener('change', function (e) {
-  var select = e.target.closest('[data-report]');
-  if (select) moveReport(select.dataset.report, select.value);
+// Without a mouse: a focused card moves with the left and right arrows.
+$('#reports').addEventListener('keydown', function (e) {
+  var card = e.target.closest('.ticket'), order = Object.keys(REPORT_STATUSES);
+  if (!card || e.target !== card || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  var next = order[order.indexOf(card.dataset.status) + (e.key === 'ArrowRight' ? 1 : -1)];
+  if (!next) return;
+  e.preventDefault();
+  moveReport(card.dataset.id, next);
 });
 var dragged = null;
 $('#reports').addEventListener('dragstart', function (e) {

@@ -276,8 +276,25 @@ public struct TMDBService: Sendable {
     private let baseURL = "https://api.themoviedb.org/3"
     private let session: URLSession
 
-    public init(session: URLSession = .shared) {
+    public init(session: URLSession = TMDBService.patientSession) {
         self.session = session
+    }
+
+    /// Waits for a network path instead of failing at once: right after an install or a wake-up the first
+    /// requests can leave before the connection is usable, and the home then showed an error for good.
+    public static let patientSession: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.waitsForConnectivity = true
+        configuration.timeoutIntervalForRequest = 15
+        // How long a request may wait for connectivity before the error screen shows.
+        configuration.timeoutIntervalForResource = 20
+        return URLSession(configuration: configuration)
+    }()
+
+    /// TMDB answered with something else than 200 (429 when rate limited, 5xx when it is down).
+    public struct HTTPError: LocalizedError, Equatable {
+        public let status: Int
+        public var errorDescription: String? { "Le catalogue ne répond pas pour le moment (code \(status))." }
     }
 
     /// TMDB's alternate API host: some networks block or fail to reach `api.themoviedb.org`.
@@ -1142,7 +1159,8 @@ extension TMDBService {
             + query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let url = components.url else { throw URLError(.badURL) }
         let (data, response) = try await request(url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard status == 200 else { throw HTTPError(status: status) }
         return try JSONDecoder().decode(T.self, from: data)
     }
 }

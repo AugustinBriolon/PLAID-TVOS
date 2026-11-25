@@ -73,9 +73,9 @@ public struct MediaService: MediaProviding {
     private let session: URLSession
     private let tmdbService: TMDBService
 
-    public init(session: URLSession = .shared) {
-        self.session = session
-        self.tmdbService = TMDBService(session: session)
+    public init(session: URLSession? = nil) {
+        self.session = session ?? .shared
+        self.tmdbService = session.map(TMDBService.init(session:)) ?? TMDBService()
     }
 
     public func fetchCatalog(type: MediaType, genre: String?) async throws -> [MediaItem] {

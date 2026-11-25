@@ -264,6 +264,7 @@ public final class AuthService {
         case firstOpen = "first-open"
         case firstPlay = "first-play"
         case playFailed = "play-failed"
+        case homeFailed = "home-failed"
     }
 
     #if os(tvOS)
@@ -273,13 +274,16 @@ public final class AuthService {
     #endif
 
     /// Counts one event. Best effort: a lost count never bothers the viewer.
-    public func report(_ event: AppEvent) {
+    /// `code`: a short anonymous reason ("url:-1009"), kept with the event.
+    public func report(_ event: AppEvent, code: String? = nil) {
         guard let url = URL(string: "\(apiBaseURL)/api/events/\(event.rawValue)") else { return }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["platform": Self.platform])
+        var body = ["platform": Self.platform]
+        if let code { body["code"] = code }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         Task.detached { _ = try? await URLSession.shared.data(for: req) }
     }
 

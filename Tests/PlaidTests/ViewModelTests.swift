@@ -308,3 +308,26 @@ struct FunnelEventTests {
         #expect(AuthService.AppEvent.playFailed.rawValue == "play-failed")
     }
 }
+
+@MainActor
+struct HomeRecoveryTests {
+    @Test func aFailedHomeKnowsWhyAndCountsItsFailures() async {
+        var service = StubService()
+        service.failingCatalogs = ["*"]
+        let model = HomeViewModel(scope: .movie, service: service, retryDelays: [])
+        await model.loadIfNeeded()
+        #expect(model.failureCount == 1)
+        #expect(model.failureCode == "other")
+        await model.retry()
+        #expect(model.failureCount == 2)
+    }
+
+    @Test func failureCodesNameTheCause() {
+        #expect(HomeViewModel.code(for: URLError(.notConnectedToInternet)) == "url:-1009")
+        #expect(HomeViewModel.code(for: TMDBService.HTTPError(status: 429)) == "http:429")
+    }
+
+    @Test func automaticRetriesSlowDown() {
+        #expect((1...6).map { HomeViewModel.retryDelay(afterFailures: $0) } == [5, 10, 20, 30, 30, 30].map { Duration.seconds($0) })
+    }
+}

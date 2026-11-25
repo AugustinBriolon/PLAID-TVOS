@@ -50,7 +50,11 @@ struct MobileReportView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { editing = true }
+        // After the push: raising the keyboard during the slide made the page stutter.
+        .task {
+            try? await Task.sleep(for: .milliseconds(450))
+            editing = true
+        }
         .alert("Merci !", isPresented: $sent) {
             Button("OK") { dismiss() }
         } message: {

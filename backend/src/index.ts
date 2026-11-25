@@ -1066,7 +1066,9 @@ export default {
       const claims = token ? await authenticate(token, env) : null;
       const body = (await request.json().catch(() => ({}))) as any;
       const platform = body?.platform === 'tvos' || body?.platform === 'ios' ? body.platform : 'unknown';
-      await recordEvent(env, name, claims?.accountId ?? null, { platform });
+      // A short anonymous reason ("url:-1009", "http:429"), only what that shape allows.
+      const code = typeof body?.code === 'string' && /^[a-z0-9:_-]{1,24}$/.test(body.code) ? body.code : undefined;
+      await recordEvent(env, name, claims?.accountId ?? null, code ? { platform, code } : { platform });
       return json({ recorded: true });
     }
 

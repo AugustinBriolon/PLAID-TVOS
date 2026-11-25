@@ -19,6 +19,10 @@ struct Shelf: Identifiable, Equatable {
 final class HomeViewModel {
     let scope: MediaType?
     private(set) var state: LoadState = .idle
+    /// How many loads have failed in a row, and why the last one did ("url:-1009", "http:429"): the home tries again
+    /// by itself and tells the Worker, so a failure in the field can be explained (ADR 0057).
+    private(set) var failureCount = 0
+    private(set) var failureCode = ""
     private(set) var billboard: MediaItem?
     private(set) var top10: [MediaItem] = []
     private(set) var shelves: [Shelf] = []
@@ -82,9 +86,12 @@ final class HomeViewModel {
         let lists = zip(specs, results).map { spec, result in ((try? result.get()) ?? []).filter { $0.type == spec.type } }
         guard lists.contains(where: { !$0.isEmpty }) else {
             let firstError = results.compactMap { if case .failure(let error) = $0 { return error } else { return nil } }.first
+            failureCode = firstError.map(Self.code) ?? "empty"
+            failureCount += 1
             state = firstError.map(LoadState.failure) ?? .failed("Catalogue indisponible.")
             return
         }
+        failureCount = 0
 
         let top = lists[0]
         // "Top 10 aujourd'hui": TMDB's daily trending list; the most popular titles when it is unavailable.
@@ -113,6 +120,18 @@ final class HomeViewModel {
         state = .loaded
         prefetchArtwork(top10: top10, shelves: shelves)
         await loadEnrichedDiscovery()
+    }
+
+    /// Seconds before the home tries again by itself after its nth failure in a row: 5, 10, 20, then every 30.
+    static func retryDelay(afterFailures count: Int) -> Duration {
+        .seconds(min(30, 5 * (1 << max(0, min(count, 4) - 1))))
+    }
+
+    /// A short, anonymous reason for a failed load.
+    static func code(for error: Error) -> String {
+        if let http = error as? TMDBService.HTTPError { return "http:\(http.status)" }
+        if let url = error as? URLError { return "url:\(url.errorCode)" }
+        return error is DecodingError ? "decoding" : "other"
     }
 
     private static func hasItems(_ result: Result<[MediaItem], Error>) -> Bool {
