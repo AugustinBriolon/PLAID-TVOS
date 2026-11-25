@@ -175,6 +175,7 @@
 		9AED7E3DAADC072866F201DB /* SearchResults.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23B2C45EF2BB1CDB3759879 /* SearchResults.swift */; };
 		9B7DC8FEEB5480722A8895EC /* PushDeltaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64D740A7405850EC7AA113AC /* PushDeltaTests.swift */; };
 		9C59778B878B25867BCD9B50 /* PlaybackProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 496D446A9D500DBED6FEC4D6 /* PlaybackProgress.swift */; };
+		9D1EEDEAB692ABC1D3A8A093 /* TransitionGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B3856B78E27E81E524BD9D7 /* TransitionGuard.swift */; };
 		9D2109C0FEEC2BE39A15885D /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3AA59CFBBB77BF43925C109 /* HomeView.swift */; };
 		A00BC656B040A957C50B6417 /* ExtensionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7417482061760267AAC6AC37 /* ExtensionStore.swift */; };
 		A120E522D07A8323D6547E63 /* MediaModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 327831E5EFDF17D6C9D48CC6 /* MediaModels.swift */; };
@@ -326,6 +327,7 @@
 		0717EDCE5D8C9BCD25921659 /* ProfileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileStore.swift; sourceTree = "<group>"; };
 		092CB61D54E5D53AE72DCF2F /* LetterboxdImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LetterboxdImportTests.swift; sourceTree = "<group>"; };
 		0A14129B03429951BD6AD40E /* ThumbnailProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailProvider.swift; sourceTree = "<group>"; };
+		0B3856B78E27E81E524BD9D7 /* TransitionGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransitionGuard.swift; sourceTree = "<group>"; };
 		0BF3A9BC3202626A60CA66C8 /* MyListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyListView.swift; sourceTree = "<group>"; };
 		0D2FB74C996372E3B6582A55 /* ViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewModelTests.swift; sourceTree = "<group>"; };
 		0E920E04CF5AD4E558021DE9 /* FeedbackButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackButtons.swift; sourceTree = "<group>"; };
@@ -805,6 +807,7 @@
 				675E2F2B5460EB929E0EF1AB /* MobileStreamsView.swift */,
 				F57EAF347B53D941FEEAB86A /* MobileSubscriptionPaywallView.swift */,
 				A1ECFF3B50E263AFE1FFDEDE /* PlaidMobileApp.swift */,
+				0B3856B78E27E81E524BD9D7 /* TransitionGuard.swift */,
 			);
 			path = Mobile;
 			sourceTree = "<group>";
@@ -1344,6 +1347,7 @@
 				886E6D24FFF88366731A4B51 /* TopShelfRefresher.swift in Sources */,
 				D96931A37FBF6B19D60485DC /* TrackDisplay.swift in Sources */,
 				B887DE3A958FA9A687B6CCE6 /* TrackSelector.swift in Sources */,
+				9D1EEDEAB692ABC1D3A8A093 /* TransitionGuard.swift in Sources */,
 				0AC2B52219270CE5B1ED4028 /* UpNext.swift in Sources */,
 				072F88EB507E308BECC3BFB8 /* VLCPlayerEngine.swift in Sources */,
 			);

@@ -14,6 +14,7 @@ struct MobileDetailView: View {
     @State private var downloadTarget: MobileSourcePickerTarget?
     @State private var downloadStream: StreamItem?
     @State private var showsDownloadConfirm = false
+    @State private var settled = TransitionGuard()
 
     init(item: MediaItem) {
         _model = State(initialValue: DetailViewModel(item: item))
@@ -30,6 +31,10 @@ struct MobileDetailView: View {
     }
 
     var body: some View {
+        page.background(TransitionGuardAnchor(guardian: settled))
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 header
@@ -143,7 +148,7 @@ struct MobileDetailView: View {
         VStack(spacing: Theme.Spacing.s) {
             if let offline, let url = downloads.localFileURL(for: offline) {
                 Button {
-                    playback.playDownload(
+                    settled.run { playback.playDownload(
                         item: offline.item,
                         video: offline.video,
                         fileURL: url,
@@ -151,7 +156,7 @@ struct MobileDetailView: View {
                         audioLanguage: offline.preferredAudioLanguage,
                         subtitleLanguage: offline.preferredSubtitleLanguage,
                         subtitleMode: offline.subtitleMode
-                    )
+                    ) }
                 } label: {
                     Label("Lire le téléchargement", systemImage: "arrow.down.circle.fill")
                         .frame(maxWidth: .infinity)
@@ -249,7 +254,7 @@ struct MobileDetailView: View {
     private var primaryAction: some View {
         if model.availability.offersPlayback {
             Button {
-                Task { await playback.play(item: summary, video: resume?.video, episodes: model.detail?.videos) }
+                settled.run { Task { await playback.play(item: summary, video: resume?.video, episodes: model.detail?.videos) } }
             } label: {
                 Label(resume?.resumeButtonTitle ?? "Lecture", systemImage: "play.fill").frame(maxWidth: .infinity)
             }
@@ -259,7 +264,7 @@ struct MobileDetailView: View {
             .disabled(playback.isResolving)
         } else if let trailerURL {
             // No source found: the trailer takes the primary place.
-            Button { openURL(trailerURL) } label: {
+            Button { settled.run { openURL(trailerURL) } } label: {
                 Label("Bande-annonce", systemImage: "play.rectangle").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -273,8 +278,10 @@ struct MobileDetailView: View {
         let standsAlone = !model.availability.offersPlayback && trailerURL == nil
         return Button {
             // The symbol replace only morphs inside an animation transaction (plan 008).
-            withAnimation(.snappy(duration: 0.25, extraBounce: 0)) {
-                library.toggleMyList(summary, aliases: model.idAliases)
+            settled.run {
+                withAnimation(.snappy(duration: 0.25, extraBounce: 0)) {
+                    library.toggleMyList(summary, aliases: model.idAliases)
+                }
             }
         } label: {
             Label("Ma liste", systemImage: isInMyList ? "checkmark" : "plus")
@@ -304,7 +311,7 @@ struct MobileDetailView: View {
             ForEach(model.episodesInSelectedSeason) { episode in
                 HStack(alignment: .center, spacing: Theme.Spacing.s) {
                     Button {
-                        Task { await playback.play(item: summary, video: episode, episodes: model.episodes) }
+                        settled.run { Task { await playback.play(item: summary, video: episode, episodes: model.episodes) } }
                     } label: {
                         MobileEpisodeRow(
                             episode: episode,
