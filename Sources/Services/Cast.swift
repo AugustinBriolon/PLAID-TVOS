@@ -29,7 +29,10 @@ public struct CastRequest: Codable, Equatable, Sendable {
 /// A screen that can receive a « Lire sur… »: an Apple TV running Plaid on the same account.
 public struct CastTarget: Identifiable, Equatable, Sendable {
     public let id: String
+    /// Apple only gives apps « Apple TV », not the name the owner chose: renamed on the account page, it shows here.
     public let name: String
+    /// « Apple TV 4K (3e génération) »: tells two unnamed Apple TVs apart.
+    public let model: String?
     /// Plaid was open on it a few minutes ago: the request will most likely be picked up at once.
     public let isAwake: Bool
 
@@ -41,7 +44,8 @@ public struct CastTarget: Identifiable, Equatable, Sendable {
             return label.contains("apple tv") || label.contains("appletv")
         }.map { device in
             let seen = device.lastSeenAtMs.map { Date(timeIntervalSince1970: $0 / 1000) } ?? .distantPast
-            return CastTarget(id: device.id, name: device.name, isAwake: now.timeIntervalSince(seen) < 6 * 60)
+            return CastTarget(id: device.id, name: device.name, model: device.model == device.name ? nil : device.model,
+                              isAwake: now.timeIntervalSince(seen) < 6 * 60)
         }.sorted { ($0.isAwake ? 0 : 1, $0.name) < ($1.isAwake ? 0 : 1, $1.name) }
     }
 }

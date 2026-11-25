@@ -37,7 +37,16 @@ struct MobileCastSheet: View {
                         ForEach(appleTVs) { target in
                             Button { send(to: target) } label: {
                                 HStack {
-                                    Label(target.name, systemImage: "appletv.fill")
+                                    Label {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(target.name)
+                                            if let model = target.model {
+                                                Text(model).font(.caption).foregroundStyle(Theme.Palette.textSecondary)
+                                            }
+                                        }
+                                    } icon: {
+                                        Image(systemName: "appletv.fill")
+                                    }
                                     Spacer()
                                     if sending == target.id { ProgressView() }
                                 }
@@ -47,7 +56,7 @@ struct MobileCastSheet: View {
                     } header: {
                         Text("Apple TV")
                     } footer: {
-                        if let message { Text(message) }
+                        Text(message ?? "Renommez vos Apple TV depuis votre espace compte.")
                     }
                 }
             }

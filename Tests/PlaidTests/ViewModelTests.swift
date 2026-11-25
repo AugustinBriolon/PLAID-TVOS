@@ -397,6 +397,7 @@ struct CastTests {
         let targets = CastTarget.targets(from: devices, now: now)
         #expect(targets.map(\.name) == ["Salon", "Chambre"])
         #expect(targets.map(\.isAwake) == [true, false])
+        #expect(targets.map(\.model) == ["Apple TV 4K (3rd generation)", "Apple TV HD"])
     }
 
     @Test func aHandOverStartsAFewSecondsBackAndRoundTrips() throws {
