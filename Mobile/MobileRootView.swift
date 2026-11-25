@@ -120,17 +120,30 @@ struct MobileStack<Content: View>: View {
                 .background(Theme.Palette.canvas)
                 .navigationDestination(for: PosterRoute.self) { route in
                     MobileDetailView(item: route.item)
+                        .modifier(InertWhileLeaving())
                         .navigationTransition(.zoom(sourceID: route.sourceID, in: posters))
                 }
-                .navigationDestination(for: BrandHub.self) { MobileHubCatalogView(hub: $0) }
-                .navigationDestination(for: SagaCollection.self) { MobileSagaView(saga: $0) }
+                .navigationDestination(for: BrandHub.self) { MobileHubCatalogView(hub: $0).modifier(InertWhileLeaving()) }
+                .navigationDestination(for: SagaCollection.self) { MobileSagaView(saga: $0).modifier(InertWhileLeaving()) }
                 .navigationDestination(for: PersonRoute.self) { route in
                     MobilePersonView(member: route.member)
+                        .modifier(InertWhileLeaving())
                         .navigationTransition(.zoom(sourceID: route.sourceID, in: posters))
                 }
         }
         .environment(\.posterNamespace, posters)
         .environment(\.openTitle, OpenTitleAction { item in path.append(PosterRoute(item: item, sourceID: "menu|\(item.id)")) })
+    }
+}
+
+/// A page being popped stops taking touches at once. During the zoom back to its poster the system still hit-tests
+/// the page at full size: a quick tap on a poster of the page below pressed whatever button had been there
+/// (« Lecture », « Bande-annonce ») on the page that was closing.
+struct InertWhileLeaving: ViewModifier {
+    @Environment(\.isPresented) private var isPresented
+
+    func body(content: Content) -> some View {
+        content.allowsHitTesting(isPresented)
     }
 }
 
