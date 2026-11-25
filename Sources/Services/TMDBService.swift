@@ -280,6 +280,27 @@ public struct TMDBService: Sendable {
         self.session = session
     }
 
+    /// TMDB's alternate API host: some networks block or fail to reach `api.themoviedb.org`.
+    static let fallbackHost = "api.tmdb.org"
+
+    /// The same request on TMDB's alternate host, for a URL on the main one.
+    static func fallbackURL(for url: URL) -> URL? {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.host == "api.themoviedb.org" else { return nil }
+        components.host = fallbackHost
+        return components.url
+    }
+
+    /// A request that fails to reach TMDB (no answer, not an HTTP error) is sent once more through the alternate host.
+    private func request(_ url: URL) async throws -> (Data, URLResponse) {
+        do {
+            return try await session.data(from: url)
+        } catch let error as URLError where error.code != .cancelled {
+            guard let fallback = Self.fallbackURL(for: url) else { throw error }
+            return try await session.data(from: fallback)
+        }
+    }
+
     /// Convertit un code de langue court (ex: "fr") en code BCP-47 attendu par TMDB ("fr-FR").
     public static func tmdbLanguageCode(_ code: String) -> String {
         switch code.lowercased() {
@@ -317,7 +338,7 @@ public struct TMDBService: Sendable {
         // 1. Trouver le média sur TMDB via son identifiant IMDb
         let findEndpoint = "\(baseURL)/find/\(imdbID)?api_key=\(apiKey)&external_source=imdb_id&language=\(lang)"
         guard let findURL = URL(string: findEndpoint),
-              let (findData, findResp) = try? await session.data(from: findURL),
+              let (findData, findResp) = try? await request(findURL),
               (findResp as? HTTPURLResponse)?.statusCode == 200,
               let findResult = try? JSONDecoder().decode(TMDBFindResponse.self, from: findData) else {
             return nil
@@ -357,7 +378,7 @@ public struct TMDBService: Sendable {
         let path = type == .movie ? "movie" : "tv"
         let endpoint = "\(baseURL)/\(path)/\(tmdbID)/watch/providers?api_key=\(apiKey)"
         guard let url = URL(string: endpoint),
-              let (data, resp) = try? await session.data(from: url),
+              let (data, resp) = try? await request(url),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let results = payload["results"] as? [String: Any] else {
@@ -379,7 +400,7 @@ public struct TMDBService: Sendable {
         } else if id.hasPrefix("tt") {
             let findEndpoint = "\(baseURL)/find/\(id)?api_key=\(apiKey)&external_source=imdb_id"
             guard let findURL = URL(string: findEndpoint),
-                  let (findData, findResp) = try? await session.data(from: findURL),
+                  let (findData, findResp) = try? await request(findURL),
                   (findResp as? HTTPURLResponse)?.statusCode == 200,
                   let findResult = try? JSONDecoder().decode(TMDBFindResponse.self, from: findData) else {
                 return nil
@@ -405,7 +426,7 @@ public struct TMDBService: Sendable {
         let endpoint =
             "\(baseURL)/\(path)/\(tmdbID)/videos?api_key=\(apiKey)&language=\(lang)&include_video_language=\(includeLangs.joined(separator: ","))"
         guard let url = URL(string: endpoint),
-              let (data, resp) = try? await session.data(from: url),
+              let (data, resp) = try? await request(url),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let payload = try? JSONDecoder().decode(TMDBVideosResponse.self, from: data),
               let results = payload.results else {
@@ -457,7 +478,7 @@ public struct TMDBService: Sendable {
         let lang = Self.tmdbLanguageCode(language)
         let endpoint = "\(baseURL)/tv/\(tmdbID)/season/\(season)?api_key=\(apiKey)&language=\(lang)"
         guard let url = URL(string: endpoint),
-              let (data, resp) = try? await session.data(from: url),
+              let (data, resp) = try? await request(url),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let seasonDetail = try? JSONDecoder().decode(TMDBSeasonDetail.self, from: data),
               let episodes = seasonDetail.episodes else {
@@ -477,7 +498,7 @@ public struct TMDBService: Sendable {
         let lang = Self.tmdbLanguageCode(language)
         let endpoint = "\(baseURL)/person/\(personID)?api_key=\(apiKey)&append_to_response=combined_credits&language=\(lang)"
         guard let url = URL(string: endpoint),
-              let (data, resp) = try? await session.data(from: url),
+              let (data, resp) = try? await request(url),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let person = try? JSONDecoder().decode(TMDBPersonResponse.self, from: data) else {
             return nil
@@ -541,7 +562,7 @@ public struct TMDBService: Sendable {
         let typePath = (type == .series) ? "tv" : "movie"
         let endpoint = "\(baseURL)/\(typePath)/\(tmdbID)/external_ids?api_key=\(apiKey)"
         guard let url = URL(string: endpoint),
-              let (data, resp) = try? await session.data(from: url),
+              let (data, resp) = try? await request(url),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let result = try? JSONDecoder().decode(TMDBExternalIDsResponse.self, from: data) else {
             return nil
@@ -557,7 +578,7 @@ public struct TMDBService: Sendable {
         let lang = Self.tmdbLanguageCode(language)
         let endpoint = "\(baseURL)/movie/now_playing?api_key=\(apiKey)&language=\(lang)&region=\(region)&page=1"
         guard let url = URL(string: endpoint),
-              let (data, resp) = try? await session.data(from: url),
+              let (data, resp) = try? await request(url),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let page = try? JSONDecoder().decode(TMDBPageResponse<TMDBMovieItem>.self, from: data) else {
             return []
@@ -572,7 +593,7 @@ public struct TMDBService: Sendable {
         let typePath = (type == .series) ? "tv" : "movie"
         let endpoint = "\(baseURL)/trending/\(typePath)/\(period)?api_key=\(apiKey)&language=\(lang)&page=1"
         guard let url = URL(string: endpoint),
-              let (data, resp) = try? await session.data(from: url),
+              let (data, resp) = try? await request(url),
               (resp as? HTTPURLResponse)?.statusCode == 200 else {
             return []
         }
@@ -601,7 +622,7 @@ public struct TMDBService: Sendable {
         let typePath = (type == .series) ? "tv" : "movie"
         let endpoint = "\(baseURL)/discover/\(typePath)?api_key=\(apiKey)&language=\(lang)&watch_region=\(region)&with_watch_providers=\(providerID)&sort_by=popularity.desc&page=\(page)"
         guard let url = URL(string: endpoint),
-              let (data, resp) = try? await session.data(from: url),
+              let (data, resp) = try? await request(url),
               (resp as? HTTPURLResponse)?.statusCode == 200 else {
             return DiscoverPage(items: [], page: page, totalPages: page)
         }
@@ -629,7 +650,7 @@ public struct TMDBService: Sendable {
         let lang = Self.tmdbLanguageCode(language)
         let endpoint = "\(baseURL)/discover/movie?api_key=\(apiKey)&language=\(lang)&with_companies=\(companyID)&sort_by=popularity.desc&page=\(page)"
         guard let url = URL(string: endpoint),
-              let (data, resp) = try? await session.data(from: url),
+              let (data, resp) = try? await request(url),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let decoded = try? JSONDecoder().decode(TMDBPageResponse<TMDBMovieItem>.self, from: data) else {
             return DiscoverPage(items: [], page: page, totalPages: page)
@@ -647,7 +668,7 @@ public struct TMDBService: Sendable {
         let lang = Self.tmdbLanguageCode(language)
         let endpoint = "\(baseURL)/discover/tv?api_key=\(apiKey)&language=\(lang)&with_networks=\(networkID)&sort_by=popularity.desc&page=\(page)"
         guard let url = URL(string: endpoint),
-              let (data, resp) = try? await session.data(from: url),
+              let (data, resp) = try? await request(url),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let decoded = try? JSONDecoder().decode(TMDBPageResponse<TMDBTVItem>.self, from: data) else {
             return DiscoverPage(items: [], page: page, totalPages: page)
@@ -665,7 +686,7 @@ public struct TMDBService: Sendable {
         let lang = Self.tmdbLanguageCode(language)
         let endpoint = "\(baseURL)/collection/\(collectionID)?api_key=\(apiKey)&language=\(lang)"
         guard let url = URL(string: endpoint),
-              let (data, resp) = try? await session.data(from: url),
+              let (data, resp) = try? await request(url),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let collection = try? JSONDecoder().decode(TMDBCollectionResponse.self, from: data) else {
             return nil
@@ -702,7 +723,7 @@ public struct TMDBService: Sendable {
                 group.addTask {
                     let endpoint = "\(self.baseURL)/\(typePath)/\(id)?api_key=\(apiKey)&language=\(lang)"
                     guard let url = URL(string: endpoint),
-                          let (data, resp) = try? await self.session.data(from: url),
+                          let (data, resp) = try? await self.request(url),
                           (resp as? HTTPURLResponse)?.statusCode == 200 else {
                         return (index, nil)
                     }
@@ -732,7 +753,7 @@ public struct TMDBService: Sendable {
     private func fetchMovieDetail(tmdbID: Int, language: String, region: String, apiKey: String) async -> TMDBEnrichedMeta? {
         let endpoint = "\(baseURL)/movie/\(tmdbID)?api_key=\(apiKey)&language=\(language)&append_to_response=credits"
         guard let url = URL(string: endpoint),
-              let (data, resp) = try? await session.data(from: url),
+              let (data, resp) = try? await request(url),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let detail = try? JSONDecoder().decode(TMDBMovieDetail.self, from: data) else {
             return nil
@@ -765,7 +786,7 @@ public struct TMDBService: Sendable {
     private func fetchTVDetail(tmdbID: Int, language: String, region: String, apiKey: String) async -> TMDBEnrichedMeta? {
         let endpoint = "\(baseURL)/tv/\(tmdbID)?api_key=\(apiKey)&language=\(language)&append_to_response=credits"
         guard let url = URL(string: endpoint),
-              let (data, resp) = try? await session.data(from: url),
+              let (data, resp) = try? await request(url),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let detail = try? JSONDecoder().decode(TMDBTVDetail.self, from: data) else {
             return nil
@@ -1120,7 +1141,7 @@ extension TMDBService {
         components.queryItems = [URLQueryItem(name: "api_key", value: apiKey), URLQueryItem(name: "language", value: Self.tmdbLanguageCode(language))]
             + query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let url = components.url else { throw URLError(.badURL) }
-        let (data, response) = try await session.data(from: url)
+        let (data, response) = try await request(url)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try JSONDecoder().decode(T.self, from: data)
     }

@@ -12,6 +12,7 @@ struct MobileHomeView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
 
     init(scope: MediaType?) {
         _model = State(initialValue: HomeViewModel(scope: scope))
@@ -43,7 +44,15 @@ struct MobileHomeView: View {
             .frame(maxWidth: sizeClass == .regular ? 1100 : .infinity)
             .frame(maxWidth: .infinity)
         }
-        .overlay { if model.state.isFailure { MobileLoadOverlay(state: model.state) } }
+        .overlay {
+            if model.state.isFailure {
+                MobileLoadOverlay(state: model.state) { Task { await model.retry() } }
+            }
+        }
+        // Back from the background (network settings, another app): a failed home loads again by itself.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await model.retry() } }
+        }
         .animation(Theme.Motion.fade, value: forYou.items)
         // What was watched, liked or disliked changed, or another profile took over: rank again.
         .task(id: library.tasteSignature) {
@@ -324,15 +333,22 @@ private struct MobileShelfSkeleton: View {
     }
 }
 
-/// Spinner while the first load runs, the error text if it failed.
+/// Spinner while the first load runs, the error text if it failed (with « Réessayer » when the screen can load again).
 struct MobileLoadOverlay: View {
     let state: LoadState
+    var retry: (() -> Void)?
 
     var body: some View {
         switch state {
         case .idle, .loading: ProgressView()
         case .failed(let message):
-            ContentUnavailableView("Chargement impossible", systemImage: "wifi.exclamationmark", description: Text(message))
+            ContentUnavailableView {
+                Label("Chargement impossible", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(message)
+            } actions: {
+                if let retry { Button("Réessayer", action: retry).buttonStyle(.borderedProminent) }
+            }
         case .loaded: EmptyView()
         }
     }

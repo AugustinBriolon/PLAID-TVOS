@@ -7,6 +7,8 @@ struct StubError: Error {}
 struct StubService: MediaProviding {
     var catalogs: [String: [MediaItem]] = [:]
     var failingCatalogs: Set<String> = []
+    /// Every catalog fails its first calls, as on a network that drops for a moment.
+    var outage: CatalogOutage?
     var searchResults: [MediaType: [MediaItem]] = [:]
     var details: [String: MediaDetail] = [:]
     var streams: [String: [StreamItem]] = [:]
@@ -21,7 +23,7 @@ struct StubService: MediaProviding {
 
     func fetchCatalog(type: MediaType, genre: String?) async throws -> [MediaItem] {
         let key = Self.catalogKey(type, genre)
-        if failingCatalogs.contains(key) || failingCatalogs.contains("*") { throw StubError() }
+        if failingCatalogs.contains(key) || failingCatalogs.contains("*") || outage?.fails(key) == true { throw StubError() }
         return catalogs[key] ?? []
     }
 
@@ -92,4 +94,20 @@ func episode(_ season: Int, _ number: Int, show id: String = "tt1") -> VideoItem
 
 func stream(_ name: String, _ title: String = "", url: String? = "https://cdn/x.mp4", infoHash: String? = nil) -> StreamItem {
     StreamItem(name: name, title: title, url: url, infoHash: infoHash)
+}
+
+/// Each catalog key fails its first `failures` calls, then answers.
+final class CatalogOutage: @unchecked Sendable {
+    private let failures: Int
+    private var calls: [String: Int] = [:]
+    private let lock = NSLock()
+
+    init(failures: Int) { self.failures = failures }
+
+    func fails(_ key: String) -> Bool {
+        lock.withLock {
+            calls[key, default: 0] += 1
+            return calls[key, default: 0] <= failures
+        }
+    }
 }

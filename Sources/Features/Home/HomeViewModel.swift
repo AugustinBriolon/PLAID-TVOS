@@ -36,10 +36,14 @@ final class HomeViewModel {
 
     @ObservationIgnored private let service: MediaProviding
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    /// Pauses before each new attempt when every catalog failed: a network that drops for a moment at launch
+    /// must not leave the home on an error (App Review rejected iPhone 1.0 for exactly that).
+    @ObservationIgnored private let retryDelays: [Duration]
 
-    init(scope: MediaType?, service: MediaProviding = MediaService()) {
+    init(scope: MediaType?, service: MediaProviding = MediaService(), retryDelays: [Duration] = [.seconds(1), .seconds(3)]) {
         self.scope = scope
         self.service = service
+        self.retryDelays = retryDelays
     }
 
     var top10Title: String {
@@ -57,20 +61,21 @@ final class HomeViewModel {
         await loadTask?.value
     }
 
+    /// After a failed load: the error screen's « Réessayer », or the app coming back to the foreground.
+    func retry() async {
+        guard state.isFailure else { return }
+        state = .idle
+        await loadIfNeeded()
+    }
+
     func load() async {
         state = .loading
         let plan = Self.plan(for: scope)
         let specs = [plan.top] + plan.rows
-        let results = await withTaskGroup(of: (Int, Result<[MediaItem], Error>).self) { group in
-            for (index, spec) in specs.enumerated() {
-                group.addTask { [service] in
-                    do { return (index, .success(try await service.fetchCatalog(type: spec.type, genre: spec.genre))) }
-                    catch { return (index, .failure(error)) }
-                }
-            }
-            var collected = [Result<[MediaItem], Error>?](repeating: nil, count: specs.count)
-            for await (index, result) in group { collected[index] = result }
-            return collected.compactMap { $0 }
+        var results = await fetchCatalogs(specs)
+        for delay in retryDelays where !results.contains(where: Self.hasItems) {
+            try? await Task.sleep(for: delay)
+            results = await fetchCatalogs(specs)
         }
 
         // A row only ever holds its own type: a film in a series row (or the reverse) is dropped, whatever the source sent.
@@ -108,6 +113,24 @@ final class HomeViewModel {
         state = .loaded
         prefetchArtwork(top10: top10, shelves: shelves)
         await loadEnrichedDiscovery()
+    }
+
+    private static func hasItems(_ result: Result<[MediaItem], Error>) -> Bool {
+        !((try? result.get()) ?? []).isEmpty
+    }
+
+    private func fetchCatalogs(_ specs: [CatalogSpec]) async -> [Result<[MediaItem], Error>] {
+        await withTaskGroup(of: (Int, Result<[MediaItem], Error>).self) { group in
+            for (index, spec) in specs.enumerated() {
+                group.addTask { [service] in
+                    do { return (index, .success(try await service.fetchCatalog(type: spec.type, genre: spec.genre))) }
+                    catch { return (index, .failure(error)) }
+                }
+            }
+            var collected = [Result<[MediaItem], Error>?](repeating: nil, count: specs.count)
+            for await (index, result) in group { collected[index] = result }
+            return collected.compactMap { $0 }
+        }
     }
 
     private func loadEnrichedDiscovery() async {

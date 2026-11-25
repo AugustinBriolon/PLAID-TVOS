@@ -19,12 +19,39 @@ struct HomeViewModelTests {
     @Test func failsOnlyWhenEverythingFails() async {
         var service = StubService()
         service.failingCatalogs = ["*"]
-        let model = HomeViewModel(scope: .series, service: service)
+        let model = HomeViewModel(scope: .series, service: service, retryDelays: [.zero])
         await model.load()
         guard case .failed = model.state else {
             Issue.record("expected failure, got \(model.state)")
             return
         }
+    }
+
+    @Test func aNetworkBlipAtLaunchStillLoadsTheHome() async {
+        var service = StubService()
+        service.catalogs["movie/top"] = [movie("m1"), movie("m2")]
+        service.outage = CatalogOutage(failures: 2)
+        let model = HomeViewModel(scope: .movie, service: service, retryDelays: [.zero, .zero])
+        await model.loadIfNeeded()
+        #expect(model.state == .loaded)
+        #expect(model.billboard != nil)
+    }
+
+    @Test func retryAfterAFailureLoadsAgain() async {
+        var service = StubService()
+        service.catalogs["movie/top"] = [movie("m1")]
+        service.outage = CatalogOutage(failures: 2)
+        let model = HomeViewModel(scope: .movie, service: service, retryDelays: [.zero])
+        await model.loadIfNeeded()
+        #expect(model.state.isFailure)
+        await model.retry()
+        #expect(model.state == .loaded)
+    }
+
+    @Test func tmdbFallbackHostKeepsPathAndQuery() throws {
+        let url = try #require(URL(string: "https://api.themoviedb.org/3/discover/movie?api_key=k&language=fr-FR"))
+        #expect(TMDBService.fallbackURL(for: url)?.absoluteString == "https://api.tmdb.org/3/discover/movie?api_key=k&language=fr-FR")
+        #expect(TMDBService.fallbackURL(for: try #require(URL(string: "https://image.tmdb.org/t/p/w500/a.jpg"))) == nil)
     }
 
     @Test func everyHomeRowMapsToATMDBQueryAndHasAUniqueTitle() {
