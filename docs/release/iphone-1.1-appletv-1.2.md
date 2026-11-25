@@ -89,6 +89,8 @@ Then set the promotional text above on both versions: `asc localizations update 
   was withdrawn from review and resubmitted with build 202611251204 (ADR 0057: requests wait for connectivity,
   the home retries by itself, failures are reported with their reason), which also carries the report forms,
   crash diagnostics and funnel counts; App Privacy was updated first. Submission ae165c74 (the former empty draft).
+- 2026-11-25, 12:47: swapped again for build 202611251242, which fills the home from TMDB's weekly trends when
+  every catalog comes back empty (seen once on the owner's iPad). Submission 58086933.
 - `APPLE_REJECT_SANDBOX=1` is not set yet: iPhone 1.0 is still in review and App Review buys in sandbox.
 
 ## Steps
