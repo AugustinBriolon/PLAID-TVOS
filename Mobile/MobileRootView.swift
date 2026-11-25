@@ -92,6 +92,8 @@ struct MobileRootView: View {
 struct PosterRoute: Hashable {
     let item: MediaItem
     let sourceID: String
+    /// Set by a saga card that stands for one season.
+    var season: Int? = nil
 }
 
 extension EnvironmentValues {
@@ -119,7 +121,7 @@ struct MobileStack<Content: View>: View {
             content()
                 .background(Theme.Palette.canvas)
                 .navigationDestination(for: PosterRoute.self) { route in
-                    MobileDetailView(item: route.item)
+                    MobileDetailView(item: route.item, season: route.season)
                         .navigationTransition(.zoom(sourceID: route.sourceID, in: posters))
                 }
                 .navigationDestination(for: BrandHub.self) { MobileHubCatalogView(hub: $0) }
@@ -138,13 +140,15 @@ struct MobileStack<Content: View>: View {
 struct PosterLink<Label: View>: View {
     let item: MediaItem
     let context: String
+    /// A saga card for one season: its own zoom source (two seasons are two cards) and the season to open.
+    var season: Int? = nil
     @ViewBuilder let label: () -> Label
     @Environment(\.posterNamespace) private var posters
 
-    private var sourceID: String { "\(context)|\(item.id)" }
+    private var sourceID: String { "\(context)|\(item.id)" + (season.map { "|s\($0)" } ?? "") }
 
     var body: some View {
-        NavigationLink(value: PosterRoute(item: item, sourceID: sourceID)) {
+        NavigationLink(value: PosterRoute(item: item, sourceID: sourceID, season: season)) {
             if let posters {
                 label().matchedTransitionSource(id: sourceID, in: posters)
             } else {

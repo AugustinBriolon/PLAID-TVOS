@@ -61,5 +61,7 @@ struct SagaTimelineTests {
         #expect(result[2].opensTitle == false)
         #expect(result[1].caption(number: 2) == "2 · Film · 2019 · Indispensable")
         #expect(Set(result.map(\.id)).count == 4)
+        // Each season card opens its own season; a film carries none.
+        #expect(result.map(\.season) == [1, nil, nil, 2])
     }
 }

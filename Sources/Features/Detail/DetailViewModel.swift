@@ -38,11 +38,14 @@ final class DetailViewModel {
     var selectedSeason: Int?
 
     @ObservationIgnored private let service: MediaProviding
+    /// The season a saga card stands for: the page opens on it rather than on the one being watched.
+    @ObservationIgnored private let preferredSeason: Int?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var checkedSignature: String?
 
-    init(item: MediaItem, service: MediaProviding = MediaService()) {
+    init(item: MediaItem, season: Int? = nil, service: MediaProviding = MediaService()) {
         self.item = item
+        self.preferredSeason = season
         self.service = service
         self.distinctions = AwardsService.shared.distinctions(for: item)
     }
@@ -117,7 +120,7 @@ final class DetailViewModel {
                     alternateIDs: [item.id]
                 )
             }
-            selectedSeason = resumeSeason.flatMap { seasons.contains($0) ? $0 : nil } ?? seasons.first
+            selectedSeason = [preferredSeason, resumeSeason].compactMap { $0 }.first { seasons.contains($0) } ?? seasons.first
             state = .loaded
         } catch {
             state = .failure(error)

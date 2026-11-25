@@ -223,6 +223,7 @@ struct MobileSagaView: View {
     @State private var order: SagaOrder = .release
     /// Set for a saga seen as a universe: its titles in both orders replace the collection's films.
     @State private var story: SagaTimelineViewModel?
+    @State private var pageSize: CGSize = .zero
     private let service: MediaProviding
 
     init(saga: SagaCollection, service: MediaProviding = MediaService()) {
@@ -274,7 +275,7 @@ struct MobileSagaView: View {
                         } else {
                             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                                 if entry.opensTitle {
-                                    PosterLink(item: entry.item, context: "saga-\(saga.id)-\(order == .story ? "story" : "release")") {
+                                    PosterLink(item: entry.item, context: "saga-\(saga.id)-\(order == .story ? "story" : "release")", season: entry.season) {
                                         MobileSagaFilmRow(number: index + 1, entry: entry)
                                     }
                                 } else {
@@ -289,6 +290,7 @@ struct MobileSagaView: View {
             .padding(.bottom, Theme.Spacing.xl)
         }
         .ignoresSafeArea(edges: .top)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
         .overlay { MobileLoadOverlay(state: state) }
         .background(Theme.Palette.canvas)
         // Named for the back button of the pages it opens; shown on the artwork, not in the bar.
@@ -301,11 +303,24 @@ struct MobileSagaView: View {
         .task { await story?.load() }
     }
 
+    /// 4:3, but never more than 60 % of the screen's height: on an iPad in landscape a 4:3 artwork was taller than
+    /// the screen and pushed every title below the fold.
+    private var heroHeight: CGFloat? {
+        pageSize == .zero ? nil : min(pageSize.width * 3 / 4, pageSize.height * 0.6)
+    }
+
+    @ViewBuilder
+    private var heroFrame: some View {
+        if let heroHeight {
+            Color.clear.frame(maxWidth: .infinity).frame(height: heroHeight)
+        } else {
+            Color.clear.aspectRatio(4 / 3, contentMode: .fit).frame(maxWidth: .infinity)
+        }
+    }
+
     private var hero: some View {
-        // A clear box sets the 4:3 frame; the artwork fills it without widening the page.
-        Color.clear
-            .aspectRatio(4 / 3, contentMode: .fit)
-            .frame(maxWidth: .infinity)
+        // A clear box sets the frame; the artwork fills it without widening the page.
+        heroFrame
             .overlay { RemoteImage(url: saga.backdropURL ?? saga.posterURL, maxPixel: 1400) }
             .clipped()
             .overlay { LinearGradient(colors: [.clear, .clear, Theme.Palette.canvas], startPoint: .top, endPoint: .bottom) }

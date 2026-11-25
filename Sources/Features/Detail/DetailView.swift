@@ -17,8 +17,8 @@ struct DetailView: View {
     /// Turns true on first appearance; coming back from a pushed page does not replay the entrance.
     @State private var heroShown = false
 
-    init(item: MediaItem) {
-        _model = State(initialValue: DetailViewModel(item: item))
+    init(item: MediaItem, season: Int? = nil) {
+        _model = State(initialValue: DetailViewModel(item: item, season: season))
     }
 
     private var resume: PlaybackProgress? {

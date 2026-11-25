@@ -108,6 +108,19 @@ struct DetailViewModelTests {
         #expect(DetailViewModel.seasonLabel(0) == "Spéciaux")
     }
 
+    @Test func aSagaSeasonCardOpensItsSeasonOverTheOneBeingWatched() async {
+        var service = StubService()
+        service.details["tt1"] = MediaDetail(id: "tt1", name: "S", type: .series, genres: ["Drama"],
+                                             videos: [episode(1, 1), episode(2, 1), episode(3, 1)])
+        let model = DetailViewModel(item: show("tt1"), season: 3, service: service)
+        await model.loadIfNeeded(resumeSeason: 1)
+        #expect(model.selectedSeason == 3)
+        // A season the series does not have falls back to the usual choice.
+        let missing = DetailViewModel(item: show("tt1"), season: 9, service: service)
+        await missing.loadIfNeeded(resumeSeason: 2)
+        #expect(missing.selectedSeason == 2)
+    }
+
     @Test func listsDirectorsBeforeCastAndPrefersRecommendations() async {
         var service = StubService()
         let nolan = CastMember(id: "525", name: "Christopher Nolan", character: "Réalisation")

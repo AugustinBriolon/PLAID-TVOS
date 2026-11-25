@@ -16,8 +16,8 @@ struct MobileDetailView: View {
     @State private var showsDownloadConfirm = false
     @State private var settled = TransitionGuard()
 
-    init(item: MediaItem) {
-        _model = State(initialValue: DetailViewModel(item: item))
+    init(item: MediaItem, season: Int? = nil) {
+        _model = State(initialValue: DetailViewModel(item: item, season: season))
     }
 
     private var summary: MediaItem { model.summary }

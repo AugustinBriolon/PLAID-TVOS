@@ -56,6 +56,7 @@ struct SagaDetailView: View {
         // Picking an order takes the viewer to its first title: going down from the right pill landed on the second.
         .onChange(of: order) { focusedFilm = entries.first?.id }
         .navigationDestination(for: MediaItem.self) { DetailView(item: $0) }
+        .navigationDestination(for: SagaSeasonRoute.self) { DetailView(item: $0.item, season: $0.season) }
     }
 
     private var hero: some View {
@@ -153,8 +154,12 @@ private struct SagaMovieCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             if entry.opensTitle {
-                NavigationLink(value: movie) {
-                    PosterCard(item: movie)
+                Group {
+                    if let season = entry.season {
+                        NavigationLink(value: SagaSeasonRoute(item: movie, season: season)) { PosterCard(item: movie) }
+                    } else {
+                        NavigationLink(value: movie) { PosterCard(item: movie) }
+                    }
                 }
                 .buttonStyle(CardFocusStyle())
                 .focused(focus, equals: entry.id)
@@ -189,4 +194,10 @@ private struct SagaMovieCard: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(number) : \(movie.name)\(entry.kind.map { ", \($0)" } ?? "")")
     }
+}
+
+/// A saga card that stands for one season of a series: its page opens on that season.
+struct SagaSeasonRoute: Hashable {
+    let item: MediaItem
+    let season: Int
 }

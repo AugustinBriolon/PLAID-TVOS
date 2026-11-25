@@ -10,6 +10,8 @@ struct SagaEntry: Identifiable, Hashable {
     let importance: String?
     /// A game has no page to open.
     let opensTitle: Bool
+    /// The season this entry stands for, when the order splits a series by season: its page opens on it.
+    var season: Int? = nil
     var id: String { "\(item.type.rawValue)|\(item.id)|\(kind ?? "")" }
 
     /// The line above the title: number, kind, year, importance.
@@ -85,7 +87,7 @@ final class SagaTimelineViewModel {
                 id: item.id, name: item.name, type: item.type, poster: item.poster, background: item.background, logo: item.logo,
                 description: item.description, releaseInfo: entry.releaseYear, runtime: item.runtime,
                 imdbRating: item.imdbRating, genres: item.genres)
-            return SagaEntry(item: dated, kind: entry.kindLabel, importance: importance, opensTitle: true)
+            return SagaEntry(item: dated, kind: entry.kindLabel, importance: importance, opensTitle: true, season: entry.season)
         }
     }
 }
