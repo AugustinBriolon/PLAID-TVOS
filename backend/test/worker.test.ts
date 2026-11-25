@@ -134,6 +134,13 @@ test('launch measurements: checkouts, limit kicks and sales are logged; test sal
   const m = (await call('/api/admin/metrics?days=30', { token: admin })).data;
   assert.equal(m.newAccounts, 1);
   assert.equal(m.paywallViews, 2);
+  for (const step of ['first-open', 'first-open', 'first-play', 'play-failed']) {
+    assert.equal((await call(`/api/events/${step}`, { body: { platform: 'ios' } })).status, 200);
+  }
+  assert.equal((await call('/api/events/sale', { body: {} })).status, 404);
+  const funnel = (await call('/api/admin/metrics?days=30', { token: admin })).data;
+  assert.deepEqual([funnel.firstOpens, funnel.firstPlays, funnel.firstPlayPercent, funnel.playFailures], [2, 1, 50, 1]);
+  assert.equal(funnel.sales, 2);
   assert.equal(m.sales, 2);
   assert.equal(m.payingAccounts, 1);
   assert.equal(m.conversionPercent, 100);

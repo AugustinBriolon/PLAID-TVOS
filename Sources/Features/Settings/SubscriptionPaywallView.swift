@@ -67,7 +67,7 @@ struct SubscriptionPaywallView: View {
             appeared = true
         }
         .task {
-            auth.reportPaywallView(platform: "tvos")
+            auth.report(.paywallView)
             if entitlements.products.isEmpty { await entitlements.loadProducts() }
             if focus == nil { focus = .buy }
         }

@@ -258,15 +258,37 @@ public final class AuthService {
         ]
     }
 
-    /// Counts one view of the plans screen (ADR 0038). Best effort: a lost count never bothers the viewer.
-    public func reportPaywallView(platform: String) {
-        guard let url = URL(string: "\(apiBaseURL)/api/events/paywall") else { return }
+    /// A step of the launch funnel counted by the Worker (ADR 0038, 0056). Raw value: the path under `/api/events/`.
+    public enum AppEvent: String, Sendable {
+        case paywallView = "paywall"
+        case firstOpen = "first-open"
+        case firstPlay = "first-play"
+        case playFailed = "play-failed"
+    }
+
+    #if os(tvOS)
+    public static let platform = "tvos"
+    #else
+    public static let platform = "ios"
+    #endif
+
+    /// Counts one event. Best effort: a lost count never bothers the viewer.
+    public func report(_ event: AppEvent) {
+        guard let url = URL(string: "\(apiBaseURL)/api/events/\(event.rawValue)") else { return }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["platform": platform])
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["platform": Self.platform])
         Task.detached { _ = try? await URLSession.shared.data(for: req) }
+    }
+
+    /// Counts an event the first time only on this install (first open, first playback).
+    public func reportOnce(_ event: AppEvent, defaults: UserDefaults = .standard) {
+        let key = "plaid.event.\(event.rawValue)"
+        guard !defaults.bool(forKey: key) else { return }
+        defaults.set(true, forKey: key)
+        report(event)
     }
 
     /// Sends a bug report, an idea or a crash report (ADR 0055), signed in or not. Throws the server's message.

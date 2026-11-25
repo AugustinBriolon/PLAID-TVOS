@@ -59,7 +59,7 @@ struct MobileSubscriptionPaywallView: View {
                 appeared = true
             }
             .task {
-                auth.reportPaywallView(platform: "ios")
+                auth.report(.paywallView)
                 if entitlements.products.isEmpty { await entitlements.loadProducts() }
             }
         }

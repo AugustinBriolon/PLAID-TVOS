@@ -57,7 +57,7 @@ const styles = String.raw`
 .drawer .revoked .row-title { color: var(--text-2); }
 .topbar-actions { display: flex; gap: 8px; align-items: center; }
 .metrics-title { margin: 24px 0 10px; }
-#metrics-caption { margin: 8px 0 24px; }
+#metrics-caption, #funnel-caption { margin: 8px 0 24px; }
 .downloads { display: grid; gap: 12px; margin-top: 32px; }
 .downloads .row { padding: 12px 14px; gap: 12px; align-items: center; }
 .downloads .row-title { font-size: 14px; overflow-wrap: anywhere; }
@@ -114,6 +114,9 @@ const body = `
     <h2 class="title-md metrics-title">30 derniers jours</h2>
     <div class="stats" id="metrics"></div>
     <p class="faint" id="metrics-caption"></p>
+    <h2 class="title-md metrics-title">Parcours, 30 derniers jours</h2>
+    <div class="stats" id="funnel"></div>
+    <p class="faint" id="funnel-caption">Chaque étape est comptée une fois par appareil. Lectures en échec : aucune source n’a pu être lue.</p>
     <label class="field search"><span class="sr-only">Rechercher</span>${icon('search')}<input id="search" type="search" placeholder="Rechercher par e-mail ou nom de foyer" autocomplete="off"></label>
     <div class="list">
       <div class="acc-cols"><span>Compte</span><span>Formule</span><span>Profils</span><span>Appareils</span><span>Ext.</span><span>Dernière activité</span><span></span></div>
@@ -212,6 +215,10 @@ function loadMetrics() {
     $('#metrics').innerHTML = stat('Nouveaux comptes', m.newAccounts) + stat('Offres vues (apps)', m.paywallViews) + stat('Ventes réelles', m.sales) +
       stat('Conversion', pct(m.conversionPercent)) + stat('Part de Pro', pct(m.proSharePercent)) +
       stat('Essais gratuits', m.trials) + stat('Paiements web lancés', m.checkoutsStarted) + stat('Bloqués par une limite', m.limitKicks);
+    $('#funnel').innerHTML = stat('Premières ouvertures', m.firstOpens) + stat('Nouveaux comptes', m.newAccounts) +
+      stat('Premières lectures', m.firstPlays) + stat('Ouverture → lecture', pct(m.firstPlayPercent)) +
+      stat('Offres vues', m.paywallViews) + stat('Essais gratuits', m.trials) + stat('Ventes réelles', m.sales) +
+      stat('Lectures en échec', m.playFailures);
     $('#metrics-caption').textContent = 'Ventes sans les essais en cours. Conversion : comptes payants sur nouveaux comptes. Achats de test à part : ' + m.testSales + '.';
   });
 }

@@ -26,10 +26,15 @@ struct PlaidApp: App {
         let extensions = ExtensionStore(profileID: profiles.activeID)
         _library = State(initialValue: library)
         _extensions = State(initialValue: extensions)
-        _playback = State(initialValue: PlaybackCoordinator(service: MediaService(), extensions: extensions, library: library))
+        let playback = PlaybackCoordinator(service: MediaService(), extensions: extensions, library: library)
+        _playback = State(initialValue: playback)
 
         let auth = AuthService.shared
         _auth = State(initialValue: auth)
+        // Launch funnel (ADR 0056): each step is counted once per install, failures every time.
+        auth.reportOnce(.firstOpen)
+        playback.onFirstPlay = { auth.reportOnce(.firstPlay) }
+        playback.onPlaybackFailed = { auth.report(.playFailed) }
         let sync = CloudSyncEngine(auth: auth, profiles: profiles, library: library, extensions: extensions)
         _syncEngine = State(initialValue: sync)
         _entitlements = State(initialValue: EntitlementStore(auth: auth))

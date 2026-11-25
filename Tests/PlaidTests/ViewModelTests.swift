@@ -290,3 +290,21 @@ struct ReportTests {
         #expect(frames.contains("…"))
     }
 }
+
+@MainActor
+struct FunnelEventTests {
+    @Test func aStepIsReportedOncePerInstall() throws {
+        let name = "funnel-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(!defaults.bool(forKey: "plaid.event.first-play"))
+        // An unreachable address: the test must not count anything on the real server.
+        let auth = AuthService.shared
+        let saved = auth.apiBaseURL
+        auth.apiBaseURL = "http://127.0.0.1:9"
+        defer { auth.apiBaseURL = saved }
+        auth.reportOnce(.firstPlay, defaults: defaults)
+        #expect(defaults.bool(forKey: "plaid.event.first-play"))
+        #expect(AuthService.AppEvent.playFailed.rawValue == "play-failed")
+    }
+}

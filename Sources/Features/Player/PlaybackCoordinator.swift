@@ -47,6 +47,10 @@ final class PlaybackCoordinator {
     @ObservationIgnored private let library: LibraryStore
     @ObservationIgnored private let device: DeviceCapabilities
 
+    /// Funnel steps (ADR 0056), wired to the Worker by the apps; nothing is sent from tests.
+    @ObservationIgnored var onFirstPlay: () -> Void = {}
+    @ObservationIgnored var onPlaybackFailed: () -> Void = {}
+
     init(service: MediaProviding, extensions: ExtensionStore, library: LibraryStore, device: DeviceCapabilities? = nil) {
         self.service = service
         self.extensions = extensions
@@ -176,6 +180,7 @@ final class PlaybackCoordinator {
 
     /// The source that really started (a fallback may have replaced the first one).
     func rememberSource(_ stream: StreamItem) {
+        onFirstPlay()
         guard let session, session.item.id != Self.testLinkItemID else { return }
         library.rememberPlayback(for: session.videoID) { $0.sourceKey = stream.sourceKey }
     }
@@ -198,6 +203,7 @@ final class PlaybackCoordinator {
 
     /// Every candidate failed to open.
     func playbackFailed() {
+        onPlaybackFailed()
         fail("Le flux n'a pas pu être lu (format non supporté par cet appareil ou lien expiré). Essayez une autre source.")
     }
 

@@ -29,7 +29,7 @@ import { verifyAppleTransaction } from './apple-jws.ts';
 import { applyAppleTransaction, appleVerifyOptions, handleAppleNotification } from './apple-billing.ts';
 import { probeExtensionPlayback } from './extension-probe.ts';
 import { downloadAllowlist } from './downloads.ts';
-import { recordEvent } from './metrics.ts';
+import { recordEvent, APP_EVENTS } from './metrics.ts';
 import { submitReport } from './reports.ts';
 import { handleStripeApi, cancelStripeSubscription, stripeBillingState } from './stripe.ts';
 import type { Env, PlaidPlan, PlanLimits, SessionKind } from './shared.ts';
@@ -1058,13 +1058,15 @@ export default {
       return json({ playback: await probeExtensionPlayback(clean) });
     }
 
-    // MARK: - POST /api/events/paywall (an app showed the plans: the start of the purchase funnel, ADR 0038)
-    if (url.pathname === '/api/events/paywall' && request.method === 'POST') {
-      // shortcut: views from signed-out apps are accepted without a rate limit; add one if the figure gets spammed.
+    // MARK: - POST /api/events/<step> (an app reached a step of the launch funnel, ADR 0038 and 0056)
+    if (url.pathname.startsWith('/api/events/') && request.method === 'POST') {
+      const name = APP_EVENTS[url.pathname.slice('/api/events/'.length)];
+      if (!name) return json({ error: 'Événement inconnu.' }, 404);
+      // shortcut: events from signed-out apps are accepted without a rate limit; add one if a figure gets spammed.
       const claims = token ? await authenticate(token, env) : null;
       const body = (await request.json().catch(() => ({}))) as any;
       const platform = body?.platform === 'tvos' || body?.platform === 'ios' ? body.platform : 'unknown';
-      await recordEvent(env, 'paywall_view', claims?.accountId ?? null, { platform });
+      await recordEvent(env, name, claims?.accountId ?? null, { platform });
       return json({ recorded: true });
     }
 

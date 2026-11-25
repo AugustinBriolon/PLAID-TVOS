@@ -23,8 +23,13 @@ struct PlaidMobileApp: App {
         // Lets a simulator run play something before account sign-in exists on iPhone.
         if let demo = ProcessInfo.processInfo.environment["PLAID_DEMO_EXTENSION"] { extensions.mirror([demo]) }
         #endif
-        _playback = State(initialValue: PlaybackCoordinator(service: MediaService(), extensions: extensions, library: library))
+        let playback = PlaybackCoordinator(service: MediaService(), extensions: extensions, library: library)
+        _playback = State(initialValue: playback)
         let auth = AuthService.shared
+        // Launch funnel (ADR 0056): each step is counted once per install, failures every time.
+        auth.reportOnce(.firstOpen)
+        playback.onFirstPlay = { auth.reportOnce(.firstPlay) }
+        playback.onPlaybackFailed = { auth.report(.playFailed) }
         _profiles = State(initialValue: profiles)
         _library = State(initialValue: library)
         _extensions = State(initialValue: extensions)
