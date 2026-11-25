@@ -141,6 +141,13 @@ test('launch measurements: checkouts, limit kicks and sales are logged; test sal
   const funnel = (await call('/api/admin/metrics?days=30', { token: admin })).data;
   assert.deepEqual([funnel.firstOpens, funnel.firstPlays, funnel.firstPlayPercent, funnel.playFailures], [2, 1, 50, 1]);
   assert.equal(funnel.sales, 2);
+  // The day chart: every day of the window, today holding what was just counted (test sales left out).
+  assert.equal(funnel.daily.length, 30);
+  const today = funnel.daily.at(-1);
+  assert.equal(today.day, new Date().toISOString().slice(0, 10));
+  assert.deepEqual([today.firstOpens, today.newAccounts, today.firstPlays, today.paywallViews, today.sales], [2, 1, 1, 2, 2]);
+  assert.deepEqual(funnel.daily[0].paywallViews, 0);
+  assert.equal(funnel.newReports, 0);
   assert.equal(m.sales, 2);
   assert.equal(m.payingAccounts, 1);
   assert.equal(m.conversionPercent, 100);

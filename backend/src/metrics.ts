@@ -43,7 +43,11 @@ export async function metrics(env: Env, days: number, now = Date.now()): Promise
        (SELECT COUNT(*) FROM events WHERE name = 'play_failed' AND at_ms >= ?) AS play_failures`
   ).bind(...Array(12).fill(since)).first();
   const ratio = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : null);
+  const newReports: any = await env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE status = 'new'").first();
   return json({
+    daily: await dailySeries(env, days, now),
+    // Reports nobody has looked at yet, whatever their age.
+    newReports: Number(newReports?.n ?? 0),
     days,
     newAccounts: row.new_accounts,
     sales: row.sales,
@@ -63,4 +67,36 @@ export async function metrics(env: Env, days: number, now = Date.now()): Promise
     firstPlayPercent: ratio(row.first_plays, row.first_opens),
     playFailures: row.play_failures,
   });
+}
+
+const DAILY_EVENTS: Record<string, string> = { first_open: 'firstOpens', first_play: 'firstPlays', paywall_view: 'paywallViews', sale: 'sales' };
+
+/** One row per UTC day of the window, oldest first, zeros included: what the dashboard's day chart draws. */
+export async function dailySeries(env: Env, days: number, now = Date.now()): Promise<Record<string, number | string>[]> {
+  const since = now - days * 86_400_000;
+  const [events, accounts] = await Promise.all([
+    env.DB.prepare(
+      `SELECT date(at_ms / 1000, 'unixepoch') AS day, name, COUNT(*) AS n FROM events
+       WHERE at_ms >= ? AND (name IN ('first_open', 'first_play', 'paywall_view')
+         OR (name = 'sale' AND json_extract(detail, '$.test') = 0 AND IFNULL(json_extract(detail, '$.trial'), 0) = 0))
+       GROUP BY day, name`
+    ).bind(since).all(),
+    env.DB.prepare(
+      `SELECT date(created_at) AS day, COUNT(*) AS n FROM accounts WHERE created_at >= datetime(? / 1000, 'unixepoch') GROUP BY day`
+    ).bind(since).all(),
+  ]);
+  const byDay = new Map<string, Record<string, number | string>>();
+  for (let i = days - 1; i >= 0; i--) {
+    const day = new Date(now - i * 86_400_000).toISOString().slice(0, 10);
+    byDay.set(day, { day, firstOpens: 0, newAccounts: 0, firstPlays: 0, paywallViews: 0, sales: 0 });
+  }
+  for (const row of events.results as any[]) {
+    const entry = byDay.get(row.day);
+    if (entry) entry[DAILY_EVENTS[row.name]] = Number(row.n);
+  }
+  for (const row of accounts.results as any[]) {
+    const entry = byDay.get(row.day);
+    if (entry) entry.newAccounts = Number(row.n);
+  }
+  return [...byDay.values()];
 }

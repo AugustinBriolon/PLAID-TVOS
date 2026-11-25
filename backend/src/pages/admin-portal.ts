@@ -8,11 +8,75 @@ import { renderPage, icon } from './ui-kit.ts';
 const styles = String.raw`
 .auth { min-height: 100dvh; display: grid; place-items: center; padding: 32px 16px; }
 .auth-card { width: min(380px, 100%); display: grid; gap: 24px; }
-.topbar { position: sticky; top: 0; z-index: 10; height: 60px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; background: rgb(20 20 20 / 0.8); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); }
-.wrap { max-width: 1120px; margin: 0 auto; padding: 16px 16px 48px; }
-.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 8px 0 24px; }
-.stat { background: var(--panel); border-radius: var(--r-lg); padding: 16px 18px; }
-.stat strong { display: block; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.shell { min-height: 100dvh; padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+.side { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); display: flex; background: rgb(20 20 20 / 0.86); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); box-shadow: 0 -1px 0 var(--line); }
+.side .brand, .side .side-foot { display: none; }
+.tabs { display: flex; flex: 1; gap: 4px; }
+.tab { position: relative; flex: 1; min-height: 52px; display: grid; justify-items: center; align-content: center; gap: 2px; border: 0; border-radius: 12px; background: none; color: var(--text-3); font-size: 11px; font-weight: 600; cursor: pointer; transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out); }
+.tab[aria-current="page"] { color: var(--text); background: rgb(255 255 255 / 0.08); }
+.tab:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.tab .count { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 32px; }
+.view-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.view-head .seg, .panel-head .seg { flex: 0 1 auto; max-width: 100%; }
+.view-head .seg label, .panel-head .seg label { white-space: nowrap; padding-inline: 12px; }
+.mobile-only { display: inline-flex; }
+.kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.kpi { background: var(--panel); border-radius: var(--r-lg); padding: 16px 18px; display: grid; gap: 2px; min-width: 0; }
+.kpi-label { font-size: 13px; color: var(--text-2); }
+.kpi strong { font-size: 30px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.kpi-sub { font-size: 13px; color: var(--text-3); }
+.kpi[data-tone="alert"] strong { color: var(--warn); }
+.panels { display: grid; gap: 12px; margin-top: 12px; }
+.panel { background: var(--panel); border-radius: var(--r-lg); padding: 20px; min-width: 0; display: grid; gap: 16px; align-content: start; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.panel-note { font-size: 13px; color: var(--text-3); }
+.funnel { display: grid; gap: 14px; }
+.step { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
+.step-name { font-size: 14px; color: var(--text-2); }
+.step-value { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.step-rate { margin-left: 8px; font-size: 13px; font-weight: 500; color: var(--text-3); }
+.step-track { grid-column: 1 / -1; height: 10px; border-radius: 5px; background: rgb(255 255 255 / 0.06); overflow: hidden; }
+.step-bar { height: 100%; min-width: 2px; border-radius: 5px; background: var(--text); opacity: 0.85; }
+.step-bar[data-empty] { background: none; min-width: 0; }
+.plans { display: flex; height: 14px; gap: 2px; border-radius: 7px; overflow: hidden; background: rgb(255 255 255 / 0.06); }
+.plans span { min-width: 0; }
+.plan-free { background: rgb(255 255 255 / 0.28); }
+.plan-pro { background: rgb(255 255 255 / 0.6); }
+.plan-ultra { background: #fff; }
+.legend { display: grid; gap: 8px; font-size: 14px; }
+.legend div { display: flex; align-items: center; gap: 8px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.legend b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.facts { display: grid; gap: 8px; font-size: 14px; padding-top: 12px; box-shadow: 0 -1px 0 var(--line); }
+.facts div { display: flex; justify-content: space-between; gap: 12px; color: var(--text-2); }
+.facts b { color: var(--text); font-variant-numeric: tabular-nums; }
+.days { position: relative; }
+.days svg { display: block; width: 100%; height: 160px; overflow: visible; }
+.days rect.bar { fill: var(--text); opacity: 0.85; }
+.days rect.hit { fill: transparent; cursor: default; }
+.days rect.hit:hover + rect.bar, .days rect.hit:focus + rect.bar { opacity: 1; fill: #fff; }
+.days .base { stroke: var(--line-strong); stroke-width: 1; }
+.days-axis { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.days-tip { position: absolute; top: -6px; padding: 6px 10px; border-radius: 8px; background: var(--panel-raised); box-shadow: var(--shadow-pop); font-size: 13px; white-space: nowrap; pointer-events: none; translate: -50% -100%; }
+.days-total { font-size: 13px; color: var(--text-3); }
+.stack { display: grid; gap: 12px; }
+@media (min-width: 640px) {
+  .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .panels.two { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+@media (min-width: 960px) {
+  .shell { padding: 0 0 0 232px; }
+  .side { top: 0; right: auto; bottom: 0; width: 232px; padding: 24px 16px; flex-direction: column; gap: 28px; background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 1px 0 0 var(--line); }
+  .side .brand { display: inline-flex; padding: 0 8px; }
+  .side .side-foot { display: grid; gap: 4px; margin-top: auto; }
+  .tabs { flex: none; flex-direction: column; }
+  .tab { flex: none; min-height: 44px; grid-auto-flow: column; justify-content: start; justify-items: start; gap: 12px; padding: 0 12px; font-size: 15px; font-weight: 500; }
+  .tab .count { position: static; margin-left: auto; }
+  .wrap { padding: 36px 40px 56px; }
+  .mobile-only { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .tab { transition: none; } }
 .search { position: relative; margin-bottom: 12px; }
 .search .icon { position: absolute; left: 14px; top: 12px; color: var(--text-3); }
 .search input { padding-left: 42px; }
@@ -21,9 +85,6 @@ const styles = String.raw`
 .acc-row + .acc-row { box-shadow: 0 -1px 0 var(--line); }
 .acc-meta { grid-column: 1 / -1; display: flex; gap: 12px; font-size: 13px; color: var(--text-3); }
 @media (min-width: 760px) {
-  .topbar { padding: 0 32px; }
-  .wrap { padding: 32px; }
-  .stats { grid-template-columns: repeat(5, 1fr); }
   .acc-cols, .acc-row { display: grid; grid-template-columns: minmax(0, 2.4fr) 80px 70px 80px 70px minmax(0, 1fr) 20px; gap: 12px; align-items: center; }
   .acc-cols { padding: 10px 16px; font-size: 12px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; }
   .acc-meta { display: contents; }
@@ -55,13 +116,10 @@ const styles = String.raw`
 .drawer .addon-url { padding: 10px 12px; font-size: 13px; line-height: 1.4; color: var(--text-2); border-radius: 8px; background: rgb(0 0 0 / 0.25); overflow-wrap: anywhere; }
 .drawer .addon-url + .addon-url { margin-top: 8px; }
 .drawer .revoked .row-title { color: var(--text-2); }
-.topbar-actions { display: flex; gap: 8px; align-items: center; }
-.metrics-title { margin: 24px 0 10px; }
-#metrics-caption, #funnel-caption { margin: 8px 0 24px; }
-.downloads { display: grid; gap: 12px; margin-top: 32px; }
+.downloads { display: grid; gap: 12px; }
 .downloads .row { padding: 12px 14px; gap: 12px; align-items: center; }
 .downloads .row-title { font-size: 14px; overflow-wrap: anywhere; }
-.reports { display: grid; gap: 12px; margin-top: 32px; }
+.reports { display: grid; gap: 12px; }
 .reports .row { align-items: flex-start; gap: 12px; }
 .reports .report-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
 .reports .report-frames { margin-top: 6px; font-size: 12px; color: var(--text-3); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -102,30 +160,68 @@ const body = `
   </div>
 </main>
 
-<div id="console-screen" hidden>
-  <header class="topbar">
+<div id="console-screen" class="shell" hidden>
+  <nav class="side" aria-label="Sections">
     <span class="brand"><span class="brand-mark">P</span>Plaid <small>Admin</small></span>
-    <span class="topbar-actions"><button class="btn btn-sm btn-quiet" id="test-alert">Tester l’alerte de vente</button>
-    <button class="btn btn-sm btn-quiet" id="admin-logout">${icon('logout')}Quitter</button></span>
-  </header>
-  <main class="wrap">
-    <h1 class="title-xl">Comptes</h1>
-    <div class="stats" id="stats"></div>
-    <h2 class="title-md metrics-title">30 derniers jours</h2>
-    <div class="stats" id="metrics"></div>
-    <p class="faint" id="metrics-caption"></p>
-    <h2 class="title-md metrics-title">Parcours, 30 derniers jours</h2>
-    <div class="stats" id="funnel"></div>
-    <p class="faint" id="funnel-caption">Chaque étape est comptée une fois par appareil. Lectures en échec : aucune source n’a pu être lue.</p>
-    <label class="field search"><span class="sr-only">Rechercher</span>${icon('search')}<input id="search" type="search" placeholder="Rechercher par e-mail ou nom de foyer" autocomplete="off"></label>
-    <div class="list">
-      <div class="acc-cols"><span>Compte</span><span>Formule</span><span>Profils</span><span>Appareils</span><span>Ext.</span><span>Dernière activité</span><span></span></div>
-      <div id="accounts"></div>
+    <div class="tabs">
+      <button class="tab" data-tab="overview">${icon('chart')}<span>Aperçu</span></button>
+      <button class="tab" data-tab="accounts">${icon('users')}<span>Comptes</span></button>
+      <button class="tab" data-tab="reports">${icon('inbox')}<span>Signalements</span><span class="count" id="reports-count" hidden></span></button>
+      <button class="tab" data-tab="settings">${icon('gear')}<span>Réglages</span></button>
     </div>
-    <p class="faint" id="list-caption" style="margin-top:12px"></p>
+    <div class="side-foot"><button class="btn btn-sm btn-quiet" data-logout>${icon('logout')}Quitter</button></div>
+  </nav>
+  <main class="wrap">
+    <section data-view="overview" aria-labelledby="overview-title">
+      <div class="view-head">
+        <h1 class="title-xl" id="overview-title">Vue d’ensemble</h1>
+        <div class="seg" id="period" role="radiogroup" aria-label="Période">
+          <label><input type="radio" name="period" value="7">7 jours</label>
+          <label><input type="radio" name="period" value="30" checked>30 jours</label>
+          <label><input type="radio" name="period" value="90">90 jours</label>
+        </div>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <div class="panels two">
+        <section class="panel" aria-labelledby="funnel-title">
+          <div class="panel-head"><h2 class="title-md" id="funnel-title">Parcours</h2></div>
+          <div class="funnel" id="funnel"></div>
+          <p class="panel-note">Ouvertures et lectures : une fois par appareil, envoyées par les apps à partir de la prochaine version. Offres vues : chaque affichage compte.</p>
+        </section>
+        <section class="panel" aria-labelledby="plans-title">
+          <h2 class="title-md" id="plans-title">Formules</h2>
+          <div id="plans"></div>
+          <div class="facts" id="facts"></div>
+        </section>
+      </div>
+      <div class="panels">
+        <section class="panel" aria-labelledby="days-title">
+          <div class="panel-head">
+            <h2 class="title-md" id="days-title">Par jour</h2>
+            <div class="seg" id="day-metric" role="radiogroup" aria-label="Mesure affichée">
+              <label><input type="radio" name="day-metric" value="paywallViews" checked>Offres vues</label>
+              <label><input type="radio" name="day-metric" value="newAccounts">Comptes</label>
+              <label><input type="radio" name="day-metric" value="firstPlays">Lectures</label>
+              <label><input type="radio" name="day-metric" value="sales">Ventes</label>
+            </div>
+          </div>
+          <div class="days" id="days"></div>
+        </section>
+      </div>
+    </section>
 
-    <section class="card reports" aria-labelledby="reports-title">
-      <h2 class="title-md" id="reports-title">Signalements</h2>
+    <section data-view="accounts" aria-labelledby="accounts-title" hidden>
+      <div class="view-head"><h1 class="title-xl" id="accounts-title">Comptes</h1></div>
+      <label class="field search"><span class="sr-only">Rechercher</span>${icon('search')}<input id="search" type="search" placeholder="Rechercher par e-mail ou nom de foyer" autocomplete="off"></label>
+      <div class="list">
+        <div class="acc-cols"><span>Compte</span><span>Formule</span><span>Profils</span><span>Appareils</span><span>Ext.</span><span>Dernière activité</span><span></span></div>
+        <div id="accounts"></div>
+      </div>
+      <p class="faint" id="list-caption" style="margin-top:12px"></p>
+    </section>
+
+    <section data-view="reports" class="reports" aria-labelledby="reports-title" hidden>
+      <div class="view-head"><h1 class="title-xl" id="reports-title">Signalements</h1></div>
       <div class="seg" id="report-kinds" role="radiogroup" aria-label="Type de signalement">
         <label><input type="radio" name="report-kind" value="" checked>Tous</label>
         <label><input type="radio" name="report-kind" value="bug">Problèmes</label>
@@ -135,12 +231,23 @@ const body = `
       <div class="list" id="reports"></div>
     </section>
 
-    <section class="card downloads" aria-labelledby="downloads-title">
-      <h2 class="title-md" id="downloads-title">Téléchargements autorisés sur iPhone</h2>
-      <p class="muted">Seules les sources de ces extensions peuvent être enregistrées hors ligne. App Store : uniquement des contenus libres de droits ou dont vous détenez les droits.</p>
-      <div class="list" id="download-prefixes"></div>
-      <form class="inline-form" id="download-form"><label class="field"><span class="sr-only">Adresse de l’extension</span><input id="download-prefix" type="url" required placeholder="https://exemple.org/extension" class="mono"></label>
-      <button class="btn" type="submit">${icon('plus')}Autoriser</button></form>
+    <section data-view="settings" aria-labelledby="settings-title" hidden>
+      <div class="view-head"><h1 class="title-xl" id="settings-title">Réglages</h1></div>
+      <div class="stack">
+        <section class="card downloads" aria-labelledby="downloads-title">
+          <h2 class="title-md" id="downloads-title">Téléchargements autorisés sur iPhone</h2>
+          <p class="muted">Seules les sources de ces extensions peuvent être enregistrées hors ligne. App Store : uniquement des contenus libres de droits ou dont vous détenez les droits.</p>
+          <div class="list" id="download-prefixes"></div>
+          <form class="inline-form" id="download-form"><label class="field"><span class="sr-only">Adresse de l’extension</span><input id="download-prefix" type="url" required placeholder="https://exemple.org/extension" class="mono"></label>
+          <button class="btn" type="submit">${icon('plus')}Autoriser</button></form>
+        </section>
+        <section class="card downloads" aria-labelledby="alerts-title">
+          <h2 class="title-md" id="alerts-title">Alertes</h2>
+          <p class="muted">Ventes, signalements et plantages arrivent dans votre canal de discussion.</p>
+          <div><button class="btn" id="test-alert">Envoyer un exemple de vente</button></div>
+        </section>
+        <div class="mobile-only"><button class="btn btn-quiet" data-logout>${icon('logout')}Quitter</button></div>
+      </div>
     </section>
   </main>
 </div>
@@ -153,7 +260,7 @@ const body = `
 
 const script = String.raw`
 var TOKEN_KEY = 'plaid_admin_token';
-var state = { token: null, detail: null, query: '' };
+var state = { token: null, detail: null, query: '', metrics: null, totals: null };
 
 function readToken() { try { return sessionStorage.getItem(TOKEN_KEY); } catch (_) { return null; } }
 function storeToken(token) {
@@ -179,9 +286,26 @@ function showLogin(message) {
   $('#login-error').textContent = message || '';
   $('#admin-password').focus();
 }
+var TABS = ['overview', 'accounts', 'reports', 'settings'];
+function showTab(name) {
+  if (TABS.indexOf(name) < 0) name = 'overview';
+  document.querySelectorAll('[data-view]').forEach(function (view) { view.hidden = view.dataset.view !== name; });
+  document.querySelectorAll('[data-tab]').forEach(function (tab) {
+    if (tab.dataset.tab === name) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
+  });
+  if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
+  window.scrollTo(0, 0);
+}
+document.querySelector('.tabs').addEventListener('click', function (e) {
+  var tab = e.target.closest('[data-tab]');
+  if (tab) showTab(tab.dataset.tab);
+});
+window.addEventListener('hashchange', function () { showTab(location.hash.slice(1)); });
+
 function showConsole() {
   $('#login-screen').hidden = true;
   $('#console-screen').hidden = false;
+  showTab(location.hash.slice(1));
   loadAccounts();
   loadMetrics();
   loadReports();
@@ -199,7 +323,7 @@ $('#login-form').addEventListener('submit', function (e) {
     });
   });
 });
-$('#admin-logout').addEventListener('click', function () { showLogin(); });
+document.querySelectorAll('[data-logout]').forEach(function (b) { b.addEventListener('click', function () { showLogin(); }); });
 
 function renderDownloads(prefixes) {
   $('#download-prefixes').innerHTML = prefixes.length ? prefixes.map(function (p) {
@@ -207,19 +331,99 @@ function renderDownloads(prefixes) {
       '<button class="btn btn-sm btn-quiet" data-disallow="' + esc(p) + '">Retirer</button></div>';
   }).join('') : '<p class="empty">Aucune extension : le bouton Télécharger est masqué partout.</p>';
 }
+/* ---------- Overview ---------- */
+var DAY_LABELS = { paywallViews: 'offres vues', newAccounts: 'comptes créés', firstPlays: 'premières lectures', sales: 'ventes' };
+function kpi(label, value, sub, tone) {
+  return '<div class="kpi"' + (tone ? ' data-tone="' + tone + '"' : '') + '><span class="kpi-label">' + label + '</span><strong>' + value + '</strong><span class="kpi-sub">' + sub + '</span></div>';
+}
+function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+function shortDay(iso) { var p = iso.split('-'); return Number(p[2]) + '/' + Number(p[1]); }
+
+function renderOverview() {
+  var m = state.metrics, t = state.totals;
+  if (!m || !t) return;
+  var paying = t.pro + t.ultra;
+  $('#kpis').innerHTML =
+    kpi('Comptes', t.accounts, '+' + m.newAccounts + ' sur ' + m.days + ' jours') +
+    kpi('Abonnés', paying, t.accounts ? Math.round(paying / t.accounts * 100) + ' % des comptes' : 'aucun compte') +
+    kpi('Ventes', m.sales, plural(m.trials, 'essai en cours', 'essais en cours')) +
+    kpi('À traiter', m.newReports, plural(m.playFailures, 'lecture en échec', 'lectures en échec'), m.newReports ? 'alert' : '');
+
+  // Each rate names its base: only steps counted the same way are compared (an install, an account).
+  var steps = [
+    ['Premières ouvertures', m.firstOpens],
+    ['Comptes créés', m.newAccounts, m.firstOpens, 'des ouvertures'],
+    ['Premières lectures', m.firstPlays, m.firstOpens, 'des ouvertures'],
+    ['Offres vues', m.paywallViews],
+    ['Essais gratuits', m.trials, m.newAccounts, 'des comptes créés'],
+    ['Ventes', m.sales, m.newAccounts, 'des comptes créés']];
+  var top = Math.max.apply(null, steps.map(function (s) { return s[1]; }));
+  $('#funnel').innerHTML = steps.map(function (step) {
+    // Above 100 % the base is incomplete (installs from before the count started): no rate rather than a wrong one.
+    var rate = step[2] && step[1] <= step[2] ? '<span class="step-rate">' + Math.round(step[1] / step[2] * 100) + ' % ' + step[3] + '</span>' : '';
+    var bar = step[1] ? '<div class="step-bar" style="width:' + (step[1] / top * 100) + '%"></div>' : '<div class="step-bar" data-empty></div>';
+    return '<div class="step"><span class="step-name">' + step[0] + '</span><span class="step-value">' + step[1] + rate + '</span><div class="step-track">' + bar + '</div></div>';
+  }).join('');
+
+  var plans = [['Free', t.free, 'plan-free'], ['Pro', t.pro, 'plan-pro'], ['Ultra', t.ultra, 'plan-ultra']];
+  $('#plans').innerHTML = (t.accounts ? '<div class="plans" role="img" aria-label="Répartition des formules">' + plans.map(function (p) {
+    return p[1] ? '<span class="' + p[2] + '" style="flex:' + p[1] + '"></span>' : '';
+  }).join('') + '</div>' : '') + '<div class="legend" style="margin-top:14px">' + plans.map(function (p) {
+    return '<div><i class="' + p[2] + '"></i>' + p[0] + '<b>' + p[1] + '</b></div>';
+  }).join('') + '</div>';
+  var pct = function (v) { return v == null ? '—' : v + ' %'; };
+  $('#facts').innerHTML = '<div>Appareils connectés<b>' + t.devices + '</b></div>' +
+    '<div>Part de Pro dans les ventes<b>' + pct(m.proSharePercent) + '</b></div>' +
+    '<div>Paiements web lancés<b>' + m.checkoutsStarted + '</b></div>' +
+    '<div>Bloqués par une limite<b>' + m.limitKicks + '</b></div>' +
+    '<div>Achats de test<b>' + m.testSales + '</b></div>';
+  renderDays();
+}
+
+function renderDays() {
+  var m = state.metrics;
+  if (!m) return;
+  var key = document.querySelector('input[name="day-metric"]:checked').value;
+  var days = m.daily, values = days.map(function (d) { return d[key]; });
+  var top = Math.max.apply(null, values), total = values.reduce(function (a, b) { return a + b; }, 0);
+  if (!total) { $('#days').innerHTML = '<p class="empty">Aucune donnée sur ' + m.days + ' jours pour « ' + DAY_LABELS[key] + ' ».</p>'; return; }
+  var W = 600, H = 160, slot = W / days.length, gap = Math.min(2, slot * 0.2);
+  var bars = days.map(function (d, i) {
+    var h = d[key] ? Math.max(3, d[key] / top * (H - 8)) : 0, x = i * slot;
+    return '<rect class="hit" tabindex="0" x="' + x + '" y="0" width="' + slot + '" height="' + H + '" data-i="' + i + '" aria-label="' + shortDay(d.day) + ' : ' + d[key] + ' ' + DAY_LABELS[key] + '"></rect>' +
+      '<rect class="bar" x="' + (x + gap / 2) + '" y="' + (H - h) + '" width="' + Math.max(1, slot - gap) + '" height="' + h + '" rx="' + Math.min(3, (slot - gap) / 2) + '"></rect>';
+  }).join('');
+  $('#days').innerHTML = '<div class="days-total">' + total + ' ' + DAY_LABELS[key] + ' · maximum ' + top + ' en un jour</div>' +
+    '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="group" aria-label="' + DAY_LABELS[key] + ' par jour">' + bars +
+    '<line class="base" x1="0" y1="' + H + '" x2="' + W + '" y2="' + H + '"></line></svg>' +
+    '<div class="days-axis"><span>' + shortDay(days[0].day) + '</span><span>' + shortDay(days[Math.floor(days.length / 2)].day) + '</span><span>' + shortDay(days[days.length - 1].day) + '</span></div>' +
+    '<div class="days-tip" hidden></div>';
+}
+function showDayTip(e) {
+  var hit = e.target.closest ? e.target.closest('rect.hit') : null, tip = document.querySelector('.days-tip');
+  if (!tip) return;
+  if (!hit) { tip.hidden = true; return; }
+  var box = hit.getBoundingClientRect(), host = $('#days').getBoundingClientRect();
+  tip.textContent = hit.getAttribute('aria-label');
+  tip.hidden = false;
+  var half = tip.offsetWidth / 2;
+  tip.style.left = Math.min(host.width - half, Math.max(half, box.left + box.width / 2 - host.left)) + 'px';
+  tip.style.top = (document.querySelector('.days svg').getBoundingClientRect().top - host.top) + 'px';
+}
+['mouseover', 'focusin', 'click'].forEach(function (type) { $('#days').addEventListener(type, showDayTip); });
+$('#days').addEventListener('mouseleave', function () { var tip = document.querySelector('.days-tip'); if (tip) tip.hidden = true; });
+$('#day-metric').addEventListener('change', renderDays);
+$('#period').addEventListener('change', function () { loadMetrics(); });
+
 function loadMetrics() {
-  return admin('/api/admin/metrics?days=30').then(function (res) {
+  var days = document.querySelector('input[name="period"]:checked').value;
+  return admin('/api/admin/metrics?days=' + days).then(function (res) {
     if (!res.ok) return;
-    var m = res.data;
-    var pct = function (v) { return v == null ? '—' : v + ' %'; };
-    $('#metrics').innerHTML = stat('Nouveaux comptes', m.newAccounts) + stat('Offres vues (apps)', m.paywallViews) + stat('Ventes réelles', m.sales) +
-      stat('Conversion', pct(m.conversionPercent)) + stat('Part de Pro', pct(m.proSharePercent)) +
-      stat('Essais gratuits', m.trials) + stat('Paiements web lancés', m.checkoutsStarted) + stat('Bloqués par une limite', m.limitKicks);
-    $('#funnel').innerHTML = stat('Premières ouvertures', m.firstOpens) + stat('Nouveaux comptes', m.newAccounts) +
-      stat('Premières lectures', m.firstPlays) + stat('Ouverture → lecture', pct(m.firstPlayPercent)) +
-      stat('Offres vues', m.paywallViews) + stat('Essais gratuits', m.trials) + stat('Ventes réelles', m.sales) +
-      stat('Lectures en échec', m.playFailures);
-    $('#metrics-caption').textContent = 'Ventes sans les essais en cours. Conversion : comptes payants sur nouveaux comptes. Achats de test à part : ' + m.testSales + '.';
+    state.metrics = res.data;
+    var count = $('#reports-count');
+    count.hidden = !res.data.newReports;
+    count.textContent = res.data.newReports;
+    renderOverview();
   });
 }
 var REPORT_KINDS = { bug: 'Problème', idea: 'Idée', crash: 'Plantage' };
@@ -251,6 +455,7 @@ $('#reports').addEventListener('change', function (e) {
   admin('/api/admin/report/status', { body: { id: Number(select.dataset.report), status: select.value } }).then(function (res) {
     if (!res.ok) { toast(res.data.error || 'Action impossible.', 'error'); }
     loadReports();
+    loadMetrics();
   });
 });
 function loadDownloads() {
@@ -288,13 +493,11 @@ $('#test-alert').addEventListener('click', function (e) {
 });
 
 /* ---------- List ---------- */
-function stat(label, value) { return '<div class="stat"><span class="faint">' + label + '</span><strong>' + value + '</strong></div>'; }
-
 function loadAccounts() {
   return admin('/api/admin/accounts?q=' + encodeURIComponent(state.query)).then(function (res) {
     if (!res.ok) return;
     var t = res.data.totals;
-    $('#stats').innerHTML = stat('Comptes', t.accounts) + stat('Free', t.free) + stat('Pro', t.pro) + stat('Ultra', t.ultra) + stat('Appareils actifs', t.devices);
+    if (!state.query) { state.totals = t; renderOverview(); }
     var accounts = res.data.accounts;
     $('#accounts').innerHTML = accounts.length ? accounts.map(function (a) {
       return '<button class="row-button acc-row" data-account="' + esc(a.id) + '">' +
