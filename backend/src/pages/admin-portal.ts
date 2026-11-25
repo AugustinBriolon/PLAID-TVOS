@@ -3,7 +3,7 @@
  * The admin token lives in sessionStorage: closing the tab ends the admin session.
  */
 
-import { renderPage, icon } from './ui-kit.ts';
+import { renderPage, icon, brandMark } from './ui-kit.ts';
 
 const styles = String.raw`
 .auth { min-height: 100dvh; display: grid; place-items: center; padding: 32px 16px; }
@@ -149,7 +149,7 @@ const styles = String.raw`
 const body = `
 <main id="login-screen" class="auth" hidden>
   <div class="auth-card">
-    <span class="brand"><span class="brand-mark">P</span>Plaid <small>Admin</small></span>
+    <span class="brand">${brandMark}Plaid <small>Admin</small></span>
     <div><h1 class="title-xl">Administration</h1><p class="muted">Accès réservé à l’opérateur du service.</p></div>
     <form id="login-form" class="form-stack">
       <input type="text" autocomplete="username" value="admin" hidden>
@@ -162,7 +162,7 @@ const body = `
 
 <div id="console-screen" class="shell" hidden>
   <nav class="side" aria-label="Sections">
-    <span class="brand"><span class="brand-mark">P</span>Plaid <small>Admin</small></span>
+    <span class="brand">${brandMark}Plaid <small>Admin</small></span>
     <div class="tabs">
       <button class="tab" data-tab="overview">${icon('chart')}<span>Aperçu</span></button>
       <button class="tab" data-tab="accounts">${icon('users')}<span>Comptes</span></button>

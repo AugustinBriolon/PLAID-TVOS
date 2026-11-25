@@ -6,6 +6,18 @@
  * Client code lives in `String.raw` blocks: no backticks and no `${` inside them.
  */
 
+/**
+ * The app icon (ADR 0029), same geometry as `scripts/generate-brand-assets.swift`: a television crossed by one red
+ * thread on near-black. Inline SVG so every page and the tab icon share it without an image request.
+ */
+const BRAND_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#0b0b0c"/>' +
+  '<rect x="24" y="30" width="52" height="36" rx="9" fill="none" stroke="#fff" stroke-width="4"/><rect x="38" y="74" width="24" height="4" rx="2" fill="#fff"/>' +
+  '<rect x="13" y="44.5" width="74" height="8" rx="4" fill="#0b0b0c"/><rect x="14" y="46" width="72" height="5" rx="2.5" fill="#e50914"/></svg>';
+/** The mark beside the product name in a page header. */
+export const brandMark = `<span class="brand-mark" aria-hidden="true">${BRAND_SVG}</span>`;
+/** `<link>` for the browser tab. */
+export const faviconLink = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(BRAND_SVG)}">`;
+
 export const ICONS: Record<string, string> = {
   home: '<path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h13V9"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.5 3.5 5.2"/>',
@@ -92,7 +104,8 @@ a { color: inherit; }
 
 /* Brand */
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -0.01em; text-decoration: none; }
-.brand-mark { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; font-size: 15px; font-weight: 800; color: #fff; }
+.brand-mark { width: 30px; height: 30px; flex: none; display: block; border-radius: 8px; box-shadow: 0 0 0 1px var(--line-strong); overflow: hidden; }
+.brand-mark svg { display: block; width: 100%; height: 100%; }
 .brand small { font-weight: 500; color: var(--text-3); font-size: 14px; }
 
 /* Buttons */
@@ -454,6 +467,7 @@ export function renderPage(options: { title: string; styles?: string; body: stri
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#141414">
 <meta name="robots" content="noindex">
+${faviconLink}
 <title>${options.title}</title>
 <style>${styles}${options.styles || ''}</style>
 </head>

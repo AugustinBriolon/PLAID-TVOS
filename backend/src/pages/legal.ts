@@ -1,5 +1,7 @@
 /** Static legal HTML pages — same material language as the foyer portal. */
 
+import { brandMark, faviconLink } from './ui-kit.ts';
+
 const shell = (title: string, body: string) => `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -7,6 +9,7 @@ const shell = (title: string, body: string) => `<!DOCTYPE html>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#141414">
   <title>${title} — Plaid</title>
+  ${faviconLink}
   <style>
     :root {
       --canvas: #141414;
@@ -34,8 +37,10 @@ const shell = (title: string, body: string) => `<!DOCTYPE html>
     }
     .brand {
       font-size: 18px; font-weight: 800; letter-spacing: -0.02em; color: var(--text);
-      text-decoration: none;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 10px;
     }
+    .brand-mark { width: 30px; height: 30px; flex: none; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--border); }
+    .brand-mark svg { display: block; width: 100%; height: 100%; }
     .back {
       height: 36px; padding: 0 14px; border-radius: 999px;
       border: 1px solid var(--border); background: rgba(255,255,255,.08);
@@ -95,7 +100,7 @@ const shell = (title: string, body: string) => `<!DOCTYPE html>
 <body>
   <div class="wrap">
     <div class="top">
-      <a class="brand" href="/">Plaid</a>
+      <a class="brand" href="/">${brandMark}Plaid</a>
       <a class="back" href="/">Espace compte</a>
     </div>
     ${body}

@@ -1229,3 +1229,12 @@ test('reports: deleting the account keeps its reports without the account', asyn
   assert.equal(list[0].accountId, null);
   assert.equal(list[0].replyTo, null);
 });
+
+test('every page shows the app icon and sets it as the tab icon', async () => {
+  for (const path of ['/', '/admin', '/support', '/privacy']) {
+    const html = await (await worker.fetch(new Request(`https://plaid.test${path}`), env)).text();
+    assert.ok(html.includes('class="brand-mark"'), `${path} has the mark`);
+    assert.ok(html.includes('<link rel="icon" type="image/svg+xml"'), `${path} has a tab icon`);
+    assert.ok(!html.includes('<span class="brand-mark">P</span>'), `${path} no longer shows the letter`);
+  }
+});

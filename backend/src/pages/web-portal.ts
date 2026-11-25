@@ -3,7 +3,7 @@
  * Mobile-first: most visits start from a phone scanning the TV.
  */
 
-import { renderPage, icon } from './ui-kit.ts';
+import { renderPage, icon, brandMark } from './ui-kit.ts';
 
 /** Only a well-formed pairing code ever reaches the page script. */
 export function sanitizePairCode(raw: string): string {
@@ -142,7 +142,7 @@ const body = `
 <main id="auth-screen" class="auth" hidden>
   <div class="auth-card">
     <header>
-      <span class="brand"><span class="brand-mark">P</span>Plaid</span>
+      <span class="brand">${brandMark}Plaid</span>
       <div>
         <h1 id="auth-title" class="title-xl">Connexion</h1>
         <p class="muted">Gérez votre foyer, vos profils et vos Apple TV.</p>
@@ -165,7 +165,7 @@ const body = `
 
 <div id="app-screen" hidden>
   <header class="topbar">
-    <span class="brand"><span class="brand-mark">P</span><span id="household-name">Plaid</span></span>
+    <span class="brand">${brandMark}<span id="household-name">Plaid</span></span>
     <span id="plan-badge"></span>
   </header>
   <div class="shell">
