@@ -136,13 +136,18 @@ extension MobileHomeView {
 private struct MobileBillboard: View {
     let item: MediaItem
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
-    static func height(regular: Bool) -> CGFloat { regular ? 420 : 520 }
+    /// A short screen in landscape (iPhone, iPhone Duo closed): the 520 pt poster filled it and cut the logo off.
+    static func height(regular: Bool, short: Bool) -> CGFloat { short ? 280 : regular ? 420 : 520 }
 
     var body: some View {
-        // Phone: upright poster. iPad: wide backdrop so the first viewport uses the tablet width.
-        let height = Self.height(regular: sizeClass == .regular)
-        let url = sizeClass == .regular ? (item.backgroundURL ?? item.posterURL) : (item.posterURL ?? item.backgroundURL)
+        // Phone in portrait: upright poster. Wider screens (iPad, landscape): wide backdrop, so the first view shows
+        // the rows below it too.
+        let short = verticalSizeClass == .compact
+        let height = Self.height(regular: sizeClass == .regular, short: short)
+        let wide = sizeClass == .regular || short
+        let url = wide ? (item.backgroundURL ?? item.posterURL) : (item.posterURL ?? item.backgroundURL)
         Color.clear
             .frame(height: height)
             .overlay { RemoteImage(url: url, maxPixel: 1600) }
@@ -307,10 +312,11 @@ struct MobilePoster: View {
 /// The billboard's place while the catalog loads: same height, so nothing below it moves when it arrives.
 private struct MobileBillboardSkeleton: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         Theme.Palette.surface
-            .frame(height: MobileBillboard.height(regular: sizeClass == .regular))
+            .frame(height: MobileBillboard.height(regular: sizeClass == .regular, short: verticalSizeClass == .compact))
             .accessibilityElement()
             .accessibilityLabel("Chargement du catalogue")
     }
