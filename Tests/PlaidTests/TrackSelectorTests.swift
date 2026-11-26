@@ -97,6 +97,10 @@ struct TrackDisplayTests {
         ("European - [Spanish]", "Espagnol"),
         ("Forced - [French]", "Français · Forcés"),
         ("Track 4", "Piste 4"),
+        ("Castellano - [Spanish]", "Espagnol (Espagne)"),
+        ("Latino - [Spanish]", "Espagnol (Amérique latine)"),
+        ("[Deutsch]", "Allemand"),
+        ("[Português]", "Portugais"),
         ("Stereo", "Stereo"),
     ])
     func keepsTheLanguageAndWhatMatters(raw: String, expected: String) {
@@ -112,6 +116,32 @@ struct TrackDisplayTests {
             MediaTrack(id: 5, name: "Track 5 - [German]"),
         ])
         #expect(titles == [1: "Français · DTS-HD", 2: "Français · AC3", 3: "Anglais (VO)", 4: "Allemand · Piste 1", 5: "Allemand · Piste 2"])
+    }
+
+    @Test func subtitlesAreToldApartByPictureOrTextAndAPlainOneKeepsItsTitle() {
+        let titles = TrackDisplay.titles(for: [
+            MediaTrack(id: 1, name: "PGS - [French]"),
+            MediaTrack(id: 2, name: "SRT - [French]"),
+            MediaTrack(id: 3, name: "[French]"),
+        ])
+        #expect(titles == [1: "Français · Image", 2: "Français · Texte", 3: "Français"])
+    }
+
+    @Test func aFlagFollowsTheVariantAndUnknownLanguagesGetNone() {
+        #expect(TrackDisplay.flag(forTitle: "Français · Image") == "🇫🇷")
+        #expect(TrackDisplay.flag(forTitle: "Français (Québec)") == "🇨🇦")
+        #expect(TrackDisplay.flag(forTitle: "Espagnol (Amérique latine)") == "🇲🇽")
+        #expect(TrackDisplay.flag(forTitle: "Indonésien") == nil)
+        #expect(TrackDisplay.flag(forTitle: "Désactivés") == nil)
+    }
+
+    @Test func frenchComesFirstThenEachLanguageTogether() {
+        let ordered = TrackDisplay.ordered([
+            MediaTrack(id: 1, name: "[English]"), MediaTrack(id: 2, name: "Forced - [French]"),
+            MediaTrack(id: 3, name: "Track 9"), MediaTrack(id: 4, name: "SDH - [English]"),
+            MediaTrack(id: 5, name: "[German]"), MediaTrack(id: 6, name: "[French]"),
+        ])
+        #expect(ordered.map(\.id) == [2, 6, 1, 4, 5, 3])
     }
 
     @Test func neverReturnsAnEmptyTitle() {

@@ -33,11 +33,16 @@ enum TrackDisplay {
         "ukrainian": "Ukrainien", "ukr": "Ukrainien", "uk": "Ukrainien",
     ]
 
-    /// Language names as files write them in French, so « Français (VFF) » is read as French.
+    /// Language names as files write them in French, or in the language itself (« [Deutsch] »), so « Français (VFF) »
+    /// is read as French.
     private static let frenchNames: [String: String] = [
         "français": "Français", "francais": "Français", "vff": "Français", "vf": "Français", "vfq": "Français",
         "anglais": "Anglais", "espagnol": "Espagnol", "allemand": "Allemand", "italien": "Italien", "japonais": "Japonais",
         "portugais": "Portugais", "néerlandais": "Néerlandais", "coréen": "Coréen", "chinois": "Chinois", "russe": "Russe",
+        "deutsch": "Allemand", "italiano": "Italien", "español": "Espagnol", "espanol": "Espagnol",
+        "castellano": "Espagnol", "português": "Portugais", "portugues": "Portugais", "nederlands": "Néerlandais",
+        "svenska": "Suédois", "dansk": "Danois", "norsk": "Norvégien", "suomi": "Finnois", "polski": "Polonais",
+        "čeština": "Tchèque", "magyar": "Hongrois", "русский": "Russe", "日本語": "Japonais", "한국어": "Coréen",
     ]
 
     /// Traduit un code ISO ou nom anglais de langue en libellé français propre.
@@ -61,6 +66,10 @@ enum TrackDisplay {
         var title = language
         if has(lower, #"\bvfq\b|qu[ée]b|canad"#) {
             title += " (Québec)"
+        } else if language == "Espagnol", has(lower, #"latino|latam|am[ée]rica|m[ée]xic"#) {
+            title += " (Amérique latine)"
+        } else if language == "Espagnol", has(lower, #"castellano|castilian|españa|espana|spain"#) {
+            title += " (Espagne)"
         } else if has(lower, #"\bvo\b|\bvost|original"#) {
             title += " (VO)"
         }
@@ -74,19 +83,57 @@ enum TrackDisplay {
         return ([title] + found).joined(separator: " · ")
     }
 
-    /// Titles for a whole list: two tracks with the same title are told apart by their format, else by number.
+    /// Titles for a whole list: two tracks with the same title are told apart by their format, else by number. A single
+    /// track left without a format of its own keeps the plain title (« Français » beside « Français · Image »).
     static func titles(for tracks: [MediaTrack]) -> [Int32: String] {
         let base = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, title($0.name)) })
         let counts = Dictionary(grouping: tracks, by: { base[$0.id] ?? "" })
         var result = base
         for (shared, group) in counts where group.count > 1 {
             let formats = group.map { format(in: $0.name) }
-            let distinct = formats.allSatisfy { $0 != nil } && Set(formats.compactMap { $0 }).count == group.count
+            let unique = formats.map { format in format.flatMap { formats.filter { $0 == format }.count == 1 ? $0 : nil } }
+            let unlabeled = unique.filter { $0 == nil }.count
             for (index, track) in group.enumerated() {
-                result[track.id] = "\(shared) · " + (distinct ? formats[index]! : "Piste \(index + 1)")
+                if let format = unique[index] {
+                    result[track.id] = "\(shared) · \(format)"
+                } else if unlabeled > 1 {
+                    result[track.id] = "\(shared) · Piste \(index + 1)"
+                }
             }
         }
         return result
+    }
+
+    private static let flags: [String: String] = [
+        "Français": "🇫🇷", "Anglais": "🇬🇧", "Espagnol": "🇪🇸", "Allemand": "🇩🇪", "Italien": "🇮🇹", "Portugais": "🇵🇹",
+        "Japonais": "🇯🇵", "Coréen": "🇰🇷", "Néerlandais": "🇳🇱", "Polonais": "🇵🇱", "Russe": "🇷🇺", "Arabe": "🇸🇦",
+        "Chinois": "🇨🇳", "Turc": "🇹🇷", "Suédois": "🇸🇪", "Norvégien": "🇳🇴", "Danois": "🇩🇰", "Finnois": "🇫🇮",
+        "Grec": "🇬🇷", "Tchèque": "🇨🇿", "Hongrois": "🇭🇺", "Roumain": "🇷🇴", "Hindi": "🇮🇳", "Thaï": "🇹🇭",
+        "Vietnamien": "🇻🇳", "Hébreu": "🇮🇱", "Ukrainien": "🇺🇦",
+    ]
+
+    /// A flag that reads faster than the language name in a long list (owner's request). A language is not a country:
+    /// the variant decides when the title names one (Québec 🇨🇦, Amérique latine 🇲🇽); unknown languages get none.
+    static func flag(forTitle title: String) -> String? {
+        if title.contains("(Québec)") { return "🇨🇦" }
+        if title.contains("(Amérique latine)") { return "🇲🇽" }
+        let language = title.components(separatedBy: CharacterSet(charactersIn: " ·(")).first ?? title
+        return flags[language]
+    }
+
+    /// Display order: French first, then each language together in the order the file first lists it; tracks with
+    /// no known language last. Stable inside a language.
+    static func ordered(_ tracks: [MediaTrack]) -> [MediaTrack] {
+        let languages = tracks.map { language(in: $0.name) }
+        var firstSeen: [String: Int] = [:]
+        for (index, language) in languages.enumerated() where language != nil && firstSeen[language!] == nil {
+            firstSeen[language!] = index
+        }
+        func rank(_ index: Int) -> (Int, Int, Int) {
+            guard let language = languages[index] else { return (2, 0, index) }
+            return (language == "Français" ? 0 : 1, firstSeen[language] ?? 0, index)
+        }
+        return tracks.indices.sorted { rank($0) < rank($1) }.map { tracks[$0] }
     }
 
     private static func language(in name: String) -> String? {
@@ -110,7 +157,8 @@ enum TrackDisplay {
         let formats: [(pattern: String, label: String)] = [
             (#"truehd"#, "TrueHD"), (#"dts[- ]?hd"#, "DTS-HD"), (#"\bdts\b"#, "DTS"), (#"e-?ac-?3|dd\+|digital plus"#, "E-AC3"),
             (#"\bac-?3\b|dolby digital"#, "AC3"), (#"\baac\b"#, "AAC"), (#"\bopus\b"#, "Opus"), (#"\bflac\b"#, "FLAC"),
-            (#"\bpgs\b"#, "PGS"), (#"\bsrt\b"#, "SRT"), (#"\bass\b|\bssa\b"#, "ASS"),
+            // Subtitles: what the viewer sees, not the codec. A picture (PGS, VobSub) cannot be restyled; text can.
+            (#"\bpgs\b|\bsup\b|vobsub"#, "Image"), (#"\bsrt\b|subrip|\bass\b|\bssa\b|\btext\b"#, "Texte"),
         ]
         let lower = name.lowercased()
         return formats.first { has(lower, $0.pattern) }?.label

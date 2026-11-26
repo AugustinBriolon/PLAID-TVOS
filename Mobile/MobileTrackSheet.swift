@@ -37,15 +37,19 @@ struct MobileTrackSheet: View {
     }
 
     private func rows(_ tracks: [MediaTrack], selected: Int32, choose: @escaping (Int32) -> Void) -> some View {
+        // Titles over the file's order, as the player remembers them; shown grouped by language.
         let titles = TrackDisplay.titles(for: tracks)
-        return ForEach(tracks) { track in
+        return ForEach(TrackDisplay.ordered(tracks)) { track in
             row(titles[track.id] ?? track.name, isSelected: track.id == selected) { choose(track.id) }
         }
     }
 
     private func row(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack {
+            HStack(spacing: Theme.Spacing.xs) {
+                // Same width with or without a flag, so the names line up.
+                Text(TrackDisplay.flag(forTitle: title) ?? "").frame(width: 28, alignment: .leading)
+                    .accessibilityHidden(true)
                 // Wraps: the end of a track name (« · Piste 2 », « Malentendants ») is what tells two apart.
                 Text(title).lineLimit(2)
                 Spacer(minLength: Theme.Spacing.xs)
