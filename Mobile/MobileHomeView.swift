@@ -75,9 +75,13 @@ struct MobileHomeView: View {
                     Button {
                         showsProfiles = true
                     } label: {
-                        ProfileAvatarView(avatar: profiles.active.avatar, size: 28)
+                        // A title with the picture: iPhone Duo shows it in overflow menus and expanded bars (HIG).
+                        Label {
+                            Text("Profils")
+                        } icon: {
+                            ProfileAvatarView(avatar: profiles.active.avatar, size: 28)
+                        }
                     }
-                    .accessibilityLabel("Profils")
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {

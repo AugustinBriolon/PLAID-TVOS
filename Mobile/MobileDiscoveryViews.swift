@@ -183,7 +183,7 @@ struct MobileHubCatalogView: View {
                     .font(.subheadline)
                     .foregroundStyle(Theme.Palette.textSecondary)
                     .padding(.horizontal, Theme.Spacing.m)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeClass == .regular ? 140 : 104), spacing: Theme.Spacing.s)], spacing: Theme.Spacing.s) {
+                EvenColumnGrid(minimum: sizeClass == .regular ? 140 : 104) {
                     ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                         PosterLink(item: item, context: "hub-\(model.hub.id)") {
                             RemoteImage(url: item.posterURL, maxPixel: Theme.Card.posterPixel)

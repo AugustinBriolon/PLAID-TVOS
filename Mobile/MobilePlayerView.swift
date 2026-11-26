@@ -14,6 +14,8 @@ struct MobilePlayerView: View {
     /// The system AirPlay menu is open: the controls must stay, or its button leaves and the menu closes with it.
     @State private var airPlayOpen = false
     @State private var controlsVisible = true
+    /// iPhone Duo partially folded: the controls have their own half and stay on screen.
+    @State private var isFolded = false
     @State private var lastInteraction = Date()
     /// Position under the finger while the slider is dragged; the engine seeks once on release.
     @State private var scrubPosition: Double?
@@ -30,49 +32,16 @@ struct MobilePlayerView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let controller {
-                // VLC's UIView eats touches: never attach gestures to the video surface itself.
-                MobileVideoSurface(video: controller.engine.videoView, isOnTV: externalDisplay.isActive)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                if let castName = controller.engine.castName ?? externalDisplay.screenName {
-                    Label("Lecture sur \(castName)", systemImage: "tv")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                        .allowsHitTesting(false)
-                } else if let soundName = externalDisplay.soundName {
-                    // AirPlay from a libVLC player carries the sound only: say where the picture comes from.
-                    VStack(spacing: Theme.Spacing.xs) {
-                        Label("Son sur \(soundName)", systemImage: "airplayaudio")
-                            .font(.headline)
-                        Text("Image : Centre de contrôle → Recopie de l'écran")
-                            .font(.caption)
-                    }
-                    .foregroundStyle(Theme.Palette.textSecondary)
-                    .padding(.top, 120)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .allowsHitTesting(false)
+                // iPhone Duo partially folded: the picture on one side of the fold, the controls on the other.
+                FoldAwareOverlay {
+                    picture(controller)
+                } secondary: {
+                    chrome(controller)
                 }
-
-                // Always above the video so a tap can show controls again after they hide. The outer thirds also take
-                // a double tap to skip 10 s; the middle stays single-tap only, so it answers without the double-tap wait.
-                HStack(spacing: 0) {
-                    skipZone(-10, engine: controller.engine)
-                    Color.clear.contentShape(Rectangle()).onTapGesture { toggleControls() }
-                    skipZone(10, engine: controller.engine)
+                .onFoldChange { folded in
+                    isFolded = folded
+                    if folded { interact() }
                 }
-                .ignoresSafeArea()
-                .sensoryFeedback(.impact(weight: .light), trigger: skipCount)
-                .accessibilityHidden(true) // VoiceOver has the two 10 s buttons.
-
-                if controller.engine.phase == .opening || controller.isAdvancing {
-                    ProgressView().controlSize(.large).tint(.white)
-                        .transition(.opacity)
-                        .allowsHitTesting(false)
-                }
-                if controlsVisible {
-                    controls(controller)
-                }
-                upNext(controller)
             } else {
                 // The source is still being searched: the player is already there, closing it cancels the search.
                 ProgressView().controlSize(.large).tint(.white)
@@ -127,7 +96,7 @@ struct MobilePlayerView: View {
         .task(id: lastInteraction) {
             do { try await Task.sleep(for: Self.autoHideDelay) } catch { return }
             guard let engine = controller?.engine else { return }
-            if engine.phase == .playing, scrubPosition == nil, !showsCast, !showsTracks, !airPlayOpen {
+            if engine.phase == .playing, scrubPosition == nil, !showsCast, !showsTracks, !airPlayOpen, !isFolded {
                 withAnimation(.easeOut(duration: 0.2)) { controlsVisible = false }
             }
         }
@@ -140,6 +109,61 @@ struct MobilePlayerView: View {
             nowPlaying = nil
             externalDisplay.video = nil
             controller?.close()
+        }
+    }
+
+    /// The video and what sits on it: cast labels, the tap and double-tap zones, the loading spinner.
+    private func picture(_ controller: PlayerController) -> some View {
+        ZStack {
+            // VLC's UIView eats touches: never attach gestures to the video surface itself.
+            MobileVideoSurface(video: controller.engine.videoView, isOnTV: externalDisplay.isActive)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            if let castName = controller.engine.castName ?? externalDisplay.screenName {
+                Label("Lecture sur \(castName)", systemImage: "tv")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                    .allowsHitTesting(false)
+            } else if let soundName = externalDisplay.soundName {
+                // AirPlay from a libVLC player carries the sound only: say where the picture comes from.
+                VStack(spacing: Theme.Spacing.xs) {
+                    Label("Son sur \(soundName)", systemImage: "airplayaudio")
+                        .font(.headline)
+                    Text("Image : Centre de contrôle → Recopie de l'écran")
+                        .font(.caption)
+                }
+                .foregroundStyle(Theme.Palette.textSecondary)
+                .padding(.top, 120)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+            }
+
+            // Always above the video so a tap can show controls again after they hide. The outer thirds also take
+            // a double tap to skip 10 s; the middle stays single-tap only, so it answers without the double-tap wait.
+            HStack(spacing: 0) {
+                skipZone(-10, engine: controller.engine)
+                Color.clear.contentShape(Rectangle()).onTapGesture { toggleControls() }
+                skipZone(10, engine: controller.engine)
+            }
+            .ignoresSafeArea()
+            .sensoryFeedback(.impact(weight: .light), trigger: skipCount)
+            .accessibilityHidden(true) // VoiceOver has the two 10 s buttons.
+
+            if controller.engine.phase == .opening || controller.isAdvancing {
+                ProgressView().controlSize(.large).tint(.white)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// The controls and the « épisode suivant » card: over the picture, or beside it when the device is folded.
+    private func chrome(_ controller: PlayerController) -> some View {
+        ZStack {
+            if controlsVisible {
+                controls(controller)
+            }
+            upNext(controller)
         }
     }
 

@@ -36,39 +36,26 @@ struct MobileDetailView: View {
     }
 
     private var page: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                header
-                VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                    if let resume, resume.position > 0 {
-                        HStack(spacing: Theme.Spacing.s) {
-                            MobileProgressTrack(fraction: resume.fraction)
-                            if let remaining = resume.remainingLabel {
-                                Text(remaining)
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.Palette.textSecondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                    actions
-                    if let description = summary.description, !description.isEmpty {
-                        Text(description).font(.callout).foregroundStyle(Theme.Palette.textSecondary)
-                    }
-                }
-                // A readable column on a wide screen (iPad, iPhone Duo open): the main button and the synopsis stretched
-                // across the whole width, with lines of over 100 characters.
-                .frame(maxWidth: sizeClass == .regular ? 600 : .infinity, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Theme.Spacing.m)
-                if !model.seasons.isEmpty { episodes }
-                MobilePeopleRow(people: model.people)
-                MobileShelf(title: "Titres similaires", items: model.similar)
+        // iPhone Duo open or iPad, in landscape: the artwork in one pane, everything else in the other, the fold
+        // between them (HIG « Designing for iPhone Duo »). Elsewhere, one scrolling column as before.
+        WideSplit {
+            header(fillsPane: true).ignoresSafeArea(edges: .top)
+        } secondary: {
+            // Under the bars, not behind them: this pane starts with buttons, not artwork.
+            ScrollView {
+                details.padding(.vertical, Theme.Spacing.m)
             }
-            .padding(.bottom, Theme.Spacing.xl)
+        } single: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                    header(fillsPane: false)
+                    details
+                }
+                .padding(.bottom, Theme.Spacing.xl)
+            }
+            .ignoresSafeArea(edges: .top)
         }
         .background(Theme.Palette.canvas)
-        .ignoresSafeArea(edges: .top)
         .toolbarBackground(.hidden, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { detailOverflowMenu }
@@ -117,9 +104,10 @@ struct MobileDetailView: View {
 
     // MARK: - Header
 
-    private var header: some View {
+    private func header(fillsPane: Bool) -> some View {
         Color.clear
-            .frame(height: 420)
+            .frame(maxHeight: fillsPane ? .infinity : 420)
+            .frame(height: fillsPane ? nil : 420)
             .overlay { RemoteImage(url: model.backdropURL ?? summary.posterURL, maxPixel: 1600, showsPlaceholder: false) }
             .clipped()
             .overlay {
@@ -145,6 +133,37 @@ struct MobileDetailView: View {
                 }
                 .padding(.horizontal, Theme.Spacing.m)
             }
+    }
+
+    /// Progress, actions, synopsis, episodes, people and similar titles: under the artwork, or in its own pane.
+    private var details: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                if let resume, resume.position > 0 {
+                    HStack(spacing: Theme.Spacing.s) {
+                        MobileProgressTrack(fraction: resume.fraction)
+                        if let remaining = resume.remainingLabel {
+                            Text(remaining)
+                                .font(.caption)
+                                .foregroundStyle(Theme.Palette.textSecondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                actions
+                if let description = summary.description, !description.isEmpty {
+                    Text(description).font(.callout).foregroundStyle(Theme.Palette.textSecondary)
+                }
+            }
+            // A readable column on a wide screen (iPad, iPhone Duo open): the main button and the synopsis stretched
+            // across the whole width, with lines of over 100 characters.
+            .frame(maxWidth: sizeClass == .regular ? 600 : .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.Spacing.m)
+            if !model.seasons.isEmpty { episodes }
+            MobilePeopleRow(people: model.people)
+            MobileShelf(title: "Titres similaires", items: model.similar)
+        }
     }
 
     // MARK: - Actions
@@ -188,50 +207,59 @@ struct MobileDetailView: View {
         .minimumScaleFactor(0.8)
     }
 
-    /// Everything that is not the main action or "Ma liste": one menu instead of a row of buttons.
+    /// Everything that is not the main action or "Ma liste": one menu instead of a row of buttons. iOS 27: the system
+    /// overflow menu, which iPhone Duo places on the vertical bar with the other items (HIG); before, a round « … »
+    /// button beside the title.
     @ToolbarContentBuilder
     private var detailOverflowMenu: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                if model.availability.offersPlayback {
-                    if let trailerURL {
-                        Button("Bande-annonce", systemImage: "play.rectangle") { openURL(trailerURL) }
-                    }
-                    Button(sourcesButtonTitle, systemImage: "list.bullet") {
-                        openSources(video: resume?.video, title: summary.name)
-                    }
-                    if summary.type == .movie, extensions.offersDownloads {
-                        Button("Télécharger", systemImage: "arrow.down.circle") {
-                            openSources(video: resume?.video, title: summary.name)
-                        }
-                    }
+        if #available(iOS 27.0, *) {
+            ToolbarOverflowMenu { overflowActions }
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu { overflowActions } label: {
+                    Label("Plus d’actions", systemImage: "ellipsis")
+                        .labelStyle(.iconOnly)
                 }
-                if let offline, let url = downloads.localFileURL(for: offline) {
-                    Button("Lire le téléchargement", systemImage: "arrow.down.circle.fill") {
-                        playback.playDownload(
-                            item: offline.item,
-                            video: offline.video,
-                            fileURL: url,
-                            episodes: model.detail?.videos ?? [],
-                            audioLanguage: offline.preferredAudioLanguage,
-                            subtitleLanguage: offline.preferredSubtitleLanguage,
-                            subtitleMode: offline.subtitleMode
-                        )
-                    }
-                }
-                // Feeds "Pourrait vous plaire": a liked title brings its neighbours, a disliked one is never suggested.
-                Section { FeedbackButtons(item: summary, aliases: model.idAliases) }
-            } label: {
-                Label("Plus d’actions", systemImage: "ellipsis")
-                    .labelStyle(.iconOnly)
+                // Round like « Ma liste » beside it.
+                .menuStyle(.button)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.circle)
+                .tint(Theme.Palette.textPrimary)
+                .foregroundStyle(Theme.Palette.textPrimary)
             }
-            // Round like « Ma liste » beside it.
-            .menuStyle(.button)
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.circle)
-            .tint(Theme.Palette.textPrimary)
-            .foregroundStyle(Theme.Palette.textPrimary)
         }
+    }
+
+    @ViewBuilder
+    private var overflowActions: some View {
+        if model.availability.offersPlayback {
+            if let trailerURL {
+                Button("Bande-annonce", systemImage: "play.rectangle") { openURL(trailerURL) }
+            }
+            Button(sourcesButtonTitle, systemImage: "list.bullet") {
+                openSources(video: resume?.video, title: summary.name)
+            }
+            if summary.type == .movie, extensions.offersDownloads {
+                Button("Télécharger", systemImage: "arrow.down.circle") {
+                    openSources(video: resume?.video, title: summary.name)
+                }
+            }
+        }
+        if let offline, let url = downloads.localFileURL(for: offline) {
+            Button("Lire le téléchargement", systemImage: "arrow.down.circle.fill") {
+                playback.playDownload(
+                    item: offline.item,
+                    video: offline.video,
+                    fileURL: url,
+                    episodes: model.detail?.videos ?? [],
+                    audioLanguage: offline.preferredAudioLanguage,
+                    subtitleLanguage: offline.preferredSubtitleLanguage,
+                    subtitleMode: offline.subtitleMode
+                )
+            }
+        }
+        // Feeds "Pourrait vous plaire": a liked title brings its neighbours, a disliked one is never suggested.
+        Section { FeedbackButtons(item: summary, aliases: model.idAliases) }
     }
 
     private var trailerURL: URL? {

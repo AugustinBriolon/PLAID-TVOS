@@ -13,7 +13,6 @@ struct MobileProfilesView: View {
     private static let slotWidth: CGFloat = 170
     private static let manageHeight: CGFloat = 50
     private var slotCount: Int { profiles.profiles.count + (profiles.canAdd ? 1 : 0) }
-    private let columns = [GridItem(.adaptive(minimum: 120), spacing: Theme.Spacing.m)]
 
     var body: some View {
         NavigationStack {
@@ -43,7 +42,7 @@ struct MobileProfilesView: View {
                     .foregroundStyle(Theme.Palette.textPrimary)
                     .multilineTextAlignment(.center)
 
-                LazyVGrid(columns: columns, spacing: Theme.Spacing.l) {
+                EvenColumnGrid(minimum: 120, spacing: Theme.Spacing.m, rowSpacing: Theme.Spacing.l) {
                     ForEach(profiles.profiles) { profile in
                         MobileProfileCard(
                             profile: profile,

@@ -168,7 +168,7 @@ struct MobilePosterGrid: View {
     private var minimum: CGFloat { sizeClass == .regular ? 140 : 104 }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: Theme.Spacing.s)], spacing: Theme.Spacing.s) {
+        EvenColumnGrid(minimum: minimum) {
             ForEach(items) { item in
                 PosterLink(item: item, context: context) {
                     RemoteImage(url: item.posterURL, maxPixel: Theme.Card.posterPixel)
