@@ -55,8 +55,9 @@ struct TrackPanelView: View {
                         row("Désactivés", isSelected: selected < 0, focusValue: focusValue(-1)) { select(-1) }
                     }
                     let shown = tracks.filter { $0.id >= 0 }
+                    // Titles over the file's order, as the player remembers them; shown French first, by language.
                     let titles = TrackDisplay.titles(for: shown)
-                    ForEach(shown) { track in
+                    ForEach(TrackDisplay.ordered(shown)) { track in
                         row(titles[track.id] ?? track.name, isSelected: track.id == selected, focusValue: focusValue(track.id)) {
                             select(track.id)
                         }
@@ -76,6 +77,9 @@ struct TrackPanelView: View {
     private func row(_ title: String, isSelected: Bool, focusValue: PlayerFocus, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: Theme.Spacing.s) {
+                // Same width with or without a flag, so the names line up.
+                Text(TrackDisplay.flag(forTitle: title) ?? "").frame(width: 44, alignment: .leading)
+                    .accessibilityHidden(true)
                 Text(title).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if isSelected { Image(systemName: "checkmark").font(.system(size: 22, weight: .bold)) }
