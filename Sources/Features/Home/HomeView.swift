@@ -93,17 +93,15 @@ struct HomeView: View {
 
     @ViewBuilder
     private var content: some View {
-        if case .failed(let message) = model.state {
+        switch model.state {
+        case .idle, .loading:
+            CatalogSkeleton(showsResumeRow: !library.continueWatching(type: model.scope).isEmpty)
+        case .failed(let message):
             StateView(kind: .error(message) { Task { await model.retry() } })
-        } else {
-            // One page for loading and loaded: « Reprendre la lecture » comes from the library and shows at once, as on
-            // iPhone, and keeps its place (and the focus) when the catalog arrives around it.
-            let isLoaded = model.state == .loaded
+        case .loaded:
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: Theme.Spacing.xl) {
-                    if !isLoaded {
-                        BillboardSkeleton()
-                    } else if let billboard = model.billboard {
+                    if let billboard = model.billboard {
                         BillboardView(
                             item: billboard,
                             playTitle: library.resumeEntry(forTitle: billboard.id) == nil ? "Lecture" : "Reprendre",
@@ -114,14 +112,7 @@ struct HomeView: View {
                             onFocus: { markFocused("billboard", backdropItem: nil) }
                         )
                     }
-                    // Seen at once, focusable once loaded: focus landing on it first would leave the page scrolled past the
-                    // billboard that appears above it.
-                    resumeRow.disabled(!isLoaded)
-                    if isLoaded {
-                        contentRows
-                    } else {
-                        ShelfSkeleton()
-                    }
+                    rows
                 }
                 .padding(.bottom, Theme.Spacing.xxl)
             }
@@ -131,7 +122,7 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private var resumeRow: some View {
+    private var rows: some View {
         let resumable = library.continueWatching(type: model.scope)
         if !resumable.isEmpty {
             ShelfRow("Reprendre la lecture", items: resumable) { entry in
@@ -160,10 +151,7 @@ struct HomeView: View {
                 }
             }
         }
-    }
 
-    @ViewBuilder
-    private var contentRows: some View {
         switch model.scope {
         case .movie:
             movieContentRows
