@@ -199,6 +199,9 @@ struct MobileDetailView: View {
                 Text(unavailableNote)
                     .font(.footnote)
                     .foregroundStyle(Theme.Palette.textTertiary)
+                    // A sentence, not a button title: it wraps instead of being cut in a narrow pane.
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }

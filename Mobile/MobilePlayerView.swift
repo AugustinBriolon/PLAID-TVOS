@@ -33,10 +33,11 @@ struct MobilePlayerView: View {
             Color.black.ignoresSafeArea()
             if let controller {
                 // iPhone Duo partially folded: the picture on one side of the fold, the controls on the other.
+                // The overlay arrangement draws its primary view on top when unfolded: the controls go first.
                 FoldAwareOverlay {
-                    picture(controller)
-                } secondary: {
                     chrome(controller)
+                } secondary: {
+                    picture(controller)
                 }
                 .onFoldChange { folded in
                     isFolded = folded

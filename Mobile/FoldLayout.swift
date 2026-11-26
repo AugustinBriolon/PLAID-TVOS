@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// iPhone Duo (HIG « Designing for iPhone Duo »): a picture and its controls stacked as usual, which move to either
+/// iPhone Duo (HIG « Designing for iPhone Duo »): `primary` drawn over `secondary` as usual, the two moving to either
 /// side of the fold when the inner display is partially folded. Before iOS 27.1, a plain overlay.
 struct FoldAwareOverlay<Primary: View, Secondary: View>: View {
     @ViewBuilder var primary: Primary
@@ -11,7 +11,7 @@ struct FoldAwareOverlay<Primary: View, Secondary: View>: View {
             ArrangementView { primary } secondary: { secondary }
                 .arrangementViewStyle(.overlay)
         } else {
-            ZStack { primary; secondary }
+            ZStack { secondary; primary }
         }
     }
 }
