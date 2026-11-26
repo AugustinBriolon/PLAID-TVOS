@@ -67,6 +67,8 @@ struct RootView: View {
     @State private var railSuppressed = false
     @State private var railBlocker = RailBlocker()
     @State private var lastRailTab: AppTab?
+    /// The rail was opened with Menu (from a page's root), not reached with an arrow.
+    @State private var railOpenedByMenu = false
     private var railEnabled: Bool { railReady && !railSuppressed && !railBlocker.isBlocked }
     @FocusState private var railFocus: AppTab?
 
@@ -98,8 +100,10 @@ struct RootView: View {
                 .padding(.leading, Theme.Rail.leading)
                 .ignoresSafeArea(edges: .leading)
                 .disabled(!railEnabled)
-                // No Menu handler here: in the rail Menu keeps its system meaning and leaves the app, so pressing
-                // it repeatedly goes back, opens the rail, then exits. Moving right closes the rail.
+                // Opened with Menu, a second Menu keeps its system meaning and leaves the app (back, rail, exit).
+                // Reached with an arrow (often an « up » from the top of a page), Menu takes the viewer back to the
+                // page instead: a reflex Menu there used to close the app.
+                .onExitCommand(perform: railFocus != nil && !railOpenedByMenu ? { returnFocusToPage() } : nil)
         }
         .environment(\.railOpener, opener)
         .environment(\.railBlocker, railBlocker)
@@ -137,6 +141,12 @@ struct RootView: View {
             select(.profiles)
         }
         .onOpenURL(perform: open)
+        // « Rechercher … dans Plaid » asked to Siri: show the Search tab, which takes the term (VoiceSearch).
+        .onChange(of: VoiceSearch.shared.term) { _, term in
+            guard term != nil else { return }
+            playback.close()
+            if selected != .search { select(.search) }
+        }
         .fullScreenCover(isPresented: $showsDebugPaywall) { SubscriptionPaywallView() }
         // The system search keyboard cannot carry its own handler, so on Search's root screen Menu is
         // caught here. Everywhere else it is either a page handler (`opensRailOnExit`), a pushed screen
@@ -175,6 +185,7 @@ struct RootView: View {
             }
             #endif
             opener.open = {
+                railOpenedByMenu = true
                 railReady = true
                 railSuppressed = false
                 railBlocker.detailBlocksRail = false
@@ -187,6 +198,7 @@ struct RootView: View {
         // Entering the rail from a page lands on the current destination, not on whichever icon is nearest in height.
         .onChange(of: railFocus) { old, new in
             railBlocker.railFocused = (new != nil)
+            if new == nil { railOpenedByMenu = false }
             if new != nil { railBlocker.detailBlocksRail = false }
             if let new { lastRailTab = new }
             guard old == nil, let new, new != selected else { return }

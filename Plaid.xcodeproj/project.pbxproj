@@ -251,6 +251,7 @@
 		E528F784F377856E1765F3C8 /* FeedbackButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E920E04CF5AD4E558021DE9 /* FeedbackButtons.swift */; };
 		E5A2006910AF83BCAF13D465 /* VLCPlayerEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65B3FFF2B0DA264214FDBC8A /* VLCPlayerEngine.swift */; };
 		E7E411CCD5784B226DB1A46F /* RecommenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FCAD13D90D0BBBC82B26161 /* RecommenderTests.swift */; };
+		E8E0492A1B39EBEE2927702B /* VoiceSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2FBFEF1F8D7795EA61B3886 /* VoiceSearch.swift */; };
 		E97D1B8CF58A76DFEEB48466 /* Color+Hex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D37A958721E5F2ED888F54E /* Color+Hex.swift */; };
 		EB0E650ED86A2CA3FF7FB403 /* AwardsData.json in Resources */ = {isa = PBXBuildFile; fileRef = 6928D7AA006FE9C589C8AE11 /* AwardsData.json */; };
 		EC716EF18DC7C136BEF9107D /* NavigationRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6F66607B801A62947EF3309 /* NavigationRouter.swift */; };
@@ -505,6 +506,7 @@
 		EE23F9ED215924C2172BC531 /* DesignTokenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokenTests.swift; sourceTree = "<group>"; };
 		EF33E1FD23441CE959548B39 /* MobilePersonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobilePersonView.swift; sourceTree = "<group>"; };
 		F026DECD4A57E6B137D36E5C /* SearchResultsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchResultsTests.swift; sourceTree = "<group>"; };
+		F2FBFEF1F8D7795EA61B3886 /* VoiceSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSearch.swift; sourceTree = "<group>"; };
 		F3AA59CFBBB77BF43925C109 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		F57EAF347B53D941FEEAB86A /* MobileSubscriptionPaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileSubscriptionPaywallView.swift; sourceTree = "<group>"; };
 		F6A2930F6EAE4BC910FAE8A3 /* ProfileStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileStoreTests.swift; sourceTree = "<group>"; };
@@ -921,6 +923,7 @@
 			children = (
 				717CC54233E51FF140BA4365 /* SearchView.swift */,
 				EDDFC21E0AA5AA0AB3737974 /* SearchViewModel.swift */,
+				F2FBFEF1F8D7795EA61B3886 /* VoiceSearch.swift */,
 			);
 			path = Search;
 			sourceTree = "<group>";
@@ -1292,6 +1295,7 @@
 				127926CB17FE2C13B1B85FE5 /* TrackSelector.swift in Sources */,
 				83F1C09C9BE1B98933310DD8 /* UpNext.swift in Sources */,
 				E5A2006910AF83BCAF13D465 /* VLCPlayerEngine.swift in Sources */,
+				E8E0492A1B39EBEE2927702B /* VoiceSearch.swift in Sources */,
 				FA588B3609486D5072C7FD95 /* WelcomeView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1601,7 +1605,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.h6245.plaid;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -1705,7 +1709,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.h6245.plaid;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";

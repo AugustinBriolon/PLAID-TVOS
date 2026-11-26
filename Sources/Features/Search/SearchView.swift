@@ -39,6 +39,13 @@ struct SearchView: View {
             await model.loadSuggestions()
         }
         .onChange(of: path.count) { _, count in atRoot = count == 0 }
+        // A search asked through Siri: back to the results root, with the spoken term (VoiceSearch).
+        .onChange(of: VoiceSearch.shared.term, initial: true) { _, term in
+            guard let term else { return }
+            path.removeLast(path.count)
+            model.query = term
+            VoiceSearch.shared.term = nil
+        }
     }
 
     @ViewBuilder
