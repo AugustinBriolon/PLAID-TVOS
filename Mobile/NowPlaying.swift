@@ -27,7 +27,40 @@ final class NowPlaying {
             center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.backgroundChanged(false) }
             },
+            center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+                let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt)
+                    .flatMap(AVAudioSession.RouteChangeReason.init)
+                MainActor.assumeIsolated { if reason == .oldDeviceUnavailable { self?.pause() } }
+            },
+            center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+                let info = note.userInfo
+                let type = (info?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+                let options = AVAudioSession.InterruptionOptions(rawValue: info?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+                MainActor.assumeIsolated { self?.interrupted(began: type == .began, resume: options.contains(.shouldResume)) }
+            },
         ]
+    }
+
+    /// Headphones unplugged or a Bluetooth headset gone: pause rather than play on the speaker (HIG, Playing audio).
+    private func pause() {
+        controller.engine.pause()
+        update()
+    }
+
+    /// A call or an alarm took the sound: pause with it, and resume after only when iOS says so and the viewer had not
+    /// paused before (`wasPlaying`).
+    private var wasPlaying = false
+
+    private func interrupted(began: Bool, resume: Bool) {
+        if began {
+            wasPlaying = controller.engine.phase == .playing
+            pause()
+        } else {
+            try? AVAudioSession.sharedInstance().setActive(true)
+            if resume, wasPlaying { controller.engine.play() }
+            wasPlaying = false
+            update()
+        }
     }
 
     /// The video on the AirPlay screen keeps playing in the background; on the phone's own screen it may not.
