@@ -47,9 +47,14 @@ final class RemoteTiltModel {
     func handle(x: Double, y: Double) {
         resetTask?.cancel()
         if abs(x) > 0.015 || abs(y) > 0.015 {
-            self.x = max(-1.0, min(1.0, x))
-            self.y = max(-1.0, min(1.0, y))
-            self.isTouching = true
+            let newX = max(-1.0, min(1.0, x)), newY = max(-1.0, min(1.0, y))
+            // The touchpad reports dozens of tiny moves a second; each one re-rendered the focused card and restarted
+            // two springs on the main thread. Moves under 0.04 (under a degree of tilt) are not visible.
+            if abs(newX - self.x) >= 0.04 || abs(newY - self.y) >= 0.04 {
+                self.x = newX
+                self.y = newY
+            }
+            if !isTouching { isTouching = true }
 
             // When user lifts thumb, microGamepad might cease sending events:
             // smoothly settle back to neutral after a short idle timeout.

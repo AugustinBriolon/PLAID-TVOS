@@ -78,6 +78,9 @@ final class HomeViewModel {
         state = .loading
         let plan = Self.plan(for: scope)
         let specs = [plan.top] + plan.rows
+        // "Top 10 aujourd'hui" starts with the catalogs instead of after them: one round trip less before the page.
+        async let dailyTrending = service.fetchTrending(type: plan.top.type, period: "day",
+                                                        language: AppPreferences.shared.metadataLanguage)
         var results = await fetchCatalogs(specs)
         for delay in retryDelays where !results.contains(where: Self.hasItems) {
             try? await Task.sleep(for: delay)
@@ -103,8 +106,7 @@ final class HomeViewModel {
 
         let top = lists[0]
         // "Top 10 aujourd'hui": TMDB's daily trending list; the most popular titles when it is unavailable.
-        let daily = await service.fetchTrending(type: plan.top.type, period: "day", language: AppPreferences.shared.metadataLanguage)
-            .filter { $0.type == plan.top.type }
+        let daily = await dailyTrending.filter { $0.type == plan.top.type }
         top10 = Array((daily.count >= 10 ? daily : top).prefix(10))
         var rows: [Shelf] = []
         // The popular row, minus what the Top 10 already shows.

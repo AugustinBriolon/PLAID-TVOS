@@ -78,14 +78,15 @@ private struct CardFocusBody: View {
             // 1. Broad ambient diffusion
             .shadow(
                 color: Color.black.opacity(isFocused ? (configuration.isPressed ? 0.30 : 0.45) : 0),
-                radius: configuration.isPressed ? Theme.Shadow.pressedAmbientRadius : Theme.Shadow.ambientRadius,
+                // Radius 0 when unfocused: an invisible shadow still costs a blur pass per card on every frame.
+                radius: !isFocused ? 0 : configuration.isPressed ? Theme.Shadow.pressedAmbientRadius : Theme.Shadow.ambientRadius,
                 x: CGFloat(currentTilt.x * 6),
                 y: (configuration.isPressed ? Theme.Shadow.pressedAmbientY : Theme.Shadow.ambientY) + CGFloat(-currentTilt.y * 5)
             )
             // 2. Direct contact anchor
             .shadow(
                 color: Color.black.opacity(isFocused ? (configuration.isPressed ? 0.22 : 0.32) : 0),
-                radius: configuration.isPressed ? Theme.Shadow.pressedContactRadius : Theme.Shadow.contactRadius,
+                radius: !isFocused ? 0 : configuration.isPressed ? Theme.Shadow.pressedContactRadius : Theme.Shadow.contactRadius,
                 x: CGFloat(currentTilt.x * 3),
                 y: (configuration.isPressed ? Theme.Shadow.pressedContactY : Theme.Shadow.contactY) + CGFloat(-currentTilt.y * 3)
             )

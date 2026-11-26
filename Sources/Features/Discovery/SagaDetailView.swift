@@ -48,9 +48,11 @@ struct SagaDetailView: View {
         .scrollIndicators(.hidden)
         .ignoresSafeArea(edges: .top)
         .background(Theme.Palette.canvas)
+        // Both at once, as on iPhone: the story order no longer waits for the films.
         .task {
+            async let storyLoaded: Void? = story?.load()
             await load()
-            await story?.load()
+            _ = await storyLoaded
             focusedFilm = entries.first?.id
         }
         // Picking an order takes the viewer to its first title: going down from the right pill landed on the second.
