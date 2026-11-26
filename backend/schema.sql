@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at_ms INTEGER NOT NULL,
     last_seen_at_ms INTEGER NOT NULL,
     revoked_at_ms INTEGER,
+    cast_seen_at_ms INTEGER, -- « Lire sur… » receiver last seen (migration 0012)
     FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 );
 

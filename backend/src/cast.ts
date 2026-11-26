@@ -36,6 +36,9 @@ export async function sendCast(env: Env, request: Request, accountId: string, se
 /** GET /api/cast/next: the calling screen's pending request, handed over once. */
 export async function nextCast(env: Env, accountId: string, sessionId: string | undefined, now = Date.now()): Promise<Response> {
   if (!sessionId) return json({ request: null });
+  // Marks this screen as able to receive, and open now; written at most every 20 seconds.
+  await env.DB.prepare('UPDATE sessions SET cast_seen_at_ms = ? WHERE id = ? AND (cast_seen_at_ms IS NULL OR cast_seen_at_ms < ?)')
+    .bind(now, sessionId, now - 20_000).run();
   const row: any = await env.DB.prepare(
     `SELECT id, payload FROM cast_requests
      WHERE target_session_id = ? AND account_id = ? AND delivered_at_ms IS NULL AND created_at_ms >= ?

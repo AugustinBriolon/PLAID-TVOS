@@ -1418,7 +1418,11 @@ test('cast: a phone hands a title to another screen of the account, which picks 
   assert.equal((await call(`/api/cast/status?id=${sent.data.id}`, { token: other.token })).data.status, 'unknown');
   assert.equal((await call('/api/cast/next', { token: phone.token })).data.request, null); // not the phone's
 
+  const before = (await call('/api/devices', { token: phone.token })).data.devices.find((d: any) => d.id === tvId);
+  assert.equal(before.castSeenAtMs, null); // never asked: an older build, or not a receiver
   const picked = (await call('/api/cast/next', { token: tv.token })).data.request;
+  const after = (await call('/api/devices', { token: phone.token })).data.devices.find((d: any) => d.id === tvId);
+  assert.ok(after.castSeenAtMs > Date.now() - 5000);
   assert.equal(picked.position, 1234);
   assert.equal(picked.item.name, 'Film');
   assert.equal((await call('/api/cast/next', { token: tv.token })).data.request, null); // handed over once

@@ -1138,7 +1138,7 @@ export default {
       const currentSessionId = upgraded?.sessionId ?? session.sessionId;
       const { plan, limits } = await accountPlan(env, session.accountId);
       const rows = await env.DB.prepare(
-        `SELECT id, device_name, device_model, device_kind, display_name, created_at_ms, last_seen_at_ms
+        `SELECT id, device_name, device_model, device_kind, display_name, created_at_ms, last_seen_at_ms, cast_seen_at_ms
          FROM sessions WHERE account_id = ? AND revoked_at_ms IS NULL ORDER BY last_seen_at_ms DESC`
       ).bind(session.accountId).all();
       const devices = rows.results.map((r: any) => {
@@ -1167,6 +1167,8 @@ export default {
           kind: inferSessionKind(r.device_kind, displayName || rawName, model),
           createdAtMs: r.created_at_ms,
           lastSeenAtMs: r.last_seen_at_ms,
+          // Set only on screens whose Plaid can receive « Lire sur… » (ADR 0060).
+          castSeenAtMs: r.cast_seen_at_ms ?? null,
           isCurrent: !!currentSessionId && r.id === currentSessionId,
         };
       });
