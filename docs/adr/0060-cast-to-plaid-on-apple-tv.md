@@ -18,21 +18,29 @@ Accepted.
 
 ## Decision
 
-- « Lire sur… » in the iPhone/iPad player lists the account's Apple TVs (`/api/devices`, model « Apple TV »,
-  awake when seen in the last 6 minutes) and hands over a `CastRequest`: the title, the episode, the exact source,
+- « Lire sur… » in the iPhone/iPad player lists the account's screens whose Plaid can receive and hands over a `CastRequest`: the title, the episode, the exact source,
   the position and the audio and subtitle choices.
 - The Worker keeps it in `cast_requests` (migration 0011): one pending request per screen, the newest wins,
   dropped after 2 minutes so a TV opened later never starts a film by surprise, handed over once.
 - The Apple TV app asks `GET /api/cast/next` every 5 seconds while it is open (tvOS apps do not run in the
   background), then plays that source 5 seconds before the phone's position, with its tracks. The phone follows
-  `GET /api/cast/status` for 8 seconds, closes its player once the TV has picked the request up, and otherwise
-  says to open Plaid on the TV.
+  `GET /api/cast/status` for up to 2 minutes and closes its player once the TV has picked the request up.
+- Amended the same day: « can receive » is `sessions.cast_seen_at_ms` (migration 0012), written by
+  `/api/cast/next` at most every 20 seconds. `last_seen_at_ms` said nothing about it: the first test sent the film
+  to an Apple TV whose older Plaid never asks. A screen asked less than 45 seconds ago is « open » and starts
+  within seconds; otherwise the row reads « Plaid fermé » and the phone says to open Plaid there (tvOS offers no
+  way to launch an app on another device): the request starts when it opens.
 - Chromecast (amended the same day, owner's request): libVLC's own Chromecast output, already in MobileVLCKit
   (`stream_out_chromecast`, discovery by `bonjour_renderer`), takes over the phone's player: it remuxes the Matroska
   file and converts unsupported audio on the phone while it streams over the Wi-Fi. The file reopens at the same
   second on the Chromecast; the phone keeps the controls. iOS asks for local network access
   (`NSLocalNetworkUsageDescription`, `NSBonjourServices: _googlecast._tcp`).
-- AirPlay is not offered: libVLC has no AirPlay video output.
+- AirPlay, for any Apple TV with or without Plaid (owner's request): libVLC has no AirPlay video output, so the
+  route is iOS screen mirroring, started from the Control Center (no public API starts it). The app declares an
+  external display scene (`UIWindowSceneSessionRoleExternalDisplayNonInteractive`, through
+  `PlaidMobileAppDelegate`): while a video plays, its view moves full screen onto the TV, as VLC does, and the
+  phone keeps the controls; otherwise the TV mirrors the phone. The Matroska file is decoded on the phone, so
+  every source plays.
 
 ## Consequences
 

@@ -6,6 +6,7 @@ struct MobilePlayerView: View {
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var controller: PlayerController?
+    @State private var externalDisplay = ExternalDisplay.shared
     @State private var showsCast = false
     @State private var controlsVisible = true
     @State private var lastInteraction = Date()
@@ -25,10 +26,10 @@ struct MobilePlayerView: View {
             Color.black.ignoresSafeArea()
             if let controller {
                 // VLC's UIView eats touches: never attach gestures to the video surface itself.
-                MobileVideoSurface(view: controller.engine.videoView)
+                MobileVideoSurface(video: controller.engine.videoView, isOnTV: externalDisplay.isActive)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
-                if let castName = controller.engine.castName {
+                if let castName = controller.engine.castName ?? externalDisplay.screenName {
                     Label("Lecture sur \(castName)", systemImage: "tv")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(Theme.Palette.textSecondary)
@@ -93,6 +94,7 @@ struct MobilePlayerView: View {
             guard let session = playback.session else { return }
             let controller = controller ?? PlayerController(playback: playback)
             self.controller = controller
+            externalDisplay.video = controller.engine.videoView
             controller.load(session)
             interact()
         }
@@ -103,7 +105,10 @@ struct MobilePlayerView: View {
                 withAnimation(.easeOut(duration: 0.2)) { controlsVisible = false }
             }
         }
-        .onDisappear { controller?.close() }
+        .onDisappear {
+            externalDisplay.video = nil
+            controller?.close()
+        }
     }
 
     private func controls(_ controller: PlayerController) -> some View {
@@ -369,10 +374,20 @@ struct MobilePlayerView: View {
     }
 }
 
+/// Holds the video on the phone, and takes it back when the AirPlay screen lets it go.
 private struct MobileVideoSurface: UIViewRepresentable {
-    let view: UIView
-    func makeUIView(context: Context) -> UIView { view }
-    func updateUIView(_ uiView: UIView, context: Context) {}
+    let video: UIView
+    let isOnTV: Bool
+
+    func makeUIView(context: Context) -> UIView { UIView() }
+
+    func updateUIView(_ container: UIView, context: Context) {
+        guard !isOnTV, video.superview !== container else { return }
+        video.removeFromSuperview()
+        video.frame = container.bounds
+        video.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        container.addSubview(video)
+    }
 }
 
 /// A ±10 s button that answers the tap: the arrow turns 30° in its direction and springs back, with a tick.

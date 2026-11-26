@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// « Lire sur… » (ADR 0060): a Chromecast on the Wi-Fi, or Plaid on an Apple TV of the account.
+/// « Lire sur… » (ADR 0060): Plaid on an Apple TV of the account, AirPlay to any Apple TV, or a Chromecast.
 struct MobileCastSheet: View {
     let controller: PlayerController
     @Environment(AuthService.self) private var auth
     @Environment(\.dismiss) private var dismiss
     @State private var chromecasts = ChromecastFinder.shared
+    @State private var externalDisplay = ExternalDisplay.shared
     @State private var appleTVs: [CastTarget] = []
     @State private var sending: CastTarget.ID?
     @State private var message: String?
@@ -13,6 +14,25 @@ struct MobileCastSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                if !appleTVs.isEmpty {
+                    Section {
+                        ForEach(appleTVs) { target in
+                            Button { send(to: target) } label: { appleTVRow(target) }
+                                .disabled(sending != nil)
+                        }
+                    } header: {
+                        Text("Plaid sur Apple TV")
+                    } footer: {
+                        Text(message ?? "Renommez vos Apple TV depuis votre espace compte.")
+                    }
+                }
+                Section("AirPlay") {
+                    if let screen = externalDisplay.screenName {
+                        Label("Sur \(screen)", systemImage: "checkmark")
+                    } else {
+                        subtitled("Recopie de l'écran", "Depuis le Centre de contrôle", symbol: "rectangle.on.rectangle")
+                    }
+                }
                 Section("Chromecast") {
                     if controller.engine.isCasting {
                         Button("Revenir sur cet appareil", systemImage: "iphone") {
@@ -32,33 +52,6 @@ struct MobileCastSheet: View {
                         Label("Recherche…", systemImage: "wifi").foregroundStyle(Theme.Palette.textSecondary)
                     }
                 }
-                if !appleTVs.isEmpty {
-                    Section {
-                        ForEach(appleTVs) { target in
-                            Button { send(to: target) } label: {
-                                HStack {
-                                    Label {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(target.name)
-                                            if let model = target.model {
-                                                Text(model).font(.caption).foregroundStyle(Theme.Palette.textSecondary)
-                                            }
-                                        }
-                                    } icon: {
-                                        Image(systemName: "appletv.fill")
-                                    }
-                                    Spacer()
-                                    if sending == target.id { ProgressView() }
-                                }
-                            }
-                            .disabled(sending != nil)
-                        }
-                    } header: {
-                        Text("Apple TV")
-                    } footer: {
-                        Text(message ?? "Renommez vos Apple TV depuis votre espace compte.")
-                    }
-                }
             }
             .navigationTitle("Lire sur…")
             .navigationBarTitleDisplayMode(.inline)
@@ -68,9 +61,31 @@ struct MobileCastSheet: View {
                 appleTVs = await auth.castTargets()
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 
+    private func appleTVRow(_ target: CastTarget) -> some View {
+        HStack {
+            subtitled(target.name, target.isOpen ? target.model : "Plaid fermé", symbol: "appletv.fill")
+            Spacer()
+            if sending == target.id { ProgressView() }
+        }
+    }
+
+    private func subtitled(_ title: String, _ caption: String?, symbol: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let caption {
+                    Text(caption).font(.caption).foregroundStyle(Theme.Palette.textSecondary)
+                }
+            }
+        } icon: {
+            Image(systemName: symbol)
+        }
+    }
+
+    /// The request waits up to 2 minutes on the server: an Apple TV where Plaid is closed starts as soon as it opens.
     private func send(to target: CastTarget) {
         guard let request = controller.castRequest else { return }
         sending = target.id
@@ -80,16 +95,22 @@ struct MobileCastSheet: View {
             defer { sending = nil }
             do {
                 let id = try await auth.cast(request, to: target)
-                // The Apple TV asks every 5 seconds while Plaid is open.
-                for _ in 0..<8 {
-                    try? await Task.sleep(for: .seconds(1))
-                    if await auth.castStatus(id) == "playing" {
+                for second in 0..<120 {
+                    if second == 8 || (second == 0 && !target.isOpen) {
+                        message = "Ouvrez Plaid sur « \(target.name) » : la lecture y démarrera."
+                    }
+                    try await Task.sleep(for: .seconds(1))
+                    let status = await auth.castStatus(id)
+                    if status == "playing" {
                         dismiss()
                         controller.close()
                         return
                     }
+                    if status == "expired" { break }
                 }
-                message = "Ouvrez Plaid sur « \(target.name) »."
+                message = "« \(target.name) » n'a pas répondu."
+                controller.engine.play()
+            } catch is CancellationError {
             } catch {
                 message = error.localizedDescription
                 controller.engine.play()

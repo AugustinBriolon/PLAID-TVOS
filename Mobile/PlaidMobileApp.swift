@@ -3,6 +3,7 @@ import SwiftUI
 /// iPhone and iPad entry point: same stores and services as the Apple TV app, touch views of its own.
 @main
 struct PlaidMobileApp: App {
+    @UIApplicationDelegateAdaptor(PlaidMobileAppDelegate.self) private var appDelegate
     @State private var profiles: ProfileStore
     @State private var library: LibraryStore
     @State private var extensions: ExtensionStore

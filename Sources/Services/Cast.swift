@@ -33,19 +33,16 @@ public struct CastTarget: Identifiable, Equatable, Sendable {
     public let name: String
     /// « Apple TV 4K (3e génération) »: tells two unnamed Apple TVs apart.
     public let model: String?
-    /// Plaid was open on it a few minutes ago: the request will most likely be picked up at once.
-    public let isAwake: Bool
+    /// Plaid is open on it right now: a request starts playing within seconds. Otherwise it waits for Plaid to open.
+    public let isOpen: Bool
 
-    /// Apple TVs of the account other than this device; the Worker counts a screen as seen at most every 5 minutes.
+    /// Screens of the account, other than this one, whose Plaid has asked for « Lire sur… » requests at least once:
+    /// only builds that can receive ask. The Worker records the ask at most every 20 s, the TV asks every 5 s.
     public static func targets(from devices: [DeviceSession], now: Date = Date()) -> [CastTarget] {
-        devices.filter { device in
-            guard !device.isCurrent, !device.isBrowser else { return false }
-            let label = "\(device.model ?? "") \(device.name)".lowercased()
-            return label.contains("apple tv") || label.contains("appletv")
-        }.map { device in
-            let seen = device.lastSeenAtMs.map { Date(timeIntervalSince1970: $0 / 1000) } ?? .distantPast
+        devices.compactMap { device in
+            guard !device.isCurrent, let seenMs = device.castSeenAtMs else { return nil }
             return CastTarget(id: device.id, name: device.name, model: device.model == device.name ? nil : device.model,
-                              isAwake: now.timeIntervalSince(seen) < 6 * 60)
-        }.sorted { ($0.isAwake ? 0 : 1, $0.name) < ($1.isAwake ? 0 : 1, $1.name) }
+                              isOpen: now.timeIntervalSince1970 - seenMs / 1000 < 45)
+        }.sorted { ($0.isOpen ? 0 : 1, $0.name) < ($1.isOpen ? 0 : 1, $1.name) }
     }
 }

@@ -53,6 +53,8 @@ public struct DeviceSession: Decodable, Identifiable, Equatable, Sendable {
     /// `"tv"` or `"browser"` from the Worker; missing on older rows → treat as TV.
     public let kind: String?
     public let lastSeenAtMs: Double?
+    /// Last time Plaid on this screen asked for « Lire sur… » requests (ADR 0060); nil if its build cannot receive.
+    public let castSeenAtMs: Double?
     public let isCurrent: Bool
 
     public var lastSeen: Date? { lastSeenAtMs.map { Date(timeIntervalSince1970: $0 / 1000) } }

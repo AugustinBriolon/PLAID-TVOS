@@ -22,6 +22,12 @@
 	<string>1</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_googlecast._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Plaid recherche les Chromecast de votre réseau pour y envoyer la lecture.</string>
 	<key>TMDBApiKey</key>
 	<string>$(TMDB_API_KEY)</string>
 	<key>UILaunchScreen</key>

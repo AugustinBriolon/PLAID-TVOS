@@ -379,24 +379,23 @@ struct HomeFallbackTests {
 }
 
 struct CastTests {
-    private func device(_ id: String, _ name: String, model: String?, kind: String? = "tv", seenAgo: TimeInterval, current: Bool = false, now: Date) -> DeviceSession {
-        let json: [String: Any?] = ["id": id, "name": name, "model": model, "kind": kind,
-                                    "lastSeenAtMs": (now.timeIntervalSince1970 - seenAgo) * 1000, "isCurrent": current]
+    private func device(_ id: String, _ name: String, model: String?, castAgo: TimeInterval?, current: Bool = false, now: Date) -> DeviceSession {
+        let json: [String: Any?] = ["id": id, "name": name, "model": model, "kind": "tv", "lastSeenAtMs": now.timeIntervalSince1970 * 1000,
+                                    "castSeenAtMs": castAgo.map { (now.timeIntervalSince1970 - $0) * 1000 }, "isCurrent": current]
         return try! JSONDecoder().decode(DeviceSession.self, from: JSONSerialization.data(withJSONObject: json.compactMapValues { $0 }))
     }
 
-    @Test func onlyOtherAppleTVsAreTargetsAwakeOnesFirst() {
+    @Test func onlyOtherScreensThatCanReceiveAreTargetsOpenOnesFirst() {
         let now = Date()
         let devices = [
-            device("1", "Chambre", model: "Apple TV HD", seenAgo: 3600, now: now),
-            device("2", "Salon", model: "Apple TV 4K (3rd generation)", seenAgo: 60, now: now),
-            device("3", "iPhone de Léa", model: "iPhone 16 Pro", seenAgo: 10, now: now),
-            device("4", "Ce Mac", model: "Safari", kind: "browser", seenAgo: 10, now: now),
-            device("5", "Bureau", model: "Apple TV 4K (2nd generation)", seenAgo: 10, current: true, now: now),
+            device("1", "Chambre", model: "Apple TV HD", castAgo: 3600, now: now),
+            device("2", "Salon", model: "Apple TV 4K (3rd generation)", castAgo: 10, now: now),
+            device("3", "Cuisine", model: "Apple TV HD", castAgo: nil, now: now), // older Plaid: cannot receive
+            device("5", "Bureau", model: "Apple TV 4K (2nd generation)", castAgo: 5, current: true, now: now),
         ]
         let targets = CastTarget.targets(from: devices, now: now)
         #expect(targets.map(\.name) == ["Salon", "Chambre"])
-        #expect(targets.map(\.isAwake) == [true, false])
+        #expect(targets.map(\.isOpen) == [true, false])
         #expect(targets.map(\.model) == ["Apple TV 4K (3rd generation)", "Apple TV HD"])
     }
 
