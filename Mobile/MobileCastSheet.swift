@@ -1,22 +1,14 @@
-import AVKit
 import SwiftUI
 
-/// « Lire sur… » (ADR 0060): Plaid on an Apple TV of the account, AirPlay to any Apple TV, or a Chromecast.
+/// « Lire sur… » (ADR 0060): Plaid on an Apple TV of the account, or a Chromecast. AirPlay is the player's own button.
 struct MobileCastSheet: View {
     let controller: PlayerController
     @Environment(AuthService.self) private var auth
     @Environment(\.dismiss) private var dismiss
     @State private var chromecasts = ChromecastFinder.shared
-    @State private var externalDisplay = ExternalDisplay.shared
     @State private var appleTVs: [CastTarget] = []
     @State private var sending: CastTarget.ID?
     @State private var message: String?
-    @State private var airPlayPicker = AirPlayPicker()
-
-    private var airPlayCaption: String? {
-        if externalDisplay.isActive { return "Image et son" }
-        return externalDisplay.soundName == nil ? nil : "Son seulement"
-    }
 
     var body: some View {
         NavigationStack {
@@ -31,19 +23,6 @@ struct MobileCastSheet: View {
                         Text("Plaid sur Apple TV")
                     } footer: {
                         Text(message ?? "Renommez vos Apple TV depuis votre espace compte.")
-                    }
-                }
-                Section {
-                    Button { airPlayPicker.open() } label: {
-                        subtitled(externalDisplay.screenName ?? externalDisplay.soundName ?? "AirPlay",
-                                  airPlayCaption, symbol: "airplayvideo")
-                    }
-                    .background(AirPlayPickerHost(picker: airPlayPicker))
-                } header: {
-                    Text("AirPlay")
-                } footer: {
-                    if externalDisplay.soundName != nil, !externalDisplay.isActive {
-                        Text("Pour l'image : Centre de contrôle → Recopie de l'écran.")
                     }
                 }
                 Section("Chromecast") {
@@ -132,26 +111,3 @@ struct MobileCastSheet: View {
     }
 }
 
-/// The system AirPlay menu, opened from a row of the sheet rather than from its own small icon.
-@MainActor
-final class AirPlayPicker {
-    let view: AVRoutePickerView = {
-        let view = AVRoutePickerView()
-        view.prioritizesVideoDevices = true
-        return view
-    }()
-
-    func open() {
-        // AVRoutePickerView has no API to open its menu: its inner button does.
-        view.subviews.compactMap { $0 as? UIButton }.first?.sendActions(for: .touchUpInside)
-    }
-}
-
-private struct AirPlayPickerHost: UIViewRepresentable {
-    let picker: AirPlayPicker
-    func makeUIView(context: Context) -> AVRoutePickerView {
-        picker.view.alpha = 0.011 // in the hierarchy so its menu can open, never seen
-        return picker.view
-    }
-    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
-}

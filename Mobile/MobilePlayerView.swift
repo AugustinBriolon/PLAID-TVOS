@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 
 /// Touch player over the Apple TV app's `PlayerController` (candidate fallback, resume, default tracks, next episode).
@@ -35,6 +36,18 @@ struct MobilePlayerView: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(Theme.Palette.textSecondary)
                         .allowsHitTesting(false)
+                } else if let soundName = externalDisplay.soundName {
+                    // AirPlay from a libVLC player carries the sound only: say where the picture comes from.
+                    VStack(spacing: Theme.Spacing.xs) {
+                        Label("Son sur \(soundName)", systemImage: "airplayaudio")
+                            .font(.headline)
+                        Text("Image : Centre de contrôle → Recopie de l'écran")
+                            .font(.caption)
+                    }
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                    .padding(.top, 120)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .allowsHitTesting(false)
                 }
 
                 // Always above the video so a tap can show controls again after they hide. The outer thirds also take
@@ -168,20 +181,11 @@ struct MobilePlayerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Lire sur un autre écran")
 
-            trackMenu(
-                "Audio",
-                symbol: "speaker.wave.2",
-                tracks: controller.engine.audioTracks,
-                selected: controller.engine.selectedAudioID,
-                select: controller.chooseAudio
-            )
-            trackMenu(
-                "Sous-titres",
-                symbol: "captions.bubble",
-                tracks: controller.engine.subtitleTracks,
-                selected: controller.engine.selectedSubtitleID,
-                select: controller.chooseSubtitle
-            )
+            AirPlayButton()
+                .frame(width: 44, height: 44)
+                .accessibilityLabel("AirPlay")
+
+            trackMenu(controller)
         }
     }
 
@@ -281,33 +285,44 @@ struct MobilePlayerView: View {
         .font(.caption.monospacedDigit())
     }
 
-    private func trackMenu(
-        _ title: String,
-        symbol: String,
-        tracks: [MediaTrack],
-        selected: Int32,
-        select: @escaping (Int32) -> Void
-    ) -> some View {
-        // Always there, greyed while the file has nothing to choose (or is still opening): a missing button reads as a bug.
-        let isEmpty = !tracks.contains { $0.id >= 0 }
+    /// Audio and subtitles in one menu, as in Apple's own player: one button fewer in the bar.
+    private func trackMenu(_ controller: PlayerController) -> some View {
+        let engine = controller.engine
+        let audio = engine.audioTracks.filter { $0.id >= 0 }
+        let subtitles = engine.subtitleTracks.filter { $0.id >= 0 }
+        // Always there, greyed while there is nothing to choose (or the file is still opening): a missing button
+        // reads as a bug.
+        let isEmpty = audio.isEmpty && subtitles.isEmpty
         return Menu {
-            Picker(title, selection: Binding(
-                get: { selected },
-                set: { select($0); interact() }
-            )) {
-                // VLC lists "Disable" as id -1: shown as « Désactivés » like on Apple TV.
-                let titles = TrackDisplay.titles(for: tracks.filter { $0.id >= 0 })
-                ForEach(tracks) { Text($0.id < 0 ? "Désactivés" : titles[$0.id] ?? $0.name).tag($0.id) }
+            if !audio.isEmpty {
+                trackPicker("Audio", tracks: engine.audioTracks, selected: engine.selectedAudioID,
+                            select: controller.chooseAudio)
+            }
+            if !subtitles.isEmpty {
+                trackPicker("Sous-titres", tracks: engine.subtitleTracks, selected: engine.selectedSubtitleID,
+                            select: controller.chooseSubtitle)
             }
         } label: {
-            Image(systemName: symbol)
+            Image(systemName: "captions.bubble")
                 .font(.title3)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .disabled(isEmpty)
         .opacity(isEmpty ? 0.35 : 1)
-        .accessibilityLabel(title)
+        .accessibilityLabel("Audio et sous-titres")
+    }
+
+    private func trackPicker(_ title: String, tracks: [MediaTrack], selected: Int32,
+                             select: @escaping (Int32) -> Void) -> some View {
+        Section(title) {
+            Picker(title, selection: Binding(get: { selected }, set: { select($0); interact() })) {
+                // VLC lists "Disable" as id -1: shown as « Désactivés » like on Apple TV.
+                let titles = TrackDisplay.titles(for: tracks.filter { $0.id >= 0 })
+                ForEach(tracks) { Text($0.id < 0 ? "Désactivés" : titles[$0.id] ?? $0.name).tag($0.id) }
+            }
+            .pickerStyle(.inline)
+        }
     }
 
     /// One outer third of the picture: double tap skips, single tap toggles the controls like the middle.
@@ -444,4 +459,16 @@ private struct SkipButton: View {
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .accessibilityLabel(label)
     }
+}
+
+/// The system AirPlay button: its menu opens straight from the player, one level, as Apple's own player does.
+private struct AirPlayButton: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.prioritizesVideoDevices = true
+        view.tintColor = .white
+        view.activeTintColor = .white
+        return view
+    }
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }

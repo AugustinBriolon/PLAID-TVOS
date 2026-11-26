@@ -43,9 +43,10 @@ Accepted.
   every source plays.
 - The player tells iOS what plays (audio session `.playback` / `.moviePlayback` / `.longFormVideo`, Now Playing
   info, remote commands) and keeps the sound in the background (`UIBackgroundModes: audio`): the lock screen and
-  Control Center show Plaid with its AirPlay button. The sheet's « AirPlay » row opens the same system menu. Picking
-  an Apple TV there sends the sound only (libVLC is not AVPlayer); the row says so and points to screen mirroring
-  for the picture. In the background the video track is turned off (iOS kills an app drawing on the GPU there)
+  Control Center show Plaid with its AirPlay button. The player's bar has the system AirPlay button too (not a row
+  of the « Lire sur… » sheet: a system menu over a sheet is a modal on a modal, which the HIG advises against); audio
+  and subtitles share one menu, as in Apple's player, so the bar keeps three buttons. Picking an Apple TV sends the
+  sound only (libVLC is not AVPlayer); the player then says so and points to screen mirroring for the picture. In the background the video track is turned off (iOS kills an app drawing on the GPU there)
   unless it is on the AirPlay screen.
 
 ## Consequences
