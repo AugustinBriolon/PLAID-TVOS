@@ -8,6 +8,7 @@ struct MobileDetailView: View {
     @Environment(ExtensionStore.self) private var extensions
     @Environment(DownloadStore.self) private var downloads
     @Environment(\.openURL) private var openURL
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var sourcePicker: MobileSourcePickerTarget?
     @State private var pickedStream: (target: MobileSourcePickerTarget, stream: StreamItem)?
@@ -55,6 +56,10 @@ struct MobileDetailView: View {
                         Text(description).font(.callout).foregroundStyle(Theme.Palette.textSecondary)
                     }
                 }
+                // A readable column on a wide screen (iPad, iPhone Duo open): the main button and the synopsis stretched
+                // across the whole width, with lines of over 100 characters.
+                .frame(maxWidth: sizeClass == .regular ? 600 : .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Theme.Spacing.m)
                 if !model.seasons.isEmpty { episodes }
                 MobilePeopleRow(people: model.people)

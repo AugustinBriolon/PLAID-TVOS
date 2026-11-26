@@ -143,6 +143,12 @@ private struct MobileBillboard: View {
             .frame(height: height)
             .overlay { RemoteImage(url: url, maxPixel: 1600) }
             .clipped()
+            // Full width, apart from the logo: tied to the logo's 640 pt, it stopped in the middle of the picture on a
+            // wide screen (iPad in landscape, iPhone Duo open).
+            .overlay(alignment: .bottom) {
+                LinearGradient(colors: [.clear, Theme.Palette.canvas], startPoint: .top, endPoint: .bottom)
+                    .frame(height: sizeClass == .regular ? 200 : 140)
+            }
             .overlay(alignment: .bottomLeading) {
                 LogoTitle(
                     name: item.name,
@@ -152,7 +158,6 @@ private struct MobileBillboard: View {
                 )
                 .padding(Theme.Spacing.m)
                 .frame(maxWidth: sizeClass == .regular ? 640 : .infinity, alignment: .leading)
-                .background(LinearGradient(colors: [.clear, Theme.Palette.canvas], startPoint: .top, endPoint: .bottom))
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(item.name)
