@@ -202,8 +202,9 @@ const body = `
       </section>
 
       <section data-view="extensions" hidden>
-        <div class="view-head"><h1 class="title-xl">Extensions</h1><p class="muted">Les extensions installées sur toutes vos Apple TV.</p></div>
-        <form id="addon-form" class="card form-stack">
+        <div class="view-head"><h1 class="title-xl">Extensions</h1><p class="muted">Partagées par tout le foyer. Un profil peut avoir les siennes : il n’utilise alors qu’elles.</p></div>
+        <div class="seg" id="addon-scope" role="radiogroup" aria-label="Extensions de" hidden></div>
+        <form id="addon-form" class="card form-stack" style="margin-top:12px">
           <div class="inline-form">
             <label class="field"><span>URL du manifeste</span><input id="addon-url" type="url" inputmode="url" placeholder="https://…/manifest.json" autocomplete="off" spellcheck="false" required></label>
             <button class="btn btn-primary" type="submit">${icon('plus')}Ajouter</button>
@@ -289,7 +290,7 @@ function planRank(id) { var hit = PLANS.find(function (p) { return p.id === id; 
 var DEFAULT_LIMITS = { maxProfiles: 1, maxTVSessions: 1, maxBrowserSessions: null, cloudSync: false, canRenameDevices: false };
 var CLIENT_HEADERS = { 'X-Device-Name': 'Navigateur web', 'X-Device-Model': browserLabel(), 'X-Client-Kind': 'browser' };
 
-var state = { token: null, account: null, devices: [], editingProfileId: null, renamingDeviceId: null, draft: null, unplayableAddons: {} };
+var state = { token: null, account: null, devices: [], editingProfileId: null, renamingDeviceId: null, draft: null, unplayableAddons: {}, addonScope: '' };
 
 // Persist across visits: the same origin as the QR keeps the household signed in.
 function readStoredToken() {
@@ -449,14 +450,31 @@ function renderProfiles() {
 }
 
 function addonHost(url) { try { return new URL(url).host; } catch (_) { return url; } }
+// '' is the household list; a profile id is that profile's own list (ADR 0062).
+function scopedAddons() {
+  if (!state.addonScope) return state.account.addons || [];
+  return (state.account.profileAddons || {})[state.addonScope] || [];
+}
+function renderAddonScope() {
+  var profiles = state.account.profiles || [];
+  if (state.addonScope && !profiles.some(function (p) { return String(p.id).toLowerCase() === state.addonScope; })) state.addonScope = '';
+  var scope = $('#addon-scope');
+  scope.hidden = profiles.length < 2;
+  var choices = [{ id: '', name: 'Foyer' }].concat(profiles.map(function (p) { return { id: String(p.id).toLowerCase(), name: p.name }; }));
+  scope.innerHTML = choices.map(function (c) {
+    return '<label><input type="radio" name="addon-scope" value="' + esc(c.id) + '"' + (c.id === state.addonScope ? ' checked' : '') + '>' + esc(c.name) + '</label>';
+  }).join('');
+}
 function renderAddons() {
-  var addons = state.account.addons || [];
-  $('#addon-caption').textContent = addons.length ? addons.length + ' extension' + (addons.length > 1 ? 's' : '') : '';
+  renderAddonScope();
+  var addons = scopedAddons();
+  var usesHousehold = state.addonScope && !addons.length;
+  $('#addon-caption').textContent = usesHousehold ? 'Ce profil utilise les extensions du foyer.' : addons.length ? addons.length + ' extension' + (addons.length > 1 ? 's' : '') : '';
   $('#addon-list').innerHTML = addons.length ? addons.map(function (url) {
     return '<div class="row"><span class="glyph">' + icon('blocks') + '</span><div class="row-main"><div class="row-title">' + esc(addonHost(url)) + '</div><div class="row-sub">' + esc(url) + '</div>' +
       (state.unplayableAddons[url] ? '<div class="row-sub" style="color:var(--warn)">Pas de liens directs : ses sources ne seront pas lisibles sur l’Apple TV.</div>' : '') + '</div>' +
-      '<div class="row-actions"><button class="btn btn-icon" data-remove-addon=""' + esc(url) + '" aria-label="Retirer ' + esc(addonHost(url)) + '">' + icon('trash') + '</button></div></div>';
-  }).join('') : '<p class="empty">Aucune extension. Ajoutez l’URL d’une extension.</p>';
+      '<div class="row-actions"><button class="btn btn-icon" data-remove-addon="' + esc(url) + '" aria-label="Retirer ' + esc(addonHost(url)) + '">' + icon('trash') + '</button></div></div>';
+  }).join('') : usesHousehold ? '' : '<p class="empty">Aucune extension. Ajoutez l’URL d’une extension.</p>';
 }
 
 function deviceActions(d, lim) {
@@ -718,7 +736,7 @@ $('#addon-form').addEventListener('submit', function (e) {
   var url = $('#addon-url').value.trim();
   if (!url) return;
   withBusy(e.submitter, function () {
-    return authed('/api/account/addons', { body: { manifestUrl: url } }).then(function (res) {
+    return authed('/api/account/addons', { body: { manifestUrl: url, profileId: state.addonScope || undefined } }).then(function (res) {
       if (!res.ok) { toast(res.data.error || 'Ajout impossible.', 'error'); return; }
       $('#addon-url').value = '';
       toast('Extension ajoutée', 'success');
@@ -733,14 +751,18 @@ $('#addon-form').addEventListener('submit', function (e) {
     });
   });
 });
+$('#addon-scope').addEventListener('change', function (e) {
+  state.addonScope = e.target.value;
+  renderAddons();
+});
 $('#addon-list').addEventListener('click', function (e) {
   var button = e.target.closest('[data-remove-addon]');
   if (!button) return;
   var url = button.dataset.removeAddon;
-  confirmAction({ title: 'Retirer ' + addonHost(url) + ' ?', body: 'L’extension disparaîtra de toutes vos Apple TV.', confirmLabel: 'Retirer', danger: true })
+  confirmAction({ title: 'Retirer ' + addonHost(url) + ' ?', body: state.addonScope ? 'L’extension disparaîtra de ce profil.' : 'L’extension disparaîtra de toutes vos Apple TV.', confirmLabel: 'Retirer', danger: true })
     .then(function (ok) {
       if (!ok) return;
-      return authed('/api/account/addons', { method: 'DELETE', body: { manifestUrl: url } }).then(function (res) {
+      return authed('/api/account/addons', { method: 'DELETE', body: { manifestUrl: url, profileId: state.addonScope || undefined } }).then(function (res) {
         if (!res.ok) { toast(res.data.error || 'Action impossible.', 'error'); return; }
         toast('Extension retirée', 'success');
         return loadAccount();

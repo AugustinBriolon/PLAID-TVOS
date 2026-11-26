@@ -126,6 +126,27 @@ function normalizeAddonUrl(raw: unknown): string | null {
   return base;
 }
 
+/** Each profile's own extensions (ADR 0062), keyed by lowercase profile id; profiles without any are absent. */
+async function profileAddons(env: Env, accountId: string): Promise<Record<string, string[]>> {
+  const rows = await env.DB.prepare(
+    'SELECT profile_id, manifest_url FROM profile_addons WHERE account_id = ? ORDER BY installed_at ASC'
+  ).bind(accountId).all();
+  const byProfile: Record<string, string[]> = {};
+  for (const row of rows.results as any[]) {
+    (byProfile[String(row.profile_id)] ??= []).push(String(row.manifest_url));
+  }
+  return byProfile;
+}
+
+/** The profile an extension request names, when it names one: it must be one of the account's profiles. */
+async function addonProfile(env: Env, accountId: string, raw: unknown): Promise<string | null | 'invalid'> {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const pid = normalizeProfileId(raw);
+  if (!pid) return 'invalid';
+  const row = await env.DB.prepare('SELECT 1 FROM profiles WHERE account_id = ? AND lower(id) = ?').bind(accountId, pid).first();
+  return row ? pid : 'invalid';
+}
+
 /** Collapse /manifest.json twins and rewrite rows to the canonical base URL. */
 async function canonicalizeAddons(env: Env, accountId: string): Promise<string[]> {
   const rows = await env.DB.prepare(
@@ -334,6 +355,7 @@ async function deleteProfileEverywhere(env: Env, accountId: string, profileId: s
     env.DB.prepare('DELETE FROM my_list WHERE account_id = ? AND lower(profile_id) = ?').bind(accountId, pid),
     env.DB.prepare('DELETE FROM title_feedback WHERE account_id = ? AND profile_id = ?').bind(accountId, pid),
     env.DB.prepare('DELETE FROM playback_progress WHERE account_id = ? AND lower(profile_id) = ?').bind(accountId, pid),
+    env.DB.prepare('DELETE FROM profile_addons WHERE account_id = ? AND profile_id = ?').bind(accountId, pid),
     env.DB.prepare(`
       INSERT INTO sync_tombstones (account_id, profile_id, entity_type, entity_id, deleted_at_ms)
       VALUES (?, ?, 'profile', ?, ?)
@@ -551,6 +573,7 @@ export default {
         billing: await stripeBillingState(env, accountId),
         profiles: dedupeProfilesById(profiles.results as any[]),
         addons: addonUrls,
+        profileAddons: await profileAddons(env, accountId),
         downloadAllowlist: await downloadAllowlist(env),
         ...(upgraded ? { token: upgraded.token } : {}),
       });
@@ -687,13 +710,27 @@ export default {
       const accountId = session?.accountId;
       if (!accountId) return json({ error: 'Non authentifié' }, 401);
 
-      const { manifestUrl } = (await request.json().catch(() => ({}))) as any;
+      const { manifestUrl, profileId } = (await request.json().catch(() => ({}))) as any;
       const clean = normalizeAddonUrl(manifestUrl);
       if (!clean) {
         return json({ error: 'URL d\'extension invalide (doit commencer par https://).' }, 400);
       }
+      const profile = await addonProfile(env, accountId, profileId);
+      if (profile === 'invalid') return json({ error: 'Profil inconnu.' }, 400);
 
       const { plan, limits } = await accountPlan(env, accountId);
+      if (profile) {
+        const own = (await profileAddons(env, accountId))[profile] ?? [];
+        if (!own.includes(clean)) {
+          if (own.length >= MAX_EXTENSIONS_PER_ACCOUNT) {
+            return json({ error: 'Impossible d’ajouter une extension de plus sur ce profil.', code: 'too_many' }, 403);
+          }
+          await env.DB.prepare(
+            'INSERT INTO profile_addons (account_id, profile_id, manifest_url) VALUES (?, ?, ?) ON CONFLICT DO NOTHING'
+          ).bind(accountId, profile, clean).run();
+        }
+        return json({ success: true, manifestUrl: clean, profileId: profile, plan, limits });
+      }
       const existing = await canonicalizeAddons(env, accountId);
       if (existing.includes(clean)) {
         return json({ success: true, manifestUrl: clean, plan, limits });
@@ -715,9 +752,16 @@ export default {
       const accountId = session?.accountId;
       if (!accountId) return json({ error: 'Non authentifié' }, 401);
 
-      const { manifestUrl } = (await request.json().catch(() => ({}))) as any;
+      const { manifestUrl, profileId } = (await request.json().catch(() => ({}))) as any;
       const clean = normalizeAddonUrl(manifestUrl) || (typeof manifestUrl === 'string' ? manifestUrl.trim() : '');
       if (!clean) return json({ error: 'URL d\'extension requise.' }, 400);
+      const profile = await addonProfile(env, accountId, profileId);
+      if (profile === 'invalid') return json({ error: 'Profil inconnu.' }, 400);
+      if (profile) {
+        await env.DB.prepare('DELETE FROM profile_addons WHERE account_id = ? AND profile_id = ? AND manifest_url = ?')
+          .bind(accountId, profile, clean).run();
+        return json({ success: true });
+      }
 
       // Drop every spelling of the same addon (with/without /manifest.json).
       const rows = await env.DB.prepare(
@@ -794,6 +838,7 @@ export default {
         feedback: feedback.results,
         deletedProgress,
         addons: addonUrls,
+        profileAddons: await profileAddons(env, accountId),
         downloadAllowlist: await downloadAllowlist(env),
         ...(upgraded ? { token: upgraded.token } : {}),
       });

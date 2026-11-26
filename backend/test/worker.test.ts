@@ -757,6 +757,31 @@ test('extensions are not capped by plan, only by a silent ceiling', async () => 
   assert.doesNotMatch(over.data.error, /free|pro|ultra|plan/i);
 });
 
+test('a profile can have its own extensions, apart from the account list', async () => {
+  const user = await register();
+  await call('/api/admin/account/plan', { token: await adminToken(), body: { id: user.accountId, plan: 'pro' } });
+  const profile = '3f2504e0-4f89-11d3-9a0c-0305e82c3301';
+  await call('/api/sync/push', { token: user.token, body: { profiles: [{ id: profile.toUpperCase(), name: 'Léa', avatar: {}, sortOrder: 0 }] } });
+  await call('/api/account/addons', { token: user.token, body: { manifestUrl: 'https://household.test/manifest.json' } });
+
+  const own = await call('/api/account/addons', { token: user.token, body: { manifestUrl: 'https://lea.test/key/manifest.json', profileId: profile.toUpperCase() } });
+  assert.equal(own.status, 200);
+  const account = (await call('/api/account', { token: user.token })).data;
+  assert.deepEqual(account.addons, ['https://household.test'], 'the account list is untouched');
+  assert.deepEqual(account.profileAddons, { [profile]: ['https://lea.test/key'] });
+  assert.deepEqual((await call('/api/sync/pull', { token: user.token })).data.profileAddons, { [profile]: ['https://lea.test/key'] });
+
+  const stranger = await call('/api/account/addons', { token: user.token, body: { manifestUrl: 'https://x.test', profileId: '00000000-0000-0000-0000-000000000000' } });
+  assert.equal(stranger.status, 400, 'only the account\'s own profiles');
+
+  await call('/api/account/addons', { token: user.token, method: 'DELETE', body: { manifestUrl: 'https://lea.test/key', profileId: profile } });
+  assert.deepEqual((await call('/api/account', { token: user.token })).data.profileAddons, {});
+
+  await call('/api/account/addons', { token: user.token, body: { manifestUrl: 'https://lea.test/key', profileId: profile } });
+  await call('/api/sync/push', { token: user.token, body: { deletedProfiles: [{ id: profile, deletedAtMs: Date.now() }] } });
+  assert.deepEqual((await call('/api/account', { token: user.token })).data.profileAddons, {}, 'a deleted profile takes its extensions');
+});
+
 test('demo extension serves Creative Commons films and nothing else', async () => {
   const manifest = await call('/demo/manifest.json');
   assert.equal(manifest.status, 200);
