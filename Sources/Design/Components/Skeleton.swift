@@ -33,29 +33,20 @@ struct ShelfSkeleton: View {
 }
 
 /// Placeholder for a catalog page (billboard text block, then shelves).
-struct CatalogSkeleton: View {
-    /// The page opens with « Reprendre la lecture », whose landscape cards are shorter than posters.
-    var showsResumeRow = false
-
+/// The billboard's place while the home loads: title, metadata, synopsis and buttons as blocks.
+struct BillboardSkeleton: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                Spacer(minLength: 0)
-                SkeletonBlock(size: CGSize(width: 520, height: 120), radius: Theme.Radius.card)
-                SkeletonBlock(size: CGSize(width: 420, height: 24), radius: Theme.Radius.badge)
-                SkeletonBlock(size: CGSize(width: Theme.Layout.synopsisWidth, height: 84), radius: Theme.Radius.badge)
-                SkeletonBlock(size: CGSize(width: 560, height: 62), radius: Theme.Radius.button)
-                    .padding(.top, Theme.Spacing.s)
-            }
-            .padding(.horizontal, Theme.Spacing.gutter)
-            .padding(.bottom, Theme.Spacing.xl)
-            .frame(maxWidth: .infinity, minHeight: Theme.Layout.billboardHeight, alignment: .bottomLeading)
-
-            if showsResumeRow { ShelfSkeleton(cardSize: Theme.Card.landscapeSize) }
-            ShelfSkeleton()
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            Spacer(minLength: 0)
+            SkeletonBlock(size: CGSize(width: 520, height: 120), radius: Theme.Radius.card)
+            SkeletonBlock(size: CGSize(width: 420, height: 24), radius: Theme.Radius.badge)
+            SkeletonBlock(size: CGSize(width: Theme.Layout.synopsisWidth, height: 84), radius: Theme.Radius.badge)
+            SkeletonBlock(size: CGSize(width: 560, height: 62), radius: Theme.Radius.button)
+                .padding(.top, Theme.Spacing.s)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .ignoresSafeArea(edges: .top)
+        .padding(.horizontal, Theme.Spacing.gutter)
+        .padding(.bottom, Theme.Spacing.xl)
+        .frame(maxWidth: .infinity, minHeight: Theme.Layout.billboardHeight, alignment: .bottomLeading)
         .accessibilityElement()
         .accessibilityLabel("Chargement du catalogue")
     }

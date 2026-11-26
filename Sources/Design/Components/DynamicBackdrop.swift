@@ -2,7 +2,8 @@ import Observation
 import SwiftUI
 
 /// Tracks which title the user is looking at on a list page, so the page background can follow it.
-/// The change is debounced: scrolling quickly across a row must not load an image per card.
+/// The change is debounced: moving across a row must not load and compose a full-screen image per card. 600 ms is
+/// a pause on a card, not a pass over it (250 ms recomposed the background on nearly every card on the Apple TV HD).
 @MainActor
 @Observable
 final class BackdropModel {
@@ -11,7 +12,7 @@ final class BackdropModel {
     @ObservationIgnored private let delay: Duration
     @ObservationIgnored private var pending: Task<Void, Never>?
 
-    init(delay: Duration = .milliseconds(250)) {
+    init(delay: Duration = .milliseconds(600)) {
         self.delay = delay
     }
 
