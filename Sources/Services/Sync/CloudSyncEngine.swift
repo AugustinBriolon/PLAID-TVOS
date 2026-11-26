@@ -106,7 +106,7 @@ public final class CloudSyncEngine {
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let remote = json["addons"] as? [String] else { return }
-        extensions.mirror(remote)
+        extensions.mirror(remote, byProfile: json["profileAddons"] as? [String: [String]] ?? [:])
         extensions.mirrorDownloadAllowlist(json["downloadAllowlist"] as? [String] ?? [])
     }
 

@@ -7,7 +7,7 @@ struct PlaybackCoordinatorTests {
     let library = LibraryStore(defaults: makeDefaults(), now: TestClock().now)
 
     private func makeCoordinator(_ service: StubService, extensions urls: [String] = ["https://extension"]) -> PlaybackCoordinator {
-        let extensions = ExtensionStore(storage: InMemorySecretStorage(urls))
+        let extensions = ExtensionStore(storage: InMemorySecretStorage(urls), profileStorage: InMemorySecretStorage())
         return PlaybackCoordinator(service: service, extensions: extensions, library: library, device: .all)
     }
 

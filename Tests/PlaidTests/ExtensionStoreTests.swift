@@ -6,7 +6,7 @@ import Testing
 struct ExtensionStoreTests {
     private func makeStore(_ urls: [String]? = nil, defaults: UserDefaults = makeDefaults(), profile: UUID = UUID()) -> (ExtensionStore, InMemorySecretStorage) {
         let storage = InMemorySecretStorage(urls)
-        return (ExtensionStore(storage: storage, defaults: defaults, profileID: profile), storage)
+        return (ExtensionStore(storage: storage, profileStorage: InMemorySecretStorage(), defaults: defaults, profileID: profile), storage)
     }
 
     @Test func startsEmptyWhenStoreIsUnconfigured() {
@@ -90,7 +90,25 @@ struct ExtensionStoreTests {
         #expect(store.isEnabled("https://a.io"))
         store.switchProfile(to: a)
         #expect(!store.isEnabled("https://a.io"))
-        let reloaded = ExtensionStore(storage: storage, defaults: defaults, profileID: a)
+        let reloaded = ExtensionStore(storage: storage, profileStorage: InMemorySecretStorage(), defaults: defaults, profileID: a)
         #expect(!reloaded.isEnabled("https://a.io"))
+    }
+
+    /// Someone watching elsewhere brings their own provider account: their profile uses only its own list.
+    @Test func aProfileWithItsOwnListUsesOnlyItAndOthersKeepTheHouseholds() {
+        let lea = UUID(), max = UUID()
+        let own = InMemorySecretStorage()
+        let defaults = makeDefaults()
+        let store = ExtensionStore(storage: InMemorySecretStorage(), profileStorage: own, defaults: defaults, profileID: max)
+        store.mirror(["https://household.io"], byProfile: [lea.uuidString.lowercased(): ["https://lea.io/key/manifest.json"]])
+        #expect(store.activeURLs == ["https://household.io"])
+        store.switchProfile(to: lea)
+        #expect(store.activeURLs == ["https://lea.io/key"])
+
+        let reloaded = ExtensionStore(storage: InMemorySecretStorage(["https://household.io"]), profileStorage: own, defaults: defaults, profileID: lea)
+        #expect(reloaded.urls == ["https://lea.io/key"], "the own list survives a relaunch")
+
+        store.mirror(["https://household.io"])
+        #expect(store.activeURLs == ["https://household.io"], "an own list removed on the portal falls back to the household's")
     }
 }

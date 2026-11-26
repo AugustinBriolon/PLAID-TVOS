@@ -54,14 +54,21 @@ public struct KeychainSecretStorage: SecretStorage {
 @MainActor
 @Observable
 public final class ExtensionStore {
-    /// Read-only mirror of the account's extensions (ADR 0027): they are managed on the web portal.
+    /// The extensions of the current profile, read-only (ADR 0027): its own list when it has one on the portal
+    /// (ADR 0062), else the household's.
     public private(set) var urls: [String]
+    /// The household's list, shared by every profile without one of its own.
+    private var householdURLs: [String]
+    /// Each profile's own list, by lowercase profile id.
+    private var profileURLs: [String: [String]]
     /// Extensions turned off for the current profile (still listed, skipped for playback).
     public private(set) var disabledURLs: Set<String>
     /// Who-is-watching: on/off is per profile; the list itself is household-wide.
     public private(set) var profileID: UUID
 
     private let storage: SecretStorage
+    /// Own lists, as « <profile id> <url> » entries: they embed provider keys too, so they stay in the Keychain.
+    private let profileStorage: SecretStorage
     private let defaults: UserDefaults
 
     static let disabledByProfileKey = "extensions.disabledByProfile"
@@ -80,13 +87,19 @@ public final class ExtensionStore {
 
     public init(
         storage: SecretStorage = KeychainSecretStorage(),
+        profileStorage: SecretStorage = KeychainSecretStorage(account: "profile-extension-urls"),
         defaults: UserDefaults = AppGroup.defaults,
         profileID: UUID = UUID()
     ) {
         self.storage = storage
+        self.profileStorage = profileStorage
         self.defaults = defaults
         self.profileID = profileID
-        let loaded = Self.sanitized(storage.load() ?? [])
+        let household = Self.sanitized(storage.load() ?? [])
+        let own = Self.decodeProfileLists(profileStorage.load() ?? [])
+        self.householdURLs = household
+        self.profileURLs = own
+        let loaded = Self.list(for: profileID, household: household, own: own)
         self.urls = loaded
         self.disabledURLs = Self.loadDisabled(for: profileID, urls: loaded, defaults: defaults)
         self.downloadAllowlist = defaults.stringArray(forKey: Self.downloadAllowlistKey) ?? []
@@ -126,17 +139,45 @@ public final class ExtensionStore {
     public func switchProfile(to id: UUID) {
         guard id != profileID else { return }
         profileID = id
+        urls = Self.list(for: id, household: householdURLs, own: profileURLs)
         disabledURLs = Self.loadDisabled(for: id, urls: urls, defaults: defaults)
     }
 
-    /// Replaces the list with the account's: removals on the web portal reach the Apple TV too.
-    public func mirror(_ remote: [String]) {
-        let clean = Self.sanitized(remote)
-        guard clean != urls else { return }
+    /// Replaces the lists with the account's: removals on the web portal reach the Apple TV too.
+    /// `byProfile`: the profiles that have their own list on the portal (ADR 0062), keyed by profile id.
+    public func mirror(_ remote: [String], byProfile: [String: [String]] = [:]) {
+        let household = Self.sanitized(remote)
+        let own = byProfile.reduce(into: [String: [String]]()) { map, entry in
+            let list = Self.sanitized(entry.value)
+            if !list.isEmpty { map[entry.key.lowercased()] = list }
+        }
+        guard household != householdURLs || own != profileURLs else { return }
+        householdURLs = household
+        profileURLs = own
+        storage.save(household)
+        profileStorage.save(Self.encodeProfileLists(own))
+        let clean = Self.list(for: profileID, household: household, own: own)
         urls = clean
         disabledURLs = disabledURLs.filter { clean.contains($0) }
-        storage.save(urls)
         persistDisabled()
+    }
+
+    /// A profile with its own list uses only it: someone watching elsewhere must not go through the household's
+    /// provider account, which most providers refuse from two places at once.
+    nonisolated static func list(for profile: UUID, household: [String], own: [String: [String]]) -> [String] {
+        own[profile.uuidString.lowercased()] ?? household
+    }
+
+    private nonisolated static func encodeProfileLists(_ own: [String: [String]]) -> [String] {
+        own.sorted { $0.key < $1.key }.flatMap { id, list in list.map { "\(id) \($0)" } }
+    }
+
+    private nonisolated static func decodeProfileLists(_ entries: [String]) -> [String: [String]] {
+        entries.reduce(into: [String: [String]]()) { map, entry in
+            let parts = entry.split(separator: " ", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { return }
+            map[parts[0], default: []].append(parts[1])
+        }
     }
 
     public func isEnabled(_ url: String) -> Bool {
@@ -157,6 +198,9 @@ public final class ExtensionStore {
     /// Guest / post-logout baseline: no extension, Free plan.
     public func reset() {
         urls = []
+        householdURLs = []
+        profileURLs = [:]
+        profileStorage.save([])
         plan = .free
         disabledURLs = []
         downloadAllowlist = []

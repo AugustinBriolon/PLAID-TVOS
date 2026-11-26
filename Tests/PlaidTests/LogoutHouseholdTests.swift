@@ -15,7 +15,7 @@ struct LogoutHouseholdTests {
         library.toggleMyList(movie("tt2"))
 
         let extensionStorage = InMemorySecretStorage([])
-        let extensions = ExtensionStore(storage: extensionStorage)
+        let extensions = ExtensionStore(storage: extensionStorage, profileStorage: InMemorySecretStorage())
         extensions.plan = .ultra
         extensions.mirror(["https://streams.test"])
 
