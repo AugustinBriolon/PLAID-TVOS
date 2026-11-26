@@ -10,6 +10,9 @@ struct MobilePlayerView: View {
     @State private var externalDisplay = ExternalDisplay.shared
     @State private var nowPlaying: NowPlaying?
     @State private var showsCast = false
+    @State private var showsTracks = false
+    /// The system AirPlay menu is open: the controls must stay, or its button leaves and the menu closes with it.
+    @State private var airPlayOpen = false
     @State private var controlsVisible = true
     @State private var lastInteraction = Date()
     /// Position under the finger while the slider is dragged; the engine seeks once on release.
@@ -101,8 +104,16 @@ struct MobilePlayerView: View {
         .animation(.easeOut(duration: 0.2), value: controller == nil)
         .persistentSystemOverlays(.hidden)
         .statusBarHidden(controlsVisible == false)
-        .sheet(isPresented: $showsCast) {
+        .sheet(isPresented: $showsCast, onDismiss: interact) {
             if let controller { MobileCastSheet(controller: controller) }
+        }
+        .sheet(isPresented: $showsTracks, onDismiss: interact) {
+            if let controller {
+                MobileTrackSheet(audio: controller.engine.audioTracks, subtitles: controller.engine.subtitleTracks,
+                                 selectedAudio: controller.engine.selectedAudioID,
+                                 selectedSubtitle: controller.engine.selectedSubtitleID,
+                                 chooseAudio: controller.chooseAudio, chooseSubtitle: controller.chooseSubtitle)
+            }
         }
         .task(id: playback.session?.id) {
             guard let session = playback.session else { return }
@@ -116,12 +127,13 @@ struct MobilePlayerView: View {
         .task(id: lastInteraction) {
             do { try await Task.sleep(for: Self.autoHideDelay) } catch { return }
             guard let engine = controller?.engine else { return }
-            if engine.phase == .playing, scrubPosition == nil {
+            if engine.phase == .playing, scrubPosition == nil, !showsCast, !showsTracks, !airPlayOpen {
                 withAnimation(.easeOut(duration: 0.2)) { controlsVisible = false }
             }
         }
         // iOS runs the lock screen's clock from the rate: a refresh on each change and every 5 s keeps it right.
         .onChange(of: controller?.engine.phase) { nowPlaying?.update() }
+        .onChange(of: airPlayOpen) { _, open in if !open { interact() } }
         .onChange(of: Int((controller?.engine.currentTime ?? 0) / 5)) { nowPlaying?.update() }
         .onDisappear {
             nowPlaying?.end()
@@ -181,7 +193,7 @@ struct MobilePlayerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Lire sur un autre écran")
 
-            AirPlayButton()
+            AirPlayButton(isOpen: $airPlayOpen)
                 .frame(width: 44, height: 44)
                 .accessibilityLabel("AirPlay")
 
@@ -285,44 +297,24 @@ struct MobilePlayerView: View {
         .font(.caption.monospacedDigit())
     }
 
-    /// Audio and subtitles in one menu, as in Apple's own player: one button fewer in the bar.
+    /// Audio and subtitles in one sheet (`MobileTrackSheet`): one button fewer in the bar, two clear sections inside.
     private func trackMenu(_ controller: PlayerController) -> some View {
         let engine = controller.engine
-        let audio = engine.audioTracks.filter { $0.id >= 0 }
-        let subtitles = engine.subtitleTracks.filter { $0.id >= 0 }
         // Always there, greyed while there is nothing to choose (or the file is still opening): a missing button
         // reads as a bug.
-        let isEmpty = audio.isEmpty && subtitles.isEmpty
-        return Menu {
-            if !audio.isEmpty {
-                trackPicker("Audio", tracks: engine.audioTracks, selected: engine.selectedAudioID,
-                            select: controller.chooseAudio)
-            }
-            if !subtitles.isEmpty {
-                trackPicker("Sous-titres", tracks: engine.subtitleTracks, selected: engine.selectedSubtitleID,
-                            select: controller.chooseSubtitle)
-            }
+        let isEmpty = !(engine.audioTracks + engine.subtitleTracks).contains { $0.id >= 0 }
+        return Button {
+            showsTracks = true
         } label: {
             Image(systemName: "captions.bubble")
                 .font(.title3)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .disabled(isEmpty)
         .opacity(isEmpty ? 0.35 : 1)
         .accessibilityLabel("Audio et sous-titres")
-    }
-
-    private func trackPicker(_ title: String, tracks: [MediaTrack], selected: Int32,
-                             select: @escaping (Int32) -> Void) -> some View {
-        Section(title) {
-            Picker(title, selection: Binding(get: { selected }, set: { select($0); interact() })) {
-                // VLC lists "Disable" as id -1: shown as « Désactivés » like on Apple TV.
-                let titles = TrackDisplay.titles(for: tracks.filter { $0.id >= 0 })
-                ForEach(tracks) { Text($0.id < 0 ? "Désactivés" : titles[$0.id] ?? $0.name).tag($0.id) }
-            }
-            .pickerStyle(.inline)
-        }
     }
 
     /// One outer third of the picture: double tap skips, single tap toggles the controls like the middle.
@@ -463,8 +455,20 @@ private struct SkipButton: View {
 
 /// The system AirPlay button: its menu opens straight from the player, one level, as Apple's own player does.
 private struct AirPlayButton: UIViewRepresentable {
+    @Binding var isOpen: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator(isOpen: $isOpen) }
+
+    final class Coordinator: NSObject, AVRoutePickerViewDelegate {
+        let isOpen: Binding<Bool>
+        init(isOpen: Binding<Bool>) { self.isOpen = isOpen }
+        func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) { isOpen.wrappedValue = true }
+        func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) { isOpen.wrappedValue = false }
+    }
+
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
+        view.delegate = context.coordinator
         view.prioritizesVideoDevices = true
         view.tintColor = .white
         view.activeTintColor = .white

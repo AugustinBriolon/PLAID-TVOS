@@ -43,6 +43,7 @@ struct PlaidMobileApp: App {
     var body: some Scene {
         WindowGroup {
             MobileRootView()
+                .debugTrackSheet()
                 .environment(profiles)
                 .environment(library)
                 .environment(extensions)
