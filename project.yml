@@ -142,7 +142,7 @@ targets:
       # Same identifier as the Apple TV app: one App Store record, one purchase for every Apple screen.
       PRODUCT_BUNDLE_IDENTIFIER: com.h6245.plaid
       GENERATE_INFOPLIST_FILE: YES
-      MARKETING_VERSION: "1.1"
+      MARKETING_VERSION: "1.2"
       CURRENT_PROJECT_VERSION: "2"
       TARGETED_DEVICE_FAMILY: "1,2"
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
