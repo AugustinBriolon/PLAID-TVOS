@@ -166,8 +166,7 @@ final class PlayerController {
             saveProgress(force: true)
             nextEpisode == nil ? close() : playNextEpisode()
         case .playing:
-            // On a Chromecast there is no picture here, by design.
-            if engine.playedSeconds >= Self.noPictureTimeout && !engine.hasVideoOutput && !engine.isCasting {
+            if engine.playedSeconds >= Self.noPictureTimeout && !engine.hasVideoOutput && engine.expectsPicture {
                 fallBackToNextCandidate()
                 return
             }

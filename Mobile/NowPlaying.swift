@@ -1,0 +1,85 @@
+import AVFoundation
+import MediaPlayer
+import UIKit
+
+/// Lock screen, Control Center and AirPlay (ADR 0060): tells iOS what Plaid plays, takes its play/pause/±10 s/scrub
+/// buttons, and keeps the sound going when the phone locks (the picture stops there: `setVideoHidden`).
+@MainActor
+final class NowPlaying {
+    private let controller: PlayerController
+    private var commandTargets: [(MPRemoteCommand, Any)] = []
+    private var observers: [NSObjectProtocol] = []
+
+    init(controller: PlayerController) {
+        self.controller = controller
+        let session = AVAudioSession.sharedInstance()
+        // `longFormVideo` lists the Apple TVs first in the AirPlay menu, as a video app's should.
+        try? session.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
+        try? session.setActive(true)
+        registerCommands()
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.backgroundChanged(true) }
+            },
+            center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.backgroundChanged(false) }
+            },
+        ]
+    }
+
+    /// The video on the AirPlay screen keeps playing in the background; on the phone's own screen it may not.
+    private func backgroundChanged(_ inBackground: Bool) {
+        controller.engine.setVideoHidden(inBackground && !ExternalDisplay.shared.isActive)
+    }
+
+    func update() {
+        let engine = controller.engine
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: controller.session?.item.name ?? "Plaid",
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: engine.currentTime,
+            MPNowPlayingInfoPropertyPlaybackRate: engine.phase == .playing ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
+        ]
+        if let subtitle = controller.session?.subtitle { info[MPMediaItemPropertyArtist] = subtitle }
+        if engine.duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = engine.duration }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    func end() {
+        for (command, target) in commandTargets { command.removeTarget(target) }
+        commandTargets = []
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        controller.engine.setVideoHidden(false)
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func registerCommands() {
+        let commands = MPRemoteCommandCenter.shared()
+        let engine = controller.engine
+        commands.skipForwardCommand.preferredIntervals = [10]
+        commands.skipBackwardCommand.preferredIntervals = [10]
+        add(commands.playCommand) { _ in engine.play() }
+        add(commands.pauseCommand) { _ in engine.pause() }
+        add(commands.togglePlayPauseCommand) { _ in engine.togglePlayPause() }
+        add(commands.skipForwardCommand) { _ in engine.seek(to: engine.currentTime + 10) }
+        add(commands.skipBackwardCommand) { _ in engine.seek(to: engine.currentTime - 10) }
+        add(commands.changePlaybackPositionCommand) { event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return }
+            engine.seek(to: event.positionTime)
+        }
+    }
+
+    private func add(_ command: MPRemoteCommand, _ action: @escaping @MainActor (MPRemoteCommandEvent) -> Void) {
+        let target = command.addTarget { [weak self] event in
+            MainActor.assumeIsolated {
+                action(event)
+                self?.update()
+            }
+            return .success
+        }
+        commandTargets.append((command, target))
+    }
+}

@@ -134,6 +134,8 @@ targets:
         # « Lire sur… »: libVLC finds Chromecasts over mDNS (ADR 0060).
         NSLocalNetworkUsageDescription: Plaid recherche les Chromecast de votre réseau pour y envoyer la lecture.
         NSBonjourServices: [_googlecast._tcp]
+        # The sound goes on when the phone locks, and the lock screen keeps the player (ADR 0060).
+        UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:

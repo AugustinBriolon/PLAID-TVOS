@@ -15,6 +15,20 @@ final class ExternalDisplay {
     @ObservationIgnored var video: UIView? { didSet { update() } }
 
     var isActive: Bool { screenName != nil }
+    /// The AirPlay device the sound goes to (« Salon »), with or without the picture.
+    private(set) var soundName: String?
+
+    private init() {
+        soundName = Self.airPlayRouteName()
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil,
+                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.soundName = Self.airPlayRouteName() }
+        }
+    }
+
+    private static func airPlayRouteName() -> String? {
+        AVAudioSession.sharedInstance().currentRoute.outputs.first { $0.portType == .airPlay }?.portName
+    }
 
     func connect(_ scene: UIWindowScene) {
         self.scene = scene
@@ -43,8 +57,7 @@ final class ExternalDisplay {
         window.rootViewController = root
         window.isHidden = false
         self.window = window
-        screenName = AVAudioSession.sharedInstance().currentRoute.outputs
-            .first { $0.portType == .airPlay }?.portName ?? "la TV"
+        screenName = Self.airPlayRouteName() ?? "la TV"
     }
 }
 

@@ -186,6 +186,26 @@ final class VLCPlayerEngine: NSObject {
     /// The Chromecast the picture goes to; nil while it plays on this screen.
     private(set) var castName: String?
     var isCasting: Bool { castName != nil }
+    /// The picture is off on purpose (Chromecast, or the app in the background): no picture is not a broken source.
+    var expectsPicture: Bool {
+        castName == nil && hiddenVideoTrack == nil && Date().timeIntervalSince(pictureBackAt) > 6
+    }
+    @ObservationIgnored private var hiddenVideoTrack: Int32?
+    /// The picture takes a moment to come back after the background.
+    @ObservationIgnored private var pictureBackAt = Date.distantPast
+
+    /// iOS kills an app that draws on the GPU in the background: the picture stops there, the sound goes on.
+    func setVideoHidden(_ hidden: Bool) {
+        if hidden {
+            guard hiddenVideoTrack == nil, player.currentVideoTrackIndex >= 0 else { return }
+            hiddenVideoTrack = player.currentVideoTrackIndex
+            player.currentVideoTrackIndex = -1
+        } else if let track = hiddenVideoTrack {
+            player.currentVideoTrackIndex = track
+            hiddenVideoTrack = nil
+            pictureBackAt = Date()
+        }
+    }
 
     #if os(iOS)
     /// Sends playback to a Chromecast, or back here with nil. libVLC remuxes the Matroska file and converts the sound

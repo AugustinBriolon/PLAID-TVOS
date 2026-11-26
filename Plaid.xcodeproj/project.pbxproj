@@ -230,6 +230,7 @@
 		CDFF27C00B4FEE079A7C3096 /* AwardsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F8B5B346FB36EE735CBA1E1 /* AwardsService.swift */; };
 		CEED4CEFD81BADD790F9478B /* MobileSignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F591DF57AE3EED9717A9531 /* MobileSignInView.swift */; };
 		D4DFB401D837AD75CB1FC6A3 /* PlaybackChoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02E44A2580F6251EBDDBE279 /* PlaybackChoice.swift */; };
+		D631E7E74D23AB8FB7F0F61A /* NowPlaying.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1180C87D8A9D4E5DEDF14CDA /* NowPlaying.swift */; };
 		D6AD6C0FC9BB245276D80274 /* ProfileGridLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF7D39EB1D2A2808735603CE /* ProfileGridLayout.swift */; };
 		D6CDE13533F9E747D79C168E /* BackdropModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB4EDAF7CEBE4AF7C7EB7806 /* BackdropModelTests.swift */; };
 		D70FFCE300CB97A3D2320F52 /* LetterboxdImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38B3DE16483593B3A9ED4C7E /* LetterboxdImport.swift */; };
@@ -338,6 +339,7 @@
 		0E920E04CF5AD4E558021DE9 /* FeedbackButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackButtons.swift; sourceTree = "<group>"; };
 		10698361767BC744EA4055E4 /* CrashReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReporter.swift; sourceTree = "<group>"; };
 		115724CA2577D385FEC409C5 /* PlayerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerController.swift; sourceTree = "<group>"; };
+		1180C87D8A9D4E5DEDF14CDA /* NowPlaying.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlaying.swift; sourceTree = "<group>"; };
 		131262414AAA18748F0129AA /* SagaTimelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SagaTimelineTests.swift; sourceTree = "<group>"; };
 		1435DECDD379B03AEA7772EE /* PersonDetailTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonDetailTests.swift; sourceTree = "<group>"; };
 		148152EA5F7818414D5CD362 /* Recommender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recommender.swift; sourceTree = "<group>"; };
@@ -819,6 +821,7 @@
 				5F591DF57AE3EED9717A9531 /* MobileSignInView.swift */,
 				675E2F2B5460EB929E0EF1AB /* MobileStreamsView.swift */,
 				F57EAF347B53D941FEEAB86A /* MobileSubscriptionPaywallView.swift */,
+				1180C87D8A9D4E5DEDF14CDA /* NowPlaying.swift */,
 				A1ECFF3B50E263AFE1FFDEDE /* PlaidMobileApp.swift */,
 				0B3856B78E27E81E524BD9D7 /* TransitionGuard.swift */,
 			);
@@ -1330,6 +1333,7 @@
 				9575CF6659EF43E0BBCE2EDB /* MobileStreamsView.swift in Sources */,
 				921E181FCAB924F156E18CA0 /* MobileSubscriptionPaywallView.swift in Sources */,
 				EC716EF18DC7C136BEF9107D /* NavigationRouter.swift in Sources */,
+				D631E7E74D23AB8FB7F0F61A /* NowPlaying.swift in Sources */,
 				8C642B0F3627699036D39ED8 /* PersonDetailViewModel.swift in Sources */,
 				240E461705170D1D3DFB4DD3 /* PlaidMobileApp.swift in Sources */,
 				670CBB336B15746F4FCB9D0D /* PlaidProducts.swift in Sources */,
