@@ -9,6 +9,8 @@ final class NowPlaying {
     private let controller: PlayerController
     private var commandTargets: [(MPRemoteCommand, Any)] = []
     private var observers: [NSObjectProtocol] = []
+    private var artwork: MPMediaItemArtwork?
+    private var artworkURL: URL?
 
     init(controller: PlayerController) {
         self.controller = controller
@@ -43,7 +45,25 @@ final class NowPlaying {
         ]
         if let subtitle = controller.session?.subtitle { info[MPMediaItemPropertyArtist] = subtitle }
         if engine.duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = engine.duration }
+        if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        loadPosterIfNeeded()
+    }
+
+    /// The title's poster, once per title, through the app's image cache (usually already loaded by the detail page).
+    private func loadPosterIfNeeded() {
+        guard let url = controller.session?.item.posterURL, url != artworkURL else { return }
+        artworkURL = url
+        Task {
+            guard let image = await ImagePipeline.shared.image(for: url, maxPixel: 600), artworkURL == url else { return }
+            artwork = Self.artwork(image)
+            update()
+        }
+    }
+
+    /// Outside the main actor: iOS asks for the image from a background queue.
+    private nonisolated static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
     }
 
     func end() {

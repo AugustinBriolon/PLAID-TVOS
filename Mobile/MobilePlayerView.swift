@@ -148,9 +148,9 @@ struct MobilePlayerView: View {
             .accessibilityLabel("Fermer")
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(controller.session?.item.name ?? "").font(.headline)
+                Text(controller.session?.item.name ?? "").font(.headline).lineLimit(1)
                 if let subtitle = controller.session?.subtitle {
-                    Text(subtitle).font(.caption)
+                    Text(subtitle).font(.caption).lineLimit(1)
                 }
             }
             .allowsHitTesting(false)
@@ -288,9 +288,9 @@ struct MobilePlayerView: View {
         selected: Int32,
         select: @escaping (Int32) -> Void
     ) -> some View {
-        // A menu with nothing to choose is not shown.
-        guard tracks.contains(where: { $0.id >= 0 }) else { return AnyView(EmptyView()) }
-        return AnyView(Menu {
+        // Always there, greyed while the file has nothing to choose (or is still opening): a missing button reads as a bug.
+        let isEmpty = !tracks.contains { $0.id >= 0 }
+        return Menu {
             Picker(title, selection: Binding(
                 get: { selected },
                 set: { select($0); interact() }
@@ -304,7 +304,10 @@ struct MobilePlayerView: View {
                 .font(.title3)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
-        })
+        }
+        .disabled(isEmpty)
+        .opacity(isEmpty ? 0.35 : 1)
+        .accessibilityLabel(title)
     }
 
     /// One outer third of the picture: double tap skips, single tap toggles the controls like the middle.
