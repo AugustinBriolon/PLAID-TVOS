@@ -52,13 +52,13 @@ struct TrackPanelView: View {
             ScrollView {
                 LazyVStack(spacing: Theme.Spacing.xs) {
                     if allowsOff {
-                        row("Désactivés", isSelected: selected < 0, focusValue: focusValue(-1)) { select(-1) }
+                        row("Désactivés", flag: nil, isSelected: selected < 0, focusValue: focusValue(-1)) { select(-1) }
                     }
                     let shown = tracks.filter { $0.id >= 0 }
                     // Titles over the file's order, as the player remembers them; shown French first, by language.
                     let titles = TrackDisplay.titles(for: shown)
                     ForEach(TrackDisplay.ordered(shown)) { track in
-                        row(titles[track.id] ?? track.name, isSelected: track.id == selected, focusValue: focusValue(track.id)) {
+                        row(titles[track.id] ?? track.name, flag: TrackDisplay.flag(for: track), isSelected: track.id == selected, focusValue: focusValue(track.id)) {
                             select(track.id)
                         }
                     }
@@ -74,11 +74,11 @@ struct TrackPanelView: View {
         .focusSection()
     }
 
-    private func row(_ title: String, isSelected: Bool, focusValue: PlayerFocus, action: @escaping () -> Void) -> some View {
+    private func row(_ title: String, flag: String?, isSelected: Bool, focusValue: PlayerFocus, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: Theme.Spacing.s) {
                 // Same width with or without a flag, so the names line up.
-                Text(TrackDisplay.flag(forTitle: title) ?? "").frame(width: 44, alignment: .leading)
+                Text(flag ?? "").frame(width: 44, alignment: .leading)
                     .accessibilityHidden(true)
                 Text(title).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)

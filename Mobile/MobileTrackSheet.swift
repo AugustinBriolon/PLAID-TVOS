@@ -24,7 +24,7 @@ struct MobileTrackSheet: View {
                 if !subtitleChoices.isEmpty {
                     Section("Sous-titres") {
                         // VLC lists "Disable" as id -1: first, as « Désactivés » like on Apple TV.
-                        row("Désactivés", isSelected: selectedSubtitle < 0) { chooseSubtitle(-1) }
+                        row("Désactivés", flag: nil, isSelected: selectedSubtitle < 0) { chooseSubtitle(-1) }
                         rows(subtitleChoices, selected: selectedSubtitle, choose: chooseSubtitle)
                     }
                 }
@@ -40,15 +40,17 @@ struct MobileTrackSheet: View {
         // Titles over the file's order, as the player remembers them; shown grouped by language.
         let titles = TrackDisplay.titles(for: tracks)
         return ForEach(TrackDisplay.ordered(tracks)) { track in
-            row(titles[track.id] ?? track.name, isSelected: track.id == selected) { choose(track.id) }
+            row(titles[track.id] ?? track.name, flag: TrackDisplay.flag(for: track), isSelected: track.id == selected) {
+                choose(track.id)
+            }
         }
     }
 
-    private func row(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+    private func row(_ title: String, flag: String?, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: Theme.Spacing.xs) {
                 // Same width with or without a flag, so the names line up.
-                Text(TrackDisplay.flag(forTitle: title) ?? "").frame(width: 28, alignment: .leading)
+                Text(flag ?? "").frame(width: 28, alignment: .leading)
                     .accessibilityHidden(true)
                 // Wraps: the end of a track name (« · Piste 2 », « Malentendants ») is what tells two apart.
                 Text(title).lineLimit(2)

@@ -127,12 +127,15 @@ struct TrackDisplayTests {
         #expect(titles == [1: "Français · Image", 2: "Français · Texte", 3: "Français"])
     }
 
-    @Test func aFlagFollowsTheVariantAndUnknownLanguagesGetNone() {
-        #expect(TrackDisplay.flag(forTitle: "Français · Image") == "🇫🇷")
-        #expect(TrackDisplay.flag(forTitle: "Français (Québec)") == "🇨🇦")
-        #expect(TrackDisplay.flag(forTitle: "Espagnol (Amérique latine)") == "🇲🇽")
-        #expect(TrackDisplay.flag(forTitle: "Indonésien") == nil)
-        #expect(TrackDisplay.flag(forTitle: "Désactivés") == nil)
+    @Test func aFlagFollowsTheVariantAndOtherLanguagesGetTheGlobe() {
+        func flag(_ name: String) -> String? { TrackDisplay.flag(for: MediaTrack(id: 0, name: name)) }
+        #expect(flag("PGS - [French]") == "🇫🇷")
+        #expect(flag("VFQ - [French]") == "🇨🇦")
+        #expect(flag("Latino - [Spanish]") == "🇲🇽")
+        #expect(flag("[Arabic]") == "🌐")
+        #expect(flag("[Chinese]") == "🌐")
+        #expect(flag("[Indonesian]") == "🌐")
+        #expect(flag("Stereo") == nil)
     }
 
     @Test func frenchComesFirstThenEachLanguageTogether() {

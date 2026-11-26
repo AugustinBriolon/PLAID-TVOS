@@ -31,6 +31,17 @@ enum TrackDisplay {
         "vietnamese": "Vietnamien", "vie": "Vietnamien", "vi": "Vietnamien",
         "hebrew": "Hébreu", "heb": "Hébreu", "he": "Hébreu",
         "ukrainian": "Ukrainien", "ukr": "Ukrainien", "uk": "Ukrainien",
+        // Written in English by many releases; no flag of their own, so they show the globe. Codes that are also French or
+        // English words (« est », « tel », « may », « cat ») are left out: track titles are scanned word by word.
+        "indonesian": "Indonésien", "ind": "Indonésien", "malay": "Malais", "msa": "Malais",
+        "filipino": "Filipino", "tagalog": "Tagalog", "persian": "Persan",
+        "fas": "Persan", "bengali": "Bengali", "tamil": "Tamoul", "tam": "Tamoul",
+        "telugu": "Télougou", "urdu": "Ourdou", "urd": "Ourdou", "catalan": "Catalan",
+        "croatian": "Croate", "hrv": "Croate", "serbian": "Serbe", "srp": "Serbe",
+        "slovak": "Slovaque", "slk": "Slovaque", "slovenian": "Slovène", "slv": "Slovène",
+        "bulgarian": "Bulgare", "lithuanian": "Lituanien",
+        "latvian": "Letton", "estonian": "Estonien",
+        "icelandic": "Islandais", "isl": "Islandais",
     ]
 
     /// Language names as files write them in French, or in the language itself (« [Deutsch] »), so « Français (VFF) »
@@ -104,21 +115,25 @@ enum TrackDisplay {
         return result
     }
 
+    /// Only languages with one obvious country. Arabic and Chinese are spoken in many (and a flag for Chinese is
+    /// sensitive in Taiwan and Hong Kong): they get the globe, like languages missing here.
     private static let flags: [String: String] = [
         "Français": "🇫🇷", "Anglais": "🇬🇧", "Espagnol": "🇪🇸", "Allemand": "🇩🇪", "Italien": "🇮🇹", "Portugais": "🇵🇹",
-        "Japonais": "🇯🇵", "Coréen": "🇰🇷", "Néerlandais": "🇳🇱", "Polonais": "🇵🇱", "Russe": "🇷🇺", "Arabe": "🇸🇦",
-        "Chinois": "🇨🇳", "Turc": "🇹🇷", "Suédois": "🇸🇪", "Norvégien": "🇳🇴", "Danois": "🇩🇰", "Finnois": "🇫🇮",
-        "Grec": "🇬🇷", "Tchèque": "🇨🇿", "Hongrois": "🇭🇺", "Roumain": "🇷🇴", "Hindi": "🇮🇳", "Thaï": "🇹🇭",
-        "Vietnamien": "🇻🇳", "Hébreu": "🇮🇱", "Ukrainien": "🇺🇦",
+        "Japonais": "🇯🇵", "Coréen": "🇰🇷", "Néerlandais": "🇳🇱", "Polonais": "🇵🇱", "Russe": "🇷🇺", "Turc": "🇹🇷",
+        "Suédois": "🇸🇪", "Norvégien": "🇳🇴", "Danois": "🇩🇰", "Finnois": "🇫🇮", "Grec": "🇬🇷", "Tchèque": "🇨🇿",
+        "Hongrois": "🇭🇺", "Roumain": "🇷🇴", "Hindi": "🇮🇳", "Thaï": "🇹🇭", "Vietnamien": "🇻🇳", "Hébreu": "🇮🇱",
+        "Ukrainien": "🇺🇦",
     ]
 
     /// A flag that reads faster than the language name in a long list (owner's request). A language is not a country:
-    /// the variant decides when the title names one (Québec 🇨🇦, Amérique latine 🇲🇽); unknown languages get none.
-    static func flag(forTitle title: String) -> String? {
+    /// the variant decides when the name gives one (Québec 🇨🇦, Amérique latine 🇲🇽); a language without one obvious
+    /// country gets 🌐; a track with no known language gets nothing.
+    static func flag(for track: MediaTrack) -> String? {
+        guard let language = language(in: track.name) else { return nil }
+        let title = title(track.name)
         if title.contains("(Québec)") { return "🇨🇦" }
         if title.contains("(Amérique latine)") { return "🇲🇽" }
-        let language = title.components(separatedBy: CharacterSet(charactersIn: " ·(")).first ?? title
-        return flags[language]
+        return flags[language] ?? "🌐"
     }
 
     /// Display order: French first, then each language together in the order the file first lists it; tracks with
