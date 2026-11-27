@@ -9,6 +9,7 @@ struct MobileCastSheet: View {
     @State private var appleTVs: [CastTarget] = []
     @State private var sending: CastTarget.ID?
     @State private var message: String?
+    @State private var searchedLongEnough = false
 
     var body: some View {
         NavigationStack {
@@ -25,7 +26,7 @@ struct MobileCastSheet: View {
                         Text(message ?? "Renommez vos Apple TV depuis votre espace compte.")
                     }
                 }
-                Section("Chromecast") {
+                Section {
                     if controller.engine.isCasting {
                         Button("Revenir sur cet appareil", systemImage: "iphone") {
                             controller.engine.cast(to: nil)
@@ -43,6 +44,13 @@ struct MobileCastSheet: View {
                     if chromecasts.devices.isEmpty {
                         Label("Recherche…", systemImage: "wifi").foregroundStyle(Theme.Palette.textSecondary)
                     }
+                } header: {
+                    Text("Chromecast")
+                } footer: {
+                    // The search never ends by itself: after a while, say what usually blocks it.
+                    if chromecasts.devices.isEmpty, searchedLongEnough {
+                        Text("Aucun Chromecast trouvé. Vérifiez qu’il est sur le même Wi-Fi que cet appareil et que Plaid a accès au réseau local (Réglages › Confidentialité › Réseau local). Pendant la lecture, gardez l’iPhone allumé dans Plaid.")
+                    }
                 }
             }
             .navigationTitle("Lire sur…")
@@ -51,6 +59,10 @@ struct MobileCastSheet: View {
             .task {
                 chromecasts.start()
                 appleTVs = await auth.castTargets()
+            }
+            .task {
+                try? await Task.sleep(for: .seconds(8))
+                searchedLongEnough = true
             }
         }
         .presentationDetents([.medium, .large])

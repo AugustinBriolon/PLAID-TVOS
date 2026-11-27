@@ -131,3 +131,16 @@ struct SyncMessageTests {
         #expect(CloudSyncEngine.skippedProfilesNotice(2)?.hasPrefix("2 profils restent") == true)
     }
 }
+
+struct DownloadRejectionTests {
+    @Test func anErrorPageIsNotAFilm() {
+        #expect(DownloadError.rejection(status: 200, contentType: "video/x-matroska") == nil)
+        #expect(DownloadError.rejection(status: 206, contentType: "application/octet-stream") == nil)
+        // No type announced: kept, as many file hosts send none.
+        #expect(DownloadError.rejection(status: 200, contentType: nil) == nil)
+        #expect(DownloadError.rejection(status: 403, contentType: "video/mp4") == .refused(403))
+        #expect(DownloadError.rejection(status: 200, contentType: "text/html; charset=utf-8") == .notAVideo)
+        #expect(DownloadError.rejection(status: 200, contentType: "application/json") == .notAVideo)
+        #expect(DownloadError.refused(404).errorDescription == "Lien expiré. Choisissez à nouveau une source.")
+    }
+}

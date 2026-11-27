@@ -281,22 +281,35 @@ public final class DownloadStore: NSObject {
             return
         }
         record.status = .failed
-        record.errorMessage = ns.localizedDescription.contains("expire") || ns.code == NSURLErrorBadServerResponse
+        record.errorMessage = error is DownloadError ? error.localizedDescription
+            : ns.localizedDescription.contains("expire") || ns.code == NSURLErrorBadServerResponse
             ? "Lien expiré. Choisissez à nouveau une source."
-            : ns.localizedDescription
+            : LoadState.message(for: error)
         record.updatedAt = Date()
         tasks[id] = nil
         upsert(record)
     }
 }
 
-public enum DownloadError: LocalizedError {
+public enum DownloadError: LocalizedError, Equatable {
     case notDownloadable
+    case refused(Int)
+    case notAVideo
 
     public var errorDescription: String? {
         switch self {
         case .notDownloadable: "Cette source ne peut pas être téléchargée."
+        case .refused(404), .refused(410): "Lien expiré. Choisissez à nouveau une source."
+        case .refused(let status): "La source a refusé le téléchargement (code \(status)). Choisissez à nouveau une source."
+        case .notAVideo: "La source a répondu une page au lieu d’une vidéo. Choisissez à nouveau une source."
         }
+    }
+
+    /// Why a finished transfer is not a video to keep, or nil when it is.
+    static func rejection(status: Int?, contentType: String?) -> DownloadError? {
+        if let status, !(200..<300).contains(status) { return .refused(status) }
+        let type = contentType?.lowercased() ?? ""
+        return type.hasPrefix("text/") || type.hasPrefix("application/json") ? .notAVideo : nil
     }
 }
 
@@ -320,6 +333,12 @@ extension DownloadStore: URLSessionDownloadDelegate {
         didFinishDownloadingTo location: URL
     ) {
         guard let id = downloadTask.taskDescription else { return }
+        let response = downloadTask.response as? HTTPURLResponse
+        // A refused or expired link answers an error page: it was saved and marked ready, then would not play.
+        if let rejection = DownloadError.rejection(status: response?.statusCode, contentType: response?.value(forHTTPHeaderField: "Content-Type")) {
+            Task { @MainActor in handleFailed(id: id, error: rejection) }
+            return
+        }
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try? FileManager.default.copyItem(at: location, to: temp)
         Task { @MainActor in
