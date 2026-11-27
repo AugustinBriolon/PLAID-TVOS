@@ -122,29 +122,55 @@ async function signedOutResponse(token: string, env: Env): Promise<Response> {
   return json({ error: 'Non authentifié', ...(row ? { code: 'signed_out', reason: row.revoked_reason === 'limit' ? 'device_limit' : 'removed' } : {}) }, 401);
 }
 
-/** Guessing pairing codes: an address that polls too many unknown codes waits. Isolate-local, like the admin login gate. */
-const POLL_MAX_MISSES = 20;
-const POLL_LOCK_MS = 10 * 60 * 1000;
-const pollMisses = new Map<string, { misses: number; lockedUntilMs: number }>();
+/**
+ * Slows guessing: a key that misses `max` times waits `lockMs`. Isolate-local, like the admin login gate: it costs
+ * no database write, resets on a cold start and is not shared between isolates. It slows an attack, it does not
+ * make one impossible.
+ */
+class AttemptGate {
+  private rows = new Map<string, { misses: number; lockedUntilMs: number }>();
+  private max: number;
+  private lockMs: number;
+  constructor(max: number, lockMs: number) {
+    this.max = max;
+    this.lockMs = lockMs;
+  }
+
+  locked(key: string): boolean {
+    return (this.rows.get(key)?.lockedUntilMs ?? 0) > Date.now();
+  }
+
+  miss(key: string): void {
+    if (this.rows.size > 5000) this.rows.clear();
+    const row = this.rows.get(key) || { misses: 0, lockedUntilMs: 0 };
+    row.misses += 1;
+    if (row.misses >= this.max) {
+      row.lockedUntilMs = Date.now() + this.lockMs;
+      row.misses = 0;
+    }
+    this.rows.set(key, row);
+  }
+
+  clear(key: string): void {
+    this.rows.delete(key);
+  }
+
+  reset(): void {
+    this.rows.clear();
+  }
+}
+
+/** Guessing pairing codes: an address that polls 20 unknown codes waits 10 minutes (ADR 0066). */
+const pairingGate = new AttemptGate(20, 10 * 60 * 1000);
+/** Guessing a password: 8 wrong tries for one address and e-mail, or 40 from one address, wait 15 minutes (ADR 0067). */
+const loginGate = new AttemptGate(8, 15 * 60 * 1000);
+const loginAddressGate = new AttemptGate(40, 15 * 60 * 1000);
+/** Account creation in bulk: 10 accounts from one address, then an hour's wait. */
+const registerGate = new AttemptGate(10, 60 * 60 * 1000);
 
 /** Test hook: worker tests share one isolate. */
 export function resetPairingGate(): void {
-  pollMisses.clear();
-}
-
-function pairingLocked(key: string): boolean {
-  return (pollMisses.get(key)?.lockedUntilMs ?? 0) > Date.now();
-}
-
-function notePairingMiss(key: string): void {
-  if (pollMisses.size > 5000) pollMisses.clear();
-  const row = pollMisses.get(key) || { misses: 0, lockedUntilMs: 0 };
-  row.misses += 1;
-  if (row.misses >= POLL_MAX_MISSES) {
-    row.lockedUntilMs = Date.now() + POLL_LOCK_MS;
-    row.misses = 0;
-  }
-  pollMisses.set(key, row);
+  for (const gate of [pairingGate, loginGate, loginAddressGate, registerGate]) gate.reset();
 }
 
 /** Opens a device session and returns a token bound to it. Kicks oldest sessions in the same kind pool when over cap. */
@@ -179,6 +205,9 @@ async function openSession(
 
   const sessionId = crypto.randomUUID();
   const now = Date.now();
+  // Sessions signed out more than a month ago serve nothing (the admin shows a week): they go at the next sign-in.
+  await env.DB.prepare('DELETE FROM sessions WHERE account_id = ? AND revoked_at_ms < ?')
+    .bind(accountId, now - 30 * 24 * 60 * 60 * 1000).run();
   const fallbackName = kind === 'tv' ? 'Apple TV' : 'Navigateur web';
   await env.DB.prepare(
     `INSERT INTO sessions (id, account_id, device_name, device_model, device_kind, created_at_ms, last_seen_at_ms)
@@ -229,6 +258,7 @@ async function refreshSessionIdentity(env: Env, sessionId: string, request: Requ
   const model = cleanLabel(request.headers.get('X-Device-Model'), '');
   if (!name) return;
   const kind = resolveSessionKind(request);
+  // An app session never becomes a browser one: the header would otherwise move it out of the plan's device limit.
   // Only when something changed: this ran on every account, devices and sync request and was 77 % of the database's
   // writes (measured 2026-11-26), the first free-plan ceiling a growing audience would hit. `authenticate` keeps
   // last-seen current.
@@ -236,9 +266,9 @@ async function refreshSessionIdentity(env: Env, sessionId: string, request: Requ
     `UPDATE sessions SET
        device_name = ?,
        device_model = CASE WHEN ? != '' THEN ? ELSE device_model END,
-       device_kind = ?
+       device_kind = CASE WHEN device_kind = 'tv' THEN 'tv' ELSE ? END
      WHERE id = ?
-       AND (device_name != ? OR device_kind != ? OR (? != '' AND IFNULL(device_model, '') != ?))`
+       AND (device_name != ? OR (device_kind != 'tv' AND device_kind != ?) OR (? != '' AND IFNULL(device_model, '') != ?))`
   ).bind(name, model, model, kind, sessionId, name, kind, model, model).run();
 }
 
@@ -366,10 +396,12 @@ export default {
 
     // MARK: - POST /api/auth/register
     if (url.pathname === '/api/auth/register' && request.method === 'POST') {
-      const { email, password, deviceName, deviceModel, clientKind } = (await request.json()) as any;
-      if (!email || !password || password.length < MIN_PASSWORD_LENGTH) {
+      const { email, password, deviceName, deviceModel, clientKind } = (await request.json().catch(() => ({}))) as any;
+      if (typeof email !== 'string' || typeof password !== 'string' || !email || password.length < MIN_PASSWORD_LENGTH) {
         return json({ error: 'Email invalide ou mot de passe trop court (6 car. min).' }, 400);
       }
+      const address = clientKey(request);
+      if (registerGate.locked(address)) return json({ error: 'Trop de comptes créés depuis cette connexion. Réessayez plus tard.' }, 429);
       const existing = await env.DB.prepare('SELECT id FROM accounts WHERE email = ?').bind(email.toLowerCase()).first();
       if (existing) {
         return json({ error: 'Un compte existe déjà avec cette adresse email.' }, 409);
@@ -380,6 +412,7 @@ export default {
         .bind(accountId, email.toLowerCase(), pwHash)
         .run();
 
+      registerGate.miss(address);
       const kind = resolveSessionKind(request, clientKind);
       const issued = await issueToken(env, accountId, deviceName, deviceModel, kind);
       return json({ ...issued, accountId, email: email.toLowerCase() });
@@ -387,14 +420,22 @@ export default {
 
     // MARK: - POST /api/auth/login
     if (url.pathname === '/api/auth/login' && request.method === 'POST') {
-      const { email, password, deviceName, deviceModel, clientKind } = (await request.json()) as any;
-      if (!email || !password) return json({ error: 'Identifiants requis.' }, 400);
+      const { email, password, deviceName, deviceModel, clientKind } = (await request.json().catch(() => ({}))) as any;
+      if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) return json({ error: 'Identifiants requis.' }, 400);
+      const address = clientKey(request);
+      const attempt = `${address}|${email.toLowerCase()}`;
+      if (loginGate.locked(attempt) || loginAddressGate.locked(address)) {
+        return json({ error: 'Trop de tentatives. Réessayez dans quelques minutes.' }, 429);
+      }
       const account: any = await env.DB.prepare('SELECT id, email, password_hash FROM accounts WHERE email = ?')
         .bind(String(email).toLowerCase())
         .first();
       if (!account || !(await verifyPassword(password, account.password_hash, env.PASSWORD_PEPPER))) {
+        loginGate.miss(attempt);
+        loginAddressGate.miss(address);
         return json({ error: 'Email ou mot de passe incorrect.' }, 401);
       }
+      loginGate.clear(attempt);
       if (needsRehash(account.password_hash)) {
         await env.DB.prepare('UPDATE accounts SET password_hash = ? WHERE id = ?')
           .bind(await hashPassword(password, env.PASSWORD_PEPPER), account.id)
@@ -435,7 +476,7 @@ export default {
       const { code, deviceName, deviceModel, secret } = (await request.json().catch(() => ({}))) as any;
       if (!code) return json({ error: 'Code requis' }, 400);
       const pollerKey = clientKey(request);
-      if (pairingLocked(pollerKey)) return json({ error: 'Trop de tentatives. Réessayez plus tard.' }, 429);
+      if (pairingGate.locked(pollerKey)) return json({ error: 'Trop de tentatives. Réessayez plus tard.' }, 429);
 
       const entry: any = await env.DB.prepare(
         'SELECT account_id, status, expires_at, device_name, poll_secret FROM pairing_codes WHERE code = ?'
@@ -445,7 +486,7 @@ export default {
 
       // A wrong secret answers like an unknown code: nothing tells a guesser the number exists.
       if (!entry || (entry.poll_secret && entry.poll_secret !== secret)) {
-        notePairingMiss(pollerKey);
+        pairingGate.miss(pollerKey);
         return json({ error: 'Code inconnu ou expiré' }, 404);
       }
 
@@ -479,7 +520,7 @@ export default {
       const accountId = session?.accountId;
       if (!accountId) return json({ error: 'Non authentifié' }, 401);
 
-      const { code } = (await request.json()) as any;
+      const { code } = (await request.json().catch(() => ({}))) as any;
       if (!code) return json({ error: 'Code requis' }, 400);
 
       const res = await env.DB.prepare(
@@ -755,7 +796,8 @@ export default {
       }
       const upgraded = await upgradeLegacySession(env, session, request);
 
-      const data = (await request.json()) as any;
+      const data = (await request.json().catch(() => null)) as any;
+      if (!data || typeof data !== 'object') return json({ error: 'Requête invalide.' }, 400);
 
       // 0. Profils supprimés (tombstones) : appliqués avant tout le reste
       if (Array.isArray(data.deletedProfiles)) {

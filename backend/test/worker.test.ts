@@ -1635,3 +1635,42 @@ test('a push says how many profiles the plan left out', async () => {
   const again = await call('/api/sync/push', { token: user.token, body: { profiles: profiles.slice(0, 3) } });
   assert.equal(again.data.skippedProfiles, undefined);
 });
+
+test('guessing a password is slowed down, and a malformed body is a 400, not a crash', async () => {
+  const post = (path: string, body: string, ip = '203.0.113.20') => worker.fetch(new Request(`https://plaid.test${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body,
+  }), env);
+  await register();
+  const wrong = JSON.stringify({ email: 'ana@example.com', password: 'nope-nope' });
+  for (let i = 0; i < 8; i++) assert.equal((await post('/api/auth/login', wrong)).status, 401);
+  assert.equal((await post('/api/auth/login', wrong)).status, 429);
+  // The right password waits too while the lock holds; another address is not affected.
+  const right = JSON.stringify({ email: 'ana@example.com', password: 'secret123' });
+  assert.equal((await post('/api/auth/login', right)).status, 429);
+  assert.equal((await post('/api/auth/login', right, '203.0.113.21')).status, 200);
+
+  for (const path of ['/api/auth/login', '/api/auth/register', '/api/device/confirm', '/api/sync/push']) {
+    const res = await post(path, '{not json', '203.0.113.22');
+    assert.ok(res.status === 400 || res.status === 401, `${path} answered ${res.status}`);
+  }
+});
+
+test('a delivered cast request drops its payload, and old requests are purged', async () => {
+  const sender = await register();
+  await call('/api/admin/account/plan', { token: await adminToken(), body: { id: sender.accountId, plan: 'pro' } });
+  const tv: any = await (await worker.fetch(new Request('https://plaid.test/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'ana@example.com', password: 'secret123', deviceName: 'Salon', clientKind: 'tv' }),
+  }), env)).json();
+  const devices = (await call('/api/devices', { token: sender.token })).data.devices;
+  const target = devices.find((d: any) => d.name === 'Salon').id;
+  const old = Date.now() - 2 * 60 * 60 * 1000;
+  await env.DB.prepare("INSERT INTO cast_requests (id, account_id, target_session_id, payload, created_at_ms) VALUES ('old', ?, ?, '{}', ?)")
+    .bind(sender.accountId, target, old).run();
+  await call('/api/cast', { token: sender.token, body: { targetId: target, payload: { stream: { url: 'https://cdn.test/a.mkv?key=secret' } } } });
+  assert.equal(((await env.DB.prepare("SELECT COUNT(*) AS n FROM cast_requests WHERE id = 'old'").first()) as any).n, 0);
+  const pulse = await call('/api/pulse?cast=1', { token: tv.token });
+  assert.equal(pulse.data.request.stream.url, 'https://cdn.test/a.mkv?key=secret');
+  const kept: any = await env.DB.prepare('SELECT payload FROM cast_requests').first();
+  assert.equal(kept.payload, '{}');
+});

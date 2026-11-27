@@ -8,6 +8,7 @@ import type { Env } from './shared.ts';
 
 /** A request not picked up within this delay is dropped: a TV opened later must not start a film by surprise. */
 export const CAST_LIFETIME_MS = 2 * 60 * 1000;
+const CAST_RETENTION_MS = 60 * 60 * 1000;
 const MAX_PAYLOAD = 20_000;
 
 /** POST /api/cast { targetId, payload } */
@@ -27,6 +28,9 @@ export async function sendCast(env: Env, request: Request, accountId: string, se
   await env.DB.batch([
     // One pending request per screen: the newest wins.
     env.DB.prepare('DELETE FROM cast_requests WHERE target_session_id = ? AND delivered_at_ms IS NULL').bind(targetId),
+    // Nothing reads a request after its two minutes: an hour later it goes, whoever sent it (there is no scheduled
+    // clean-up, so the table only grew).
+    env.DB.prepare('DELETE FROM cast_requests WHERE created_at_ms < ?').bind(now - CAST_RETENTION_MS),
     env.DB.prepare('INSERT INTO cast_requests (id, account_id, target_session_id, payload, created_at_ms) VALUES (?, ?, ?, ?, ?)')
       .bind(id, accountId, targetId, text, now),
   ]);
@@ -50,7 +54,8 @@ async function takeCast(env: Env, accountId: string, sessionId: string | undefin
   ]);
   const row: any = pending.results?.[0];
   if (!row) return null;
-  const taken = await env.DB.prepare('UPDATE cast_requests SET delivered_at_ms = ? WHERE id = ? AND delivered_at_ms IS NULL')
+  // Handed over: the payload (it can hold a link with a provider key) is dropped, the row stays for the status.
+  const taken = await env.DB.prepare("UPDATE cast_requests SET delivered_at_ms = ?, payload = '{}' WHERE id = ? AND delivered_at_ms IS NULL")
     .bind(now, row.id).run();
   if (!taken.meta.changes) return null;
   return { id: row.id, ...JSON.parse(row.payload) };
