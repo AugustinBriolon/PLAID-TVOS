@@ -48,6 +48,18 @@ struct HomeViewModelTests {
         #expect(model.state == .loaded)
     }
 
+    /// Production, 2026-11-26: one list answered and the page still read « Catalogue indisponible ».
+    @Test func oneAnsweringListIsEnoughForAHome() async {
+        var service = StubService()
+        service.failingCatalogs = ["movie/top"]
+        service.catalogs["movie/Action"] = [movie("a1"), movie("a2")]
+        let model = HomeViewModel(scope: .movie, service: service, retryDelays: [])
+        await model.load()
+        #expect(model.state == .loaded)
+        #expect(model.shelves.map(\.title) == ["Action"])
+        #expect(model.billboard != nil)
+    }
+
     @Test func tmdbFallbackHostKeepsPathAndQuery() throws {
         let url = try #require(URL(string: "https://api.themoviedb.org/3/discover/movie?api_key=k&language=fr-FR"))
         #expect(TMDBService.fallbackURL(for: url)?.absoluteString == "https://api.tmdb.org/3/discover/movie?api_key=k&language=fr-FR")

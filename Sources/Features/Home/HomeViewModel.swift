@@ -140,8 +140,11 @@ final class HomeViewModel {
     /// Every catalog answered without an error and nothing was left: how many answers came back and how many titles
     /// they held before the type filter ("empty:r14:i0"), to tell an empty answer from a lost one.
     static func emptyCode(results: [Result<[MediaItem], Error>]) -> String {
-        let titles = results.reduce(0) { $0 + ((try? $1.get())?.count ?? 0) }
-        return "empty:r\(results.count):i\(min(titles, 9999))"
+        let lists = results.map { (try? $0.get()) ?? [] }
+        let titles = lists.reduce(0) { $0 + $1.count }
+        // « n »: how many answers held titles. Production showed « r1:i20 » (2026-11-26) without saying whether one
+        // list answered or one was kept; the next occurrence will.
+        return "empty:r\(results.count):n\(lists.filter { !$0.isEmpty }.count):i\(min(titles, 9999))"
     }
 
     /// The week's trending titles as a minimal home. Returns false when that list is empty too.
@@ -179,7 +182,9 @@ final class HomeViewModel {
             }
             var collected = [Result<[MediaItem], Error>?](repeating: nil, count: specs.count)
             for await (index, result) in group { collected[index] = result }
-            return collected.compactMap { $0 }
+            // One answer per spec, in the specs' order: a missing one is that list's failure, never a shift (a shifted
+            // series list was compared with the film row's type and the whole page read as empty).
+            return collected.map { $0 ?? .failure(URLError(.unknown)) }
         }
     }
 
