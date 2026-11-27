@@ -49,6 +49,14 @@ Accepted.
   sound only (libVLC is not AVPlayer); the player then says so and points to screen mirroring for the picture. In the background the video track is turned off (iOS kills an app drawing on the GPU there)
   unless it is on the AirPlay screen.
 
+- Amended 2026-11-27 (a tester's cast stayed on the TV's Cast screen, nothing on the phone): libVLC's log exists
+  only in Debug builds, so a failed Chromecast left no trace. While a cast runs, the engine adds a logger to its
+  libVLC instance; `CastDiagnostics` keeps the last 1 500 lines from the cast chain (Chromecast output, conversion,
+  local HTTP server, muxers) plus every warning and error, and Plaid's own notes (device, video flag, phase). Every
+  URL is cut to `scheme://host:port` before it is stored, since a source URL may embed the debrid key. Settings ›
+  Lecture › « Exporter le diagnostic du cast » writes it to a file only when the share sheet asks. Kept in memory:
+  a tester exports right after the failed try, without closing Plaid.
+
 ## Consequences
 
 - Apple TV: only while Plaid is open there. Chromecast: the phone does the conversion, so it must stay awake, in
