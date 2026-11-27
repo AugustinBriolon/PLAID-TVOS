@@ -15,7 +15,13 @@ import AVFoundation
 final class VLCPlayerEngine: NSObject {
     enum Phase: Equatable { case idle, opening, playing, paused, ended, failed }
 
-    private(set) var phase: Phase = .idle
+    private(set) var phase: Phase = .idle {
+        didSet {
+            #if os(iOS)
+            if let castName, phase != oldValue { CastDiagnostics.shared.note("phase \(phase) on \(castName)") }
+            #endif
+        }
+    }
     private(set) var currentTime: Double = 0
     private(set) var duration: Double = 0
     private(set) var audioTracks: [MediaTrack] = []
@@ -217,7 +223,29 @@ final class VLCPlayerEngine: NSObject {
         player.stop()
         player.setRendererItem(renderer)
         castName = renderer?.name
+        if let renderer {
+            let video = renderer.flags & Int32(VLCRendererPlay.playsVideo.rawValue) != 0
+            CastDiagnostics.shared.note("cast to « \(renderer.name) » (\(renderer.type), video \(video)) at \(Int(resume)) s: \(url)")
+            attachCastLogger()
+        } else {
+            CastDiagnostics.shared.note("back on this device")
+            detachCastLogger()
+        }
         open(url, startAt: resume)
+    }
+
+    /// libVLC's log reaches `CastDiagnostics` only while a cast runs: a callback per line costs nothing otherwise.
+    @ObservationIgnored private let castLogger = CastLogger()
+
+    private func attachCastLogger() {
+        let library = player.libraryInstance
+        guard !(library.loggers ?? []).contains(where: { $0 === castLogger }) else { return }
+        library.loggers = (library.loggers ?? []) + [castLogger]
+    }
+
+    private func detachCastLogger() {
+        let library = player.libraryInstance
+        library.loggers = (library.loggers ?? []).filter { $0 !== castLogger }
     }
     #endif
 
@@ -248,6 +276,9 @@ final class VLCPlayerEngine: NSObject {
 
     func stop() {
         player.stop()
+        #if os(iOS)
+        if isCasting { detachCastLogger() }
+        #endif
         phase = .idle
     }
 
@@ -487,3 +518,14 @@ extension VLCPlayerEngine: VLCMediaPlayerDelegate {
         Task { @MainActor in self.timeChanged() }
     }
 }
+
+#if os(iOS)
+/// Hands libVLC's lines to `CastDiagnostics`, which keeps the cast ones. libVLC calls it on its own threads.
+private final class CastLogger: NSObject, VLCLogging {
+    var level: VLCLogLevel = .debug
+
+    func handleMessage(_ message: String, logLevel level: VLCLogLevel, context: VLCLogContext?) {
+        CastDiagnostics.shared.record(module: context?.module ?? "?", level: Int(level.rawValue), message: message)
+    }
+}
+#endif

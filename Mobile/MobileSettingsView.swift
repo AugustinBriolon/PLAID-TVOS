@@ -256,6 +256,13 @@ private struct MobilePlaybackSettings: View {
             } footer: {
                 Text("S’applique aux sous-titres en texte, à la prochaine lecture. Les sous-titres en image gardent leur taille d’origine. Aperçu à taille réelle en paysage.")
             }
+            Section {
+                ShareLink(item: CastDiagnosticFile(), preview: SharePreview("Diagnostic du cast")) {
+                    Label("Exporter le diagnostic du cast", systemImage: "doc.text.magnifyingglass")
+                }
+            } footer: {
+                Text("Si un Chromecast ne lit pas, envoyez ce fichier au support juste après l’essai, sans fermer Plaid. Les adresses des sources y sont masquées.")
+            }
         }
     }
 
@@ -328,6 +335,17 @@ private struct MobileAboutSettings: View {
                 // TMDB API terms require this notice wherever its data is shown.
                 Text("Ce produit utilise l’API TMDB sans être approuvé ni certifié par TMDB.")
             }
+        }
+    }
+}
+
+/// The cast diagnostic, written only when the share sheet asks for it.
+private struct CastDiagnosticFile: Transferable {
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .plainText) { _ in
+            let system = ProcessInfo.processInfo.operatingSystemVersionString
+            let header = "Plaid \(Report.currentAppVersion) · \(DeviceIdentity.hardwareIdentifier) · iOS \(system)"
+            return SentTransferredFile(try CastDiagnostics.shared.write(header: header))
         }
     }
 }

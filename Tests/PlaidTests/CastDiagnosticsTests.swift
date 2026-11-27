@@ -1,0 +1,51 @@
+import Foundation
+import Testing
+@testable import Plaid
+
+struct CastDiagnosticsTests {
+    private func diagnostics(capacity: Int = 1500) -> CastDiagnostics {
+        CastDiagnostics(file: FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).txt"),
+                        capacity: capacity)
+    }
+
+    @Test func aSourceURLKeepsOnlyItsHost() {
+        let line = "chromecast: LOAD https://real-debrid.example/d/SECRETKEY123/film.mkv?token=abc failed"
+        let redacted = CastDiagnostics.redact(line)
+        #expect(redacted == "chromecast: LOAD https://real-debrid.example/… failed")
+        #expect(!redacted.contains("SECRETKEY123"))
+        #expect(!redacted.contains("token"))
+    }
+
+    @Test func theCastServerAddressStaysReadable() {
+        #expect(CastDiagnostics.redact("serving http://192.168.1.12:8010/stream") == "serving http://192.168.1.12:8010/…")
+        #expect(CastDiagnostics.redact("tv at http://192.168.1.40:8009") == "tv at http://192.168.1.40:8009")
+    }
+
+    @Test func castModulesKeepTheirDebugLinesOthersOnlyTheirProblems() {
+        #expect(CastDiagnostics.keeps(module: "chromecast", level: 3))
+        #expect(CastDiagnostics.keeps(module: "transcode", level: 3))
+        #expect(!CastDiagnostics.keeps(module: "mkv", level: 3))
+        #expect(CastDiagnostics.keeps(module: "mkv", level: 1))
+        #expect(CastDiagnostics.keeps(module: "avcodec", level: 0))
+    }
+
+    @Test func onlyTheNewestLinesAreKept() {
+        let log = diagnostics(capacity: 2)
+        log.note("one")
+        log.record(module: "mkv", level: 3, message: "dropped: not a cast line")
+        log.note("two")
+        log.note("three")
+        #expect(!log.text.contains("one"))
+        #expect(log.text.contains("two") && log.text.contains("three"))
+        #expect(!log.text.contains("dropped"))
+    }
+
+    @Test func theExportedFileStartsWithItsHeaderAndIsRedacted() throws {
+        let log = diagnostics()
+        log.record(module: "chromecast", level: 0, message: "Media load failed for https://cdn.example/key/a.mkv")
+        let text = try String(contentsOf: log.write(header: "Plaid 1.3"), encoding: .utf8)
+        #expect(text.hasPrefix("Plaid 1.3\n\n"))
+        #expect(text.contains("[chromecast] Media load failed for https://cdn.example/…"))
+        #expect(!text.contains("key/a.mkv"))
+    }
+}
