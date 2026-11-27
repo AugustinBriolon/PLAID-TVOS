@@ -65,7 +65,7 @@ struct MobilePersonView: View {
         .animation(Theme.Motion.fade, value: model.state)
         .overlay {
             if model.state != .loaded {
-                MobileLoadOverlay(state: model.state)
+                MobileLoadOverlay(state: model.state) { Task { await model.loadIfNeeded() } }
                     .padding(.top, 260)
             }
         }

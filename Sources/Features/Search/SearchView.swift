@@ -57,7 +57,7 @@ struct SearchView: View {
             case .loading where !model.hasResults, .idle:
                 StateView(kind: .loading("Recherche de « \(model.trimmedQuery) »…")).frame(height: 400)
             case .failed(let message):
-                StateView(kind: .error(message) { model.query = model.query + "" }).frame(height: 500)
+                StateView(kind: .error(message) { model.retry() }).frame(height: 500)
             default:
                 if model.hasResults {
                     filterPills

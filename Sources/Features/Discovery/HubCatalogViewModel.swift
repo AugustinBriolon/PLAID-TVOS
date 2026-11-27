@@ -27,7 +27,9 @@ final class HubCatalogViewModel {
         totalPages = 1
         items = []
         await appendPage(1)
-        state = .loaded
+        // The fetchers never throw: a first page with nothing is a failed request far more often than an empty
+        // hub, and « Aucun contenu » gave no way to try again.
+        state = items.isEmpty ? .failed("Aucun contenu pour le moment. Vérifiez votre connexion, puis réessayez.") : .loaded
     }
 
     func loadMore() async {

@@ -233,6 +233,9 @@ struct MobileSearchView: View {
         .overlay {
             if !model.trimmedQuery.isEmpty, model.state == .loaded, !model.hasResults {
                 ContentUnavailableView.search(text: model.trimmedQuery)
+            } else if !model.trimmedQuery.isEmpty, model.state.isFailure, !model.hasResults {
+                // A failed search used to leave a blank page.
+                MobileLoadOverlay(state: model.state) { model.retry() }
             }
         }
         .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Films, séries, acteurs, studios")

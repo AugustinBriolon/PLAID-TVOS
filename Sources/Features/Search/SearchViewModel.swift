@@ -67,6 +67,9 @@ final class SearchViewModel {
         await searchTask?.value
     }
 
+    /// « Réessayer » after a failed search: the query has not changed, so `didSet` would not search again.
+    func retry() { scheduleSearch() }
+
     private func scheduleSearch() {
         searchTask?.cancel()
         let term = trimmedQuery

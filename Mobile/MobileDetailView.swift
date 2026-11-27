@@ -138,6 +138,17 @@ struct MobileDetailView: View {
     /// Progress, actions, synopsis, episodes, people and similar titles: under the artwork, or in its own pane.
     private var details: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+            // The page opens with what the poster already knew; a failed load used to show nothing at all.
+            if case .failed(let message) = model.state {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    Label(message, systemImage: "wifi.exclamationmark")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                    Button("Réessayer") { Task { await model.loadIfNeeded(resumeSeason: resume?.video?.season) } }
+                        .buttonStyle(.bordered)
+                }
+                .padding(.horizontal, Theme.Spacing.m)
+            }
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 if let resume, resume.position > 0 {
                     HStack(spacing: Theme.Spacing.s) {

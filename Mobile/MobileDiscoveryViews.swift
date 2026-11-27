@@ -205,7 +205,7 @@ struct MobileHubCatalogView: View {
             if model.state == .loaded, model.items.isEmpty {
                 ContentUnavailableView("Aucun titre", systemImage: "film", description: Text("Aucun contenu disponible pour le moment."))
             } else {
-                MobileLoadOverlay(state: model.state)
+                MobileLoadOverlay(state: model.state) { Task { await model.loadInitial() } }
             }
         }
         .background(Theme.Palette.canvas)
@@ -291,7 +291,7 @@ struct MobileSagaView: View {
         }
         .ignoresSafeArea(edges: .top)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
-        .overlay { MobileLoadOverlay(state: state) }
+        .overlay { MobileLoadOverlay(state: state) { Task { await load() } } }
         .background(Theme.Palette.canvas)
         // Named for the back button of the pages it opens; shown on the artwork, not in the bar.
         .navigationTitle(saga.displayName)

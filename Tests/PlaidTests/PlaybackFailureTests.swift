@@ -105,3 +105,15 @@ struct SignOutReasonTests {
         #expect(AuthService.signedOutByThisSignIn(["Salon", "Chambre"]).hasPrefix("« Salon », « Chambre » ont été déconnectés"))
     }
 }
+
+struct LoadFailureMessageTests {
+    @Test func aMissingNetworkIsSaidInOurWords() {
+        #expect(LoadState.message(for: URLError(.notConnectedToInternet)).hasPrefix("Pas de connexion Internet"))
+        #expect(LoadState.message(for: URLError(.timedOut)).contains("trop de temps"))
+        // The id of a title could not be resolved: never « le fichier n'existe pas ».
+        #expect(LoadState.message(for: URLError(.fileDoesNotExist)) == "Ce titre n’a pas pu être chargé. Réessayez.")
+        #expect(LoadState.failure(URLError(.notConnectedToInternet)).isFailure)
+        // Anything else keeps its own description (TMDB status errors already have a French one).
+        #expect(LoadState.message(for: MediaServiceError.badStatus(503)) == "Le serveur a répondu avec l'erreur 503.")
+    }
+}
