@@ -14,7 +14,7 @@ struct WelcomeView: View {
 
     private var message: String {
         auth.signedOutMessage
-            ?? "Connectez-vous pour retrouver vos profils, votre liste et votre historique sur toutes vos Apple TV."
+            ?? "Connectez-vous pour utiliser vos extensions. Avec Pro ou Ultra, vos profils, votre liste et votre historique vous suivent sur tous vos écrans."
     }
 
     var body: some View {

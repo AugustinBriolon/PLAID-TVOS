@@ -111,24 +111,33 @@ const shell = (title: string, body: string) => `<!DOCTYPE html>
 
 const privacyPolicyText = `Politique de confidentialité — Plaid
 
-Dernière mise à jour : 13 novembre 2026
+Dernière mise à jour : 27 novembre 2026
 
-Plaid est une application Apple TV pour découvrir films et séries, gérer les profils du foyer et reprendre la lecture. Les extensions de lecture sont optionnelles et configurées par vous. Plaid n’héberge aucun contenu vidéo.
+Plaid est une application Apple TV, iPhone et iPad pour découvrir films et séries, gérer les profils du foyer et reprendre la lecture. Les extensions de lecture sont optionnelles et configurées par vous. Plaid n’héberge aucun contenu vidéo.
 
 Données collectées si vous créez un compte
 • Adresse e-mail et mot de passe (hashé) pour l’authentification
 • Nom et modèle de l’appareil pour la liste des sessions
-• Profils, « Ma liste » et progression de lecture synchronisés entre vos appareils
+• Profils, « Ma liste », avis et progression de lecture, synchronisés entre vos appareils avec les formules Pro et Ultra
+• Extensions que vous ajoutez à votre compte (leur adresse)
+
+Données collectées pour faire fonctionner et améliorer l’app
+• Mesures d’usage anonymes : première ouverture, première lecture, échec de chargement ou de lecture avec un code de cause, affichage des offres. Elles portent un identifiant tiré au hasard à l’installation, sans lien avec votre identité
+• Rapports de plantage (iPhone et iPad) : type d’appareil, version du système et de l’app, emplacement de l’erreur dans le code
+• Messages envoyés par « Signaler un problème » ou la page Support : votre texte, le type d’appareil, et votre e-mail si vous demandez une réponse
+• « Lire sur… » : la demande envoyée à un autre écran contient le lien de la source choisie ; elle est gardée le temps d’être remise
 
 Services tiers
 • TMDB (catalogue, fiches, images) : l’Apple TV demande à TMDB les titres affichés ; TMDB reçoit l’adresse IP de l’appareil
 • Extensions que vous configurez : elles reçoivent l’identifiant du titre demandé et l’adresse IP de l’appareil
+• Letterboxd, si vous importez votre profil : l’app lit votre profil public ; Letterboxd reçoit l’adresse IP de l’appareil
 • YouTube : la bande-annonce s’ouvre dans l’app YouTube, soumise aux règles de Google
 • Apple : achats et abonnements ; Plaid ne reçoit aucune donnée de carte bancaire
 • Stripe : abonnements souscrits sur le site ; Stripe reçoit l’adresse e-mail du compte et les données de paiement, Plaid ne reçoit aucune donnée de carte bancaire
 
 Finalité
 • Fournir le compte foyer, l’appairage et la synchronisation multi-appareils
+• Repérer et corriger les pannes
 • Permettre la révocation d’une session (déconnexion d’un appareil)
 
 Conservation et sécurité
@@ -157,10 +166,19 @@ export const privacyPolicyHTML = shell(
 export const supportPage = (turnstileSiteKey?: string) => shell(
   'Support',
   `<h1>Support</h1>
-   <p class="lede">Plaid est une app Apple TV pour découvrir films et séries, gérer les profils du foyer et reprendre la lecture sur chaque Apple TV.</p>
+   <p class="lede">Plaid est une app Apple TV, iPhone et iPad pour découvrir films et séries, gérer les profils du foyer et reprendre la lecture.</p>
    <div class="card">
      <h2>Compte &amp; appareils</h2>
-     <p>Ouvrez <a href="/">l’espace compte</a> pour jumeler une Apple TV ou gérer les sessions.</p>
+     <p>Ouvrez <a href="/">l’espace compte</a> pour jumeler une Apple TV, gérer vos extensions ou vos appareils.</p>
+     <h2>Ce qu’il faut savoir</h2>
+     <ul>
+       <li><strong>Appareils.</strong> Gratuit : 1 appareil Apple. Pro : 3. Ultra : sans limite pour un foyer (plafond technique de 50). Au-delà, le plus ancien appareil est déconnecté et l’app vous le dit.</li>
+       <li><strong>Synchronisation.</strong> Profils, liste et progression se retrouvent d’un écran à l’autre avec Pro et Ultra. En formule gratuite, ils restent sur l’appareil.</li>
+       <li><strong>Lecture à plusieurs.</strong> Certains fournisseurs n’acceptent qu’un lieu à la fois. Si la lecture est refusée quand un autre écran regarde, donnez à chaque profil sa propre extension dans l’espace compte.</li>
+       <li><strong>« Lire sur… ».</strong> L’Apple TV reçoit la lecture quand Plaid y est ouvert. Vers un Chromecast, l’iPhone doit rester allumé, dans Plaid, sur le même Wi-Fi.</li>
+       <li><strong>Hors ligne.</strong> Les téléchargements ne sont proposés que pour les extensions qui les autorisent.</li>
+       <li><strong>Bandes-annonces.</strong> Elles s’ouvrent dans l’app YouTube.</li>
+     </ul>
      <h2>Confidentialité</h2>
      <p><a href="/privacy">Politique de confidentialité</a>.</p>
      <h2>Contact</h2>

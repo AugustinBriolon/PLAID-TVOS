@@ -57,6 +57,7 @@ Accepted. Supersedes the device limits of [ADR 0030](0030-entitlements-and-strip
 
 - Until the next builds ship, the apps show lower limits than the server allows.
 - The 99 € lifetime purchase pays for itself in 20 months against Ultra yearly (60 €): worth reviewing.
+  (Reviewed: 149,99 € on the App Store since 2026-11-23, 149 € on the web portal.)
 
 ### Neutral
 

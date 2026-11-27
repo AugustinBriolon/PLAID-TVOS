@@ -42,7 +42,7 @@ Vous ne savez pas quoi regarder ce soir ? Plaid vous propose les films et série
 • Explorez : sagas dans l'ordre de sortie ou de l'histoire, films et séries primés, filmographies des acteurs.
 • Recevez des suggestions : vos « J'aime », vos titres déjà vus et l'historique de films que vous importez affinent « Pourrait vous plaire ».
 • Partagez : un profil par membre du foyer, chacun avec sa liste et sa progression.
-• Reprenez : votre progression et votre liste vous suivent d'un écran à l'autre avec un compte Plaid.
+• Reprenez : avec Pro ou Ultra, votre progression et votre liste vous suivent d'un écran à l'autre.
 
 Extensions de lecture (optionnelles) : vous pouvez relier vos propres sources vidéo grâce à une extension que vous configurez vous-même depuis votre espace compte. Plaid n'héberge ni ne fournit aucun contenu vidéo. Utilisez uniquement des sources auxquelles vous avez légalement accès.
 
@@ -68,7 +68,7 @@ Vous ne savez pas quoi regarder ce soir ? Plaid transforme votre Apple TV en sal
 ```
 
 ```
-• Reprenez : la lecture continue d'une Apple TV à l'autre, et vos titres en cours s'affichent sur l'écran d'accueil (Top Shelf).
+• Reprenez : vos titres en cours s'affichent sur l'écran d'accueil (Top Shelf), et avec Pro ou Ultra la lecture continue d'une Apple TV à l'autre.
 ```
 
 ## Screenshots
