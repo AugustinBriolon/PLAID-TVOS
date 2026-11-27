@@ -60,10 +60,13 @@ final class PlaybackCoordinator {
 
     /// Plays `video` (or, for a series without one, the resume/first episode). `preferred` comes from the source picker.
     /// `startAt` overrides the saved resume point: a « Lire sur… » from another screen opens at its second (ADR 0060).
-    func play(item: MediaItem, video: VideoItem? = nil, episodes: [VideoItem]? = nil, preferred: StreamItem? = nil, startAt: Double? = nil) async {
+    /// `keepsPlayer`: the next episode loads inside the open player (its engine is already stopped). Closing the
+    /// session first dismissed the Apple TV player onto the episode list while the sources were looked up.
+    func play(item: MediaItem, video: VideoItem? = nil, episodes: [VideoItem]? = nil, preferred: StreamItem? = nil,
+              startAt: Double? = nil, keepsPlayer: Bool = false) async {
         guard !isResolving else { return }
         // Drop any prior session first so a new PlayerView cannot overlap a live VLC instance.
-        if session != nil { close() }
+        if session != nil, !keepsPlayer { close() }
         resolveToken += 1
         let token = resolveToken
         resolvingItem = item
@@ -178,7 +181,7 @@ final class PlaybackCoordinator {
 
     func playNextEpisode() async {
         guard let current = session, let next = current.nextEpisode else { return }
-        await play(item: current.item, video: next, episodes: current.episodes)
+        await play(item: current.item, video: next, episodes: current.episodes, keepsPlayer: true)
     }
 
     /// Saves progress; once an episode is finished the next one is queued in "Reprendre la lecture".

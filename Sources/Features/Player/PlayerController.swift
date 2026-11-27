@@ -41,16 +41,24 @@ final class PlayerController {
     var nextEpisode: VideoItem? { session?.nextEpisode }
 
     private var creditsStart: Double { UpNext.creditsStart(duration: engine.duration, chapters: engine.chapters) }
+    private var upNextPlan: UpNext.Plan { UpNext.plan(duration: engine.duration, chapters: engine.chapters) }
 
     /// How full the « Épisode suivant » card is, or nil while it is hidden.
     var upNextProgress: Double? {
         guard nextEpisode != nil, !upNextDismissed, !isAdvancing, let shownAt = upNextShownAt else { return nil }
-        return UpNext.progress(playedSinceShown: engine.playedSeconds - shownAt)
+        return UpNext.progress(plan: upNextPlan, playedSinceShown: engine.playedSeconds - shownAt,
+                               currentTime: engine.currentTime, duration: engine.duration)
     }
 
     var showsNextEpisode: Bool { upNextProgress != nil }
 
     func dismissUpNext() { upNextDismissed = true }
+
+    /// « Recommencer » in the controls.
+    func restart() {
+        engine.seek(to: 0)
+        engine.play()
+    }
 
     /// « Passer le générique » while the opening titles play; never skipped without a tap.
     var showsSkipOpening: Bool {
@@ -67,7 +75,7 @@ final class PlayerController {
     /// The credits show the card; going back before them hides it and resets it, dismissed or not.
     private func updateUpNext() {
         guard nextEpisode != nil, engine.duration > 0 else { return }
-        guard engine.currentTime >= creditsStart else {
+        guard engine.currentTime >= upNextPlan.cardAt else {
             upNextShownAt = nil
             upNextDismissed = false
             return

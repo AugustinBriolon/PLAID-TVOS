@@ -18,12 +18,30 @@ struct UpNextTests {
         #expect(UpNext.creditsStart(duration: 1420, chapters: early) == 1360)
     }
 
-    @Test func theCardFillsOnWhatIsWatchedAfterItAppears() {
-        #expect(UpNext.progress(playedSinceShown: 0) == 0)
-        #expect(UpNext.progress(playedSinceShown: 5) == 0.5)
-        #expect(UpNext.progress(playedSinceShown: 10) == 1)
-        #expect(UpNext.progress(playedSinceShown: 40) == 1)
-        #expect(UpNext.progress(playedSinceShown: -3) == 0)
+    @Test func creditsRunningToTheEndShowTheCardAtTheChapterAndFillOnWhatIsWatched() {
+        let anime = [UpNext.Chapter(name: "Partie A", start: 0), UpNext.Chapter(name: "Ending", start: 1290),
+                     UpNext.Chapter(name: "Preview", start: 1380)]
+        let plan = UpNext.plan(duration: 1420, chapters: anime)
+        #expect(plan == UpNext.Plan(cardAt: 1290, creditsRunToEnd: true))
+        // Jumped to 1400: the card still fills over the ten seconds watched from then on, and a pause holds it.
+        #expect(UpNext.progress(plan: plan, playedSinceShown: 0, currentTime: 1400, duration: 1420) == 0)
+        #expect(UpNext.progress(plan: plan, playedSinceShown: 5, currentTime: 1300, duration: 1420) == 0.5)
+        #expect(UpNext.progress(plan: plan, playedSinceShown: 40, currentTime: 1330, duration: 1420) == 1)
+        #expect(UpNext.progress(plan: plan, playedSinceShown: -3, currentTime: 1290, duration: 1420) == 0)
+    }
+
+    @Test func aGuessNeverStartsTheNextEpisodeBeforeTheEnd() {
+        // No chapters: the card shows 30 s before the end and fills over the last 10 s only.
+        let guess = UpNext.plan(duration: 1420, chapters: [])
+        #expect(guess == UpNext.Plan(cardAt: 1390, creditsRunToEnd: false))
+        #expect(UpNext.progress(plan: guess, playedSinceShown: 25, currentTime: 1405, duration: 1420) == 0)
+        #expect(UpNext.progress(plan: guess, playedSinceShown: 25, currentTime: 1415, duration: 1420) == 0.5)
+        #expect(UpNext.progress(plan: guess, playedSinceShown: 30, currentTime: 1420, duration: 1420) == 1)
+        // A scene after the credits (not a preview) is story: same rule, the credits do not start the countdown.
+        let stinger = [UpNext.Chapter(name: "Credits", start: 5200), UpNext.Chapter(name: "Post-credits", start: 5500)]
+        #expect(UpNext.plan(duration: 5600, chapters: stinger) == UpNext.Plan(cardAt: 5570, creditsRunToEnd: false))
+        let epilogue = [UpNext.Chapter(name: "Ending", start: 1290), UpNext.Chapter(name: "Épilogue", start: 1380)]
+        #expect(UpNext.plan(duration: 1420, chapters: epilogue) == UpNext.Plan(cardAt: 1390, creditsRunToEnd: false))
     }
 
     @Test func theCreditsCountAsTheEndWhenSaving() {

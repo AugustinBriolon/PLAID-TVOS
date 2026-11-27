@@ -3,7 +3,9 @@ import SwiftUI
 /// Everything in the player that can hold focus.
 enum PlayerFocus: Hashable {
     case surface
-    case audioButton, subtitleButton
+    case audioButton, subtitleButton, restartButton, nextEpisodeButton
+    /// The two choices over the end credits (ADR 0064).
+    case watchCredits, nextEpisodeCard
     case audioTrack(Int32), subtitleTrack(Int32)
 }
 

@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Full-screen player: libVLC video surface with a 10-foot transport overlay.
 /// Remote: click = play/pause (or confirm a scrub), left/right = scrub preview (accelerates),
-/// circle on the clickpad ring = fast scrub, down = Audio / Sous-titres, Menu = cancel scrub, hide controls, close.
+/// circle on the clickpad ring = fast scrub, down = Audio / Sous-titres / Recommencer / Épisode suivant,
+/// Menu = cancel scrub, watch the credits, hide controls, close.
 struct PlayerView: View {
     let session: PlaybackSession
     @State private var controller: PlayerController
@@ -76,14 +77,22 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .allowsHitTesting(isOverlayVisible)
 
-            // Over the opening or the credits, controls or not. Not focusable: a click on the picture acts on it, Menu
-            // dismisses the next-episode one, so the surface keeps the focus it already manages (ADR 0054).
-            if let pill = playerPill, panel == nil, !scrubber.isActive {
-                pill
+            // Over the opening, controls or not. Not focusable: a click on the picture skips it (ADR 0054).
+            if controller.showsSkipOpening, panel == nil, !scrubber.isActive {
+                PlayerPill.skipOpening
                     .padding(.trailing, Theme.Spacing.gutter)
                     .padding(.bottom, isOverlayVisible ? Self.controlsBandHeight + Theme.Spacing.m : Theme.Spacing.xl)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .allowsHitTesting(false)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
+            }
+
+            // Over the credits: two buttons that take the focus when they appear (ADR 0064).
+            if let progress = controller.upNextProgress, panel == nil, !scrubber.isActive {
+                creditsChoices(progress: progress)
+                    .padding(.trailing, Theme.Spacing.gutter)
+                    .padding(.bottom, isOverlayVisible ? Self.controlsBandHeight + Theme.Spacing.m : Theme.Spacing.xl)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
             }
 
@@ -119,6 +128,14 @@ struct PlayerView: View {
             _ = scrubber.cancel()
             controller.load(session)
         }
+        .onChange(of: controller.showsNextEpisode) { _, shown in
+            if shown {
+                // From the picture (or the fixed button it replaces) only: a viewer busy in the controls keeps their place.
+                if focus == .surface || focus == nil || focus == .nextEpisodeButton, panel == nil, !scrubber.isActive { moveFocus(to: .nextEpisodeCard) }
+            } else if isOnCreditsChoice {
+                focus = .surface
+            }
+        }
         .onChange(of: engine.currentURL) { thumbnails.reset(url: engine.currentURL) }
         // Build the preview grid once playback is stable, so it never competes with startup buffering.
         .onChange(of: engine.playedSeconds >= 20) { _, stable in
@@ -140,6 +157,8 @@ struct PlayerView: View {
                 panel = nil
                 controlsVisible = false
                 moveFocus(to: .surface)
+            } else if isOnCreditsChoice {
+                controlsVisible = false
             }
         }
     }
@@ -152,22 +171,34 @@ struct PlayerView: View {
         return engine.phase == .paused ? "Lecture" : "Pause"
     }
 
-    /// A click on the picture skips the opening or starts the next episode while its pill shows; Play/Pause still pauses.
+    /// A click on the picture skips the opening while its pill shows; Play/Pause still pauses.
     private func surfaceClick() {
         if panel == nil, !scrubber.isActive, controller.showsSkipOpening {
             controller.skipOpening()
             return
         }
-        if panel == nil, !scrubber.isActive, controller.showsNextEpisode {
-            controller.playNextEpisode()
-            return
-        }
         primaryAction()
     }
 
-    private var playerPill: PlayerPill? {
-        if controller.showsSkipOpening { return .skipOpening }
-        return controller.upNextProgress.map { .upNext(progress: $0) }
+    private var isOnCreditsChoice: Bool { focus == .watchCredits || focus == .nextEpisodeCard }
+
+    /// « Regarder le générique »: the card goes, the credits play on, the picture gets the focus back.
+    private func watchCredits() {
+        controller.dismissUpNext()
+        moveFocus(to: .surface)
+    }
+
+    private func creditsChoices(progress: Double) -> some View {
+        HStack(spacing: Theme.Spacing.m) {
+            Button("Regarder le générique", systemImage: "list.and.film", action: watchCredits)
+                .buttonStyle(CreditsChoiceStyle())
+                .focused($focus, equals: .watchCredits)
+            Button("Épisode suivant", systemImage: "forward.end.fill") { controller.playNextEpisode() }
+                .buttonStyle(CreditsChoiceStyle(progress: progress))
+                .focused($focus, equals: .nextEpisodeCard)
+                .accessibilityValue(CreditsChoiceStyle.countdownValue(progress))
+        }
+        .focusSection()
     }
 
     private func primaryAction() {
@@ -205,9 +236,8 @@ struct PlayerView: View {
             controlsVisible = true
             lastInteraction = Date()
             // A hidden button cannot take focus: go to the first one that exists, or stay on the picture.
-            let target: PlayerFocus? = hasSelectableTracks(engine.audioTracks) ? .audioButton
-                : hasSelectableTracks(engine.subtitleTracks) ? .subtitleButton : nil
-            guard let target else { break }
+            let target: PlayerFocus = hasSelectableTracks(engine.audioTracks) ? .audioButton
+                : hasSelectableTracks(engine.subtitleTracks) ? .subtitleButton : .restartButton
             Task { @MainActor in
                 await Task.yield()
                 focus = target
@@ -242,7 +272,7 @@ struct PlayerView: View {
             engine.play()
             interact()
         } else if controller.showsNextEpisode {
-            controller.dismissUpNext()
+            watchCredits()
         } else if controlsVisible {
             controlsVisible = false
             focus = .surface
@@ -355,6 +385,21 @@ struct PlayerView: View {
                     Button("Sous-titres", systemImage: "captions.bubble") { openPanel(.subtitles) }
                         .buttonStyle(PillButtonStyle())
                         .focused($focus, equals: .subtitleButton)
+                        .disabled(panel != nil)
+                }
+                Spacer(minLength: 0)
+                Button("Recommencer", systemImage: "arrow.counterclockwise") {
+                    controller.restart()
+                    interact()
+                }
+                .buttonStyle(PillButtonStyle())
+                .focused($focus, equals: .restartButton)
+                .disabled(panel != nil)
+                // Not twice on screen: over the credits the card already offers it.
+                if controller.nextEpisode != nil, !controller.showsNextEpisode {
+                    Button("Épisode suivant", systemImage: "forward.end.fill") { controller.playNextEpisode() }
+                        .buttonStyle(PillButtonStyle())
+                        .focused($focus, equals: .nextEpisodeButton)
                         .disabled(panel != nil)
                 }
             }

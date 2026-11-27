@@ -468,6 +468,9 @@ final class VLCPlayerEngine: NSObject {
         refreshTracks()
         guard !didNotifyPlaying else { return }
         didNotifyPlaying = true
+        // Also here: libVLC may report neither `.esAdded` nor `.playing` (seen: only `.buffering`), and the chapters
+        // then stayed empty, so the credits card always fell back to its guess (ADR 0064).
+        if chapters.isEmpty { readChapters() }
         #if DEBUG
         runDebugPauseScript()
         #endif

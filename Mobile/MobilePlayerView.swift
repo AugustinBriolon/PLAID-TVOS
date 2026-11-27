@@ -255,10 +255,27 @@ struct MobilePlayerView: View {
     }
 
     private func bottomBar(_ controller: PlayerController, engine: VLCPlayerEngine) -> some View {
-        timeline(engine)
+        VStack(spacing: Theme.Spacing.xs) {
+            timeline(engine)
+            HStack {
+                Button("Recommencer", systemImage: "arrow.counterclockwise") {
+                    controller.restart()
+                    interact()
+                }
+                Spacer(minLength: 0)
+                // Not twice on screen: over the credits the card already offers it.
+                if controller.nextEpisode != nil, !controller.showsNextEpisode {
+                    Button("Épisode suivant", systemImage: "forward.end.fill") { controller.playNextEpisode() }
+                }
+            }
+            .font(.footnote.weight(.semibold))
+            .buttonStyle(.plain)
+            .frame(minHeight: 44)
+        }
     }
 
-    /// Over the credits, with or without the controls: tap to start the next episode, × to watch the credits.
+    /// Over the credits, with or without the controls: « Épisode suivant » (fills, then starts it) or « Regarder le
+    /// générique » (ADR 0064).
     /// During the opening titles: « Passer le générique », never automatic.
     @ViewBuilder
     private func upNext(_ controller: PlayerController) -> some View {
@@ -270,32 +287,20 @@ struct MobilePlayerView: View {
             }
             .buttonStyle(.plain)
             .padding(.trailing, Theme.Spacing.m)
-            .padding(.bottom, 96)
+            .padding(.bottom, controlsVisible ? 132 : 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
         } else if let progress = controller.upNextProgress {
             HStack(spacing: Theme.Spacing.xs) {
-                Button {
-                    controller.dismissUpNext()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.footnote.weight(.bold))
-                        .frame(width: 44, height: 44)
-                        .background(.black.opacity(0.6), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white)
-                .accessibilityLabel("Regarder le générique")
-                Button {
-                    controller.playNextEpisode()
-                } label: {
-                    PlayerPill.upNext(progress: progress)
-                }
-                .buttonStyle(.plain)
+                Button("Regarder le générique", systemImage: "list.and.film") { controller.dismissUpNext() }
+                    .buttonStyle(CreditsChoiceStyle())
+                Button("Épisode suivant", systemImage: "forward.end.fill") { controller.playNextEpisode() }
+                    .buttonStyle(CreditsChoiceStyle(progress: progress))
+                    .accessibilityValue(CreditsChoiceStyle.countdownValue(progress))
             }
-            .padding(.trailing, Theme.Spacing.m)
-            // Above the time bar when the controls are up.
-            .padding(.bottom, 96)
+            .padding(.horizontal, Theme.Spacing.m)
+            // Above the time bar and its buttons when the controls are up.
+            .padding(.bottom, controlsVisible ? 132 : 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
         }
