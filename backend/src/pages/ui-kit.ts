@@ -32,6 +32,7 @@ export const ICONS: Record<string, string> = {
   trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
   pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
   logout: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
   shield: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8 7.5 9.5 4.3-1.5 7.5-4.9 7.5-9.5V6z"/>',
@@ -124,7 +125,8 @@ a { color: inherit; }
 .btn-quiet { background: transparent; color: var(--text-2); }
 .btn-danger { background: rgb(255 90 82 / 0.12); color: var(--danger); }
 .btn-sm { min-height: 36px; padding: 0 12px; font-size: 14px; border-radius: 10px; }
-.btn-icon { width: 40px; min-height: 40px; padding: 0; border-radius: 10px; background: transparent; color: var(--text-2); }
+.btn-icon { width: 40px; min-height: 40px; padding: 0; border-radius: 10px; background: transparent; color: var(--text-2); flex: none; }
+.btn-icon.is-danger:not(:disabled):hover { background: rgb(255 90 82 / 0.12); color: var(--danger); }
 .btn-block { width: 100%; }
 @media (hover: hover) and (pointer: fine) {
   .btn:not(:disabled):hover { background: #2e2e32; }
@@ -409,17 +411,22 @@ function confirmAction(options) {
   var ok = $('#confirm-ok');
   ok.textContent = options.confirmLabel || 'Confirmer';
   ok.className = 'btn ' + (options.danger ? 'btn-danger' : 'btn-primary');
-  field.hidden = !options.requireText;
-  input.value = '';
-  $('#confirm-hint').textContent = options.requireText ? 'Saisissez « ' + options.requireText + ' » pour confirmer' : '';
-  ok.disabled = !!options.requireText;
-  input.oninput = function () { ok.disabled = input.value.trim() !== options.requireText; };
+  var asking = options.value !== undefined;
+  field.hidden = !options.requireText && !asking;
+  input.value = asking ? options.value : '';
+  input.maxLength = options.maxLength || 524288;
+  input.type = options.inputType || 'text';
+  $('#confirm-hint').textContent = options.requireText ? 'Saisissez « ' + options.requireText + ' » pour confirmer' : (options.hint || '');
+  var valid = function () { var text = input.value.trim(); return options.requireText ? text === options.requireText : !asking || (text && text !== options.value); };
+  ok.disabled = !valid();
+  input.oninput = function () { ok.disabled = !valid(); };
+  input.onkeydown = function (e) { if (e.key === 'Enter' && !ok.disabled) { e.preventDefault(); ok.click(); } };
   return new Promise(function (resolve) {
     var confirmed = false;
     ok.onclick = function () { confirmed = true; dialog.close(); };
-    dialog.addEventListener('close', function () { resolve(confirmed); }, { once: true });
+    dialog.addEventListener('close', function () { resolve(confirmed && asking ? input.value.trim() : confirmed); }, { once: true });
     dialog.showModal();
-    (options.requireText ? input : ok).focus();
+    if (options.requireText || asking) { input.focus(); input.select(); } else ok.focus();
   });
 }
 

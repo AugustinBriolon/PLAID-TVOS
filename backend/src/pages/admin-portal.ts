@@ -103,7 +103,7 @@ const styles = String.raw`
 .drawer .kv dt { color: var(--text-2); font-weight: 500; }
 .drawer .kv dd { color: var(--text); font-weight: 500; }
 .drawer .list { background: var(--panel-raised); border: 1px solid var(--line-strong); border-radius: var(--r-md); }
-.drawer .list .row { padding: 14px 14px; gap: 12px; align-items: flex-start; }
+.drawer .list .row { padding: 12px 14px; gap: 12px; align-items: center; }
 .drawer .list .row + .row { box-shadow: 0 -1px 0 var(--line-strong); }
 .drawer .row-title { font-size: 15px; font-weight: 600; color: var(--text); }
 .drawer .row-sub { color: var(--text-2); white-space: normal; overflow: visible; text-overflow: unset; line-height: 1.45; }
@@ -113,11 +113,11 @@ const styles = String.raw`
 .drawer .quota-note { font-size: 14px; line-height: 1.45; color: var(--text-2); }
 .drawer .quota-note[data-tone="warn"] { color: #f0d78c; }
 .drawer .kind { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; margin-left: 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: rgb(255 255 255 / 0.12); color: var(--text); vertical-align: middle; }
-.drawer .addon-url { padding: 10px 12px; font-size: 13px; line-height: 1.4; color: var(--text-2); border-radius: 8px; background: rgb(0 0 0 / 0.25); overflow-wrap: anywhere; }
-.drawer .addon-url + .addon-url { margin-top: 8px; }
+.drawer .addon-url { display: block; margin-top: 4px; font-size: 13px; line-height: 1.4; color: var(--text-2); overflow-wrap: anywhere; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.drawer .row-actions { display: flex; gap: 2px; margin: -6px -6px -6px 0; }
+.drawer .glyph.avatar { border-radius: 50%; font-weight: 700; font-size: 16px; }
 .drawer .addon-scope { margin: 14px 0 6px; }
 .drawer .addon-add { margin-top: 12px; }
-.drawer button.addon-url { border: 0; text-align: left; cursor: pointer; width: 100%; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
 .drawer .revoked .row-title { color: var(--text-2); }
 .downloads { display: grid; gap: 12px; }
 .downloads .row { padding: 12px 14px; gap: 12px; align-items: center; }
@@ -371,7 +371,7 @@ document.querySelectorAll('[data-logout]').forEach(function (b) { b.addEventList
 function renderDownloads(prefixes) {
   $('#download-prefixes').innerHTML = prefixes.length ? prefixes.map(function (p) {
     return '<div class="row"><div class="row-main"><div class="row-title mono">' + esc(p) + '</div></div>' +
-      '<button class="btn btn-sm btn-quiet" data-disallow="' + esc(p) + '">Retirer</button></div>';
+      iconButton('trash', 'Retirer cette extension', 'data-disallow="' + esc(p) + '"', true) + '</div>';
   }).join('') : '<p class="empty">Aucune extension : le bouton Télécharger est masqué partout.</p>';
 }
 /* ---------- Overview ---------- */
@@ -698,6 +698,10 @@ var ONLINE_MS = 5 * 60 * 1000;
 
 function deviceInfo(dev) { return DEVICE_TYPES[dev.type] || DEVICE_TYPES[dev.kind === 'browser' ? 'browser' : 'appletv']; }
 
+function iconButton(name, label, attrs, danger) {
+  return '<button type="button" class="btn btn-icon' + (danger ? ' is-danger' : '') + '" aria-label="' + esc(label) + '" title="' + esc(label) + '" ' + attrs + '>' + icon(name) + '</button>';
+}
+
 function deviceRow(dev, revoked) {
   var info = deviceInfo(dev);
   var online = !revoked && dev.lastSeenAtMs && Date.now() - dev.lastSeenAtMs < ONLINE_MS;
@@ -707,8 +711,8 @@ function deviceRow(dev, revoked) {
   return '<div class="row"><span class="glyph">' + icon(info.glyph) + '</span><div class="row-main">' +
     '<div class="row-title">' + esc(dev.name) + '</div>' +
     '<div class="row-sub">' + esc(info.label) + (dev.model ? ' · ' + esc(dev.model) : '') + '<br>' + when + '</div></div>' +
-    (revoked ? '' : '<button class="btn btn-sm btn-quiet" data-rename-device="' + esc(dev.id) + '">Renommer</button>' +
-      '<button class="btn btn-sm btn-quiet" data-revoke="' + esc(dev.id) + '">Déconnecter</button>') + '</div>';
+    (revoked ? '' : '<div class="row-actions">' + iconButton('pencil', 'Renommer', 'data-rename-device="' + esc(dev.id) + '"') +
+      iconButton('logout', 'Déconnecter', 'data-revoke="' + esc(dev.id) + '"', true) + '</div>') + '</div>';
 }
 
 // The account keeps the best active source: listing them shows why a grant below a paid plan changes nothing.
@@ -722,9 +726,10 @@ function sourceLine(s) {
 function addonRow(url, profileId) {
   var host = url;
   try { host = new URL(url).host; } catch (e) {}
-  return '<div class="row"><div class="row-main"><button type="button" class="addon-url mono" data-reveal="' + esc(url) + '" title="Afficher l’adresse complète">' +
-    esc(host) + '/•••</button></div>' +
-    '<button class="btn btn-sm btn-quiet" data-remove-addon="' + esc(url) + '" data-addon-profile="' + esc(profileId || '') + '">Retirer</button></div>';
+  return '<div class="row"><span class="glyph">' + icon('blocks') + '</span><div class="row-main">' +
+    '<div class="row-title">' + esc(host) + '</div><code class="addon-url mono" data-masked="' + esc(host) + '/•••">' + esc(host) + '/•••</code></div>' +
+    '<div class="row-actions">' + iconButton('eye', 'Afficher l’adresse complète', 'data-reveal="' + esc(url) + '" aria-pressed="false"') +
+    iconButton('trash', 'Retirer l’extension', 'data-remove-addon="' + esc(url) + '" data-addon-profile="' + esc(profileId || '') + '"', true) + '</div></div>';
 }
 
 function renderDetail() {
@@ -755,7 +760,7 @@ function renderDetail() {
     (sources.length ? '<details class="fold"><summary>Sources de la formule (' + sources.length + ')</summary><ul class="sources">' +
       sources.map(function (s) {
         return '<li' + (s.active ? '' : ' class="muted"') + '><span>' + esc(sourceLine(s)) + '</span>' +
-          '<button class="btn btn-sm btn-quiet" type="button" data-remove-source="' + esc(s.source) + '">Retirer</button></li>';
+          iconButton('trash', 'Retirer cette source', 'data-remove-source="' + esc(s.source) + '"', true) + '</li>';
       }).join('') +
       '</ul><p class="muted">La meilleure source active s’applique : un achat passe avant un accord de l’admin.</p></details>' : '') +
     '</form>' +
@@ -770,9 +775,11 @@ function renderDetail() {
 
     '<div><h3 class="title-md">Profils</h3><div class="list">' +
       (d.profiles.length ? d.profiles.map(function (p) {
-        return '<div class="row"><div class="row-main"><div class="row-title">' + esc(p.name) + '</div></div>' +
-          '<button class="btn btn-sm btn-quiet" data-rename-profile="' + esc(p.id) + '">Renommer</button>' +
-          '<button class="btn btn-sm btn-quiet" data-delete-profile="' + esc(p.id) + '">Supprimer</button></div>';
+        var own = ((d.profileAddons || {})[p.id] || []).length;
+        return '<div class="row"><span class="glyph avatar">' + esc(p.name.trim().charAt(0).toUpperCase() || '?') + '</span><div class="row-main"><div class="row-title">' + esc(p.name) + '</div>' +
+          '<div class="row-sub">' + (own ? own + ' extension(s) propre(s)' : 'Extensions du foyer') + '</div></div>' +
+          '<div class="row-actions">' + iconButton('pencil', 'Renommer', 'data-rename-profile="' + esc(p.id) + '"') +
+          iconButton('trash', 'Supprimer le profil', 'data-delete-profile="' + esc(p.id) + '"', true) + '</div></div>';
       }).join('') : '<p class="empty">Aucun profil</p>') + '</div></div>' +
 
     '<div><h3 class="title-md">Extensions</h3>' +
@@ -785,11 +792,11 @@ function renderDetail() {
       '<input id="addon-url" type="url" required placeholder="https://…/manifest.json" class="mono" autocomplete="off" spellcheck="false"></label>' +
       '<label class="field"><span class="sr-only">Pour</span><select id="addon-scope"><option value="">Foyer</option>' +
       d.profiles.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
-      '<button class="btn" type="submit">Ajouter</button></form></div>' +
+      '<button class="btn" type="submit">' + icon('plus') + 'Ajouter</button></form></div>' +
 
     '<details class="fold sensitive"><summary>Actions sensibles</summary>' +
     '<div class="card"><div class="card-head" style="margin:0"><div><h3 class="title-md">Adresse e-mail</h3><p class="muted">' + esc(d.email) + '</p></div>' +
-    '<button class="btn" id="change-email">Modifier</button></div></div>' +
+    '<button class="btn" id="change-email">' + icon('pencil') + 'Modifier</button></div></div>' +
     '<form class="card form-stack" id="password-form"><h3 class="title-md">Réinitialiser le mot de passe</h3>' +
     '<p class="muted">Tous les appareils du compte seront déconnectés.</p>' +
     '<div class="inline-form"><label class="field"><span class="sr-only">Nouveau mot de passe</span><input id="reset-password" autocomplete="off" spellcheck="false" minlength="6" required placeholder="Nouveau mot de passe" class="mono"></label>' +
@@ -817,7 +824,15 @@ $('#drawer-body').addEventListener('click', function (e) {
   var d = state.detail;
   if (e.target.closest('#generate-password')) { $('#reset-password').value = generatePassword(); $('#reset-password').select(); return; }
   var reveal = e.target.closest('[data-reveal]');
-  if (reveal) { reveal.textContent = reveal.dataset.reveal; return; }
+  if (reveal) {
+    var shown = reveal.getAttribute('aria-pressed') !== 'true';
+    var code = reveal.closest('.row').querySelector('.addon-url');
+    code.textContent = shown ? reveal.dataset.reveal : code.dataset.masked;
+    reveal.setAttribute('aria-pressed', String(shown));
+    reveal.setAttribute('aria-label', shown ? 'Masquer l’adresse' : 'Afficher l’adresse complète');
+    reveal.title = reveal.getAttribute('aria-label');
+    return;
+  }
   var action = function (path, body, message) {
     return admin(path, { body: Object.assign({ id: d.id }, body) }).then(function (res) {
       if (!res.ok) { toast(res.data.error || 'Action impossible.', 'error'); return; }
@@ -826,16 +841,18 @@ $('#drawer-body').addEventListener('click', function (e) {
   };
   var removeAddon = e.target.closest('[data-remove-addon]');
   if (removeAddon) {
-    withBusy(removeAddon, function () {
-      return action('/api/admin/account/addon/remove', { manifestUrl: removeAddon.dataset.removeAddon, profileId: removeAddon.dataset.addonProfile || null }, 'Extension retirée');
+    var addonHost = removeAddon.closest('.row').querySelector('.row-title').textContent;
+    confirmAction({ title: 'Retirer « ' + addonHost + ' » ?', body: 'Ses sources disparaissent de ' + (removeAddon.dataset.addonProfile ? 'ce profil' : 'tout le foyer') + ' au prochain pouls. L’adresse (et sa clé) ne pourra pas être retrouvée ici.', confirmLabel: 'Retirer', danger: true }).then(function (ok) {
+      if (ok) return action('/api/admin/account/addon/remove', { manifestUrl: removeAddon.dataset.removeAddon, profileId: removeAddon.dataset.addonProfile || null }, 'Extension retirée');
     });
     return;
   }
   var renameProfile = e.target.closest('[data-rename-profile]');
   if (renameProfile) {
     var profile = d.profiles.filter(function (p) { return p.id === renameProfile.dataset.renameProfile; })[0];
-    var profileName = window.prompt('Nouveau nom du profil', profile.name);
-    if (profileName && profileName.trim()) action('/api/admin/account/profile/rename', { profileId: profile.id, name: profileName.trim() }, 'Profil renommé');
+    confirmAction({ title: 'Renommer le profil', value: profile.name, hint: 'Nom (40 caractères max)', maxLength: 40, confirmLabel: 'Renommer' }).then(function (name) {
+      if (name) return action('/api/admin/account/profile/rename', { profileId: profile.id, name: name }, 'Profil renommé');
+    });
     return;
   }
   var deleteProfile = e.target.closest('[data-delete-profile]');
@@ -849,13 +866,15 @@ $('#drawer-body').addEventListener('click', function (e) {
   var renameDevice = e.target.closest('[data-rename-device]');
   if (renameDevice) {
     var dev = d.devices.filter(function (x) { return x.id === renameDevice.dataset.renameDevice; })[0];
-    var devName = window.prompt('Nom de l’appareil (32 caractères max)', dev.name);
-    if (devName && devName.trim()) action('/api/admin/account/device/rename', { deviceId: dev.id, name: devName.trim() }, 'Appareil renommé');
+    confirmAction({ title: 'Renommer l’appareil', value: dev.name, hint: 'Nom (32 caractères max)', maxLength: 32, confirmLabel: 'Renommer' }).then(function (name) {
+      if (name) return action('/api/admin/account/device/rename', { deviceId: dev.id, name: name }, 'Appareil renommé');
+    });
     return;
   }
   if (e.target.closest('#change-email')) {
-    var email = window.prompt('Nouvelle adresse e-mail', d.email);
-    if (email && email.trim() && email.trim() !== d.email) action('/api/admin/account/email', { email: email.trim() }, 'Adresse modifiée');
+    confirmAction({ title: 'Modifier l’adresse e-mail', body: 'La connexion se fera avec la nouvelle adresse. Le reçu Stripe garde l’ancienne.', value: d.email, hint: 'Nouvelle adresse', inputType: 'email', confirmLabel: 'Modifier' }).then(function (email) {
+      if (email) return action('/api/admin/account/email', { email: email }, 'Adresse modifiée');
+    });
     return;
   }
   var revoke = e.target.closest('[data-revoke]');
