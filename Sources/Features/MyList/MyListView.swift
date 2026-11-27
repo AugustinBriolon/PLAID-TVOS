@@ -3,6 +3,8 @@ import SwiftUI
 struct MyListView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(\.railOpener) private var opener
+    /// Hidden pages are kept alive but disabled (RootView): only the shown one may move the focus.
+    @Environment(\.isEnabled) private var isShown
     @State private var backdrop = BackdropModel()
     @FocusState private var focusedItemID: String?
     @State private var lastFocusedItemID: String?
@@ -26,6 +28,14 @@ struct MyListView: View {
             .opensRailOnExit(when: path.isEmpty)
             .navigationDestination(for: MediaItem.self) { DetailView(item: $0) }
             .navigationDestination(for: CastMember.self) { PersonDetailView(member: $0) }
+        }
+        // An empty list has nothing to focus: opened first (or emptied elsewhere), the page left the remote dead until
+        // Menu. The rail takes the focus instead (focus audit, 2026-11-27).
+        .task(id: [library.myList.isEmpty, isShown]) {
+            guard library.myList.isEmpty, isShown, path.isEmpty else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled, focusedItemID == nil else { return }
+            opener.open()
         }
         .onChange(of: focusedItemID) { _, newValue in
             if let newValue {

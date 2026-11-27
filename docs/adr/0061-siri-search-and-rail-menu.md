@@ -19,6 +19,9 @@ Accepted. Amends the rail's Menu behaviour described in RootView (ADR 0010, 0011
   Siri opens Plaid on the Search tab with the spoken term, closing a playing title first.
 - Menu on the rail still exits when the rail was opened with Menu. When it was reached with an arrow, Menu returns
   the focus to the page instead.
+- Amended 2026-11-27 (focus audit on the simulator): the rail is reached only with Menu or with « left » that moves
+  nothing on the page (`requestRailIfFocusStayed`). Until then it stays disabled, so « up » or « down » with nothing
+  above or below no longer lands on it. An empty « Ma liste » hands the focus to the rail.
 
 ## Consequences
 

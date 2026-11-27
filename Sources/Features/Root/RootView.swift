@@ -69,7 +69,14 @@ struct RootView: View {
     @State private var lastRailTab: AppTab?
     /// The rail was opened with Menu (from a page's root), not reached with an arrow.
     @State private var railOpenedByMenu = false
-    private var railEnabled: Bool { railReady && !railSuppressed && !railBlocker.isBlocked }
+    /// The viewer asked for the rail: « left » with nothing left of the focus on the page, or Menu. Without it the rail
+    /// stays off, so « up » or « down » with nothing above or below can no longer land on it (focus audit, 2026-11-27).
+    @State private var railRequested = false
+    /// When a page element last took the focus: a « left » press that moved nothing on the page asks for the rail.
+    @State private var lastPageFocusChange = Date.distantPast
+    private var railEnabled: Bool {
+        railReady && !railSuppressed && !railBlocker.isBlocked && (railRequested || railFocus != nil)
+    }
     @FocusState private var railFocus: AppTab?
 
     var body: some View {
@@ -77,6 +84,10 @@ struct RootView: View {
         ZStack(alignment: .leading) {
             Theme.Palette.canvas.ignoresSafeArea()
             pages.focusScope(contentScope)
+                .onMoveCommand { direction in
+                    guard direction == .left, railFocus == nil else { return }
+                    requestRailIfFocusStayed()
+                }
                 .fullScreenCover(isPresented: Binding(
                     get: { auth.showsWelcome },
                     // Menu on the welcome screen means "not now", like "Continuer sans compte".
@@ -187,6 +198,7 @@ struct RootView: View {
             #endif
             opener.open = {
                 railOpenedByMenu = true
+                railRequested = true
                 railReady = true
                 railSuppressed = false
                 railBlocker.detailBlocksRail = false
@@ -199,7 +211,10 @@ struct RootView: View {
         // Entering the rail from a page lands on the current destination, not on whichever icon is nearest in height.
         .onChange(of: railFocus) { old, new in
             railBlocker.railFocused = (new != nil)
-            if new == nil { railOpenedByMenu = false }
+            if new == nil {
+                railOpenedByMenu = false
+                railRequested = false
+            }
             if new != nil { railBlocker.detailBlocksRail = false }
             if let new { lastRailTab = new }
             guard old == nil, let new, new != selected else { return }
@@ -212,6 +227,7 @@ struct RootView: View {
 
             // A page element took the focus: the rail may now be reached by moving left.
             guard railFocus == nil, context.nextFocusedItem != nil else { return }
+            lastPageFocusChange = .now
             railReady = true
             railSuppressed = false
             lastRailTab = nil
@@ -345,6 +361,21 @@ struct RootView: View {
         visited.insert(tab)
         withAnimation(Theme.Motion.fade) { selected = tab }
         returnFocusToPage()
+    }
+
+    /// « Left » reached the page's edge when no page element took the focus around the press (the move command and
+    /// the focus update come in either order): then the rail opens on the current destination.
+    private func requestRailIfFocusStayed() {
+        let pressed = Date.now
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            guard railFocus == nil, abs(lastPageFocusChange.timeIntervalSince(pressed)) > 0.3 else { return }
+            railRequested = true
+            railReady = true
+            railSuppressed = false
+            await Task.yield()
+            railFocus = selected
+        }
     }
 
     /// Leaves the rail: disable it, then ask the focus engine to settle on the page.
