@@ -257,25 +257,6 @@ const body = `
 `;
 
 const script = String.raw`
-// Source of truth: Sources/Models/Profile.swift + ProfileAvatarView.swift
-var AVATAR_COLORS = [
-  { id: 'red', hex: '#E63338' }, { id: 'orange', hex: '#FA8C26' }, { id: 'yellow', hex: '#F7C733' },
-  { id: 'green', hex: '#40C273' }, { id: 'teal', hex: '#2EB2BD' }, { id: 'blue', hex: '#4085F2' },
-  { id: 'purple', hex: '#9461EB' }, { id: 'pink', hex: '#F2619E' }
-];
-var AVATAR_SYMBOLS = {
-  'face.smiling': '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.15" fill="currentColor"/><circle cx="15" cy="10" r="1.15" fill="currentColor"/><path d="M8.2 14.2c1.3 1.7 2.9 2.4 3.8 2.4s2.5-.7 3.8-2.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
-  'star.fill': '<path fill="currentColor" d="M12 3.1l2.35 4.76 5.25.76-3.8 3.7.9 5.24L12 15.1l-4.7 2.46.9-5.24-3.8-3.7 5.25-.76z"/>',
-  'gamecontroller.fill': '<path fill="currentColor" d="M8.2 8.2h7.6c2.4 0 4.2 2.1 3.8 4.5l-.5 2.8c-.3 1.7-1.8 2.9-3.5 2.9h-7.2c-1.7 0-3.2-1.2-3.5-2.9l-.5-2.8c-.4-2.4 1.4-4.5 3.8-4.5zm1.3 2.2v1.4H8.1v1.6h1.4V15h1.6v-1.6h1.4v-1.6h-1.4v-1.4H9.5zm6.2 1.1a1.05 1.05 0 110 2.1 1.05 1.05 0 010-2.1zm1.9 1.9a1.05 1.05 0 110 2.1 1.05 1.05 0 010-2.1z"/>',
-  'popcorn.fill': '<path fill="currentColor" d="M7.2 10.2h9.6l-.7 8.1c-.1.9-.9 1.6-1.8 1.6H9.7c-.9 0-1.7-.7-1.8-1.6l-.7-8.1zm1.6-5.2.6 1.8 1.2-.9.5 1.6 1.1-.7.6 1.5 1.1-.5.4 1.4h-7l.4-1.4 1.1.5.6-1.5 1.1.7.5-1.6 1.2.9z"/>',
-  'moon.stars.fill': '<path fill="currentColor" d="M14.8 3.5a7.5 7.5 0 1 0 5.7 10.2 6.1 6.1 0 0 1-5.7-10.2zM18.1 5l.55 1.2 1.2.55-1.2.55L18.1 8.5l-.55-1.2-1.2-.55 1.2-.55z"/>',
-  'bolt.fill': '<path fill="currentColor" d="M13.2 2.5L6.8 13.1h4.1l-.9 8.4 7.2-11.4h-4.3z"/>',
-  'heart.fill': '<path fill="currentColor" d="M12 20.2s-7.2-4.4-9.1-8.3C1.4 9 2.6 6.2 5.3 5.5c1.7-.4 3.3.3 4.2 1.6.9-1.3 2.5-2 4.2-1.6 2.7.7 3.9 3.5 2.4 6.4-1.9 3.9-9.1 8.3-9.1 8.3z"/>',
-  'pawprint.fill': '<path fill="currentColor" d="M8.1 9.1a1.7 1.7 0 112.3-2.5 1.7 1.7 0 01-2.3 2.5zm5.5 0a1.7 1.7 0 112.3-2.5 1.7 1.7 0 01-2.3 2.5zM6.2 12.4a1.55 1.55 0 112.1-2.2 1.55 1.55 0 01-2.1 2.2zm9.5 0a1.55 1.55 0 112.1-2.2 1.55 1.55 0 01-2.1 2.2zM12 13.2c-2.4 0-4.2 1.9-3.7 3.6.4 1.3 1.9 2.2 3.7 2.2s3.3-.9 3.7-2.2c.5-1.7-1.3-3.6-3.7-3.6z"/>',
-  'flame.fill': '<path fill="currentColor" d="M12.2 2.8c.2 2.1 1.4 3.3 2.6 4.5 1.4 1.4 2.7 2.8 2.7 5.1 0 3.2-2.4 5.8-5.5 5.8S6.5 15.6 6.5 12.4c0-1.7.7-3.1 1.7-4.3.5 1.6 1.5 2.4 2.5 2.4-.2-1.8.4-3.5 1.5-5.7z"/>',
-  'leaf.fill': '<path fill="currentColor" d="M19.2 4.8c-4.8-.4-9.3 1.2-11.6 5.1-1.5 2.5-1.6 5.4-.4 7.7l-2 2.1 1.3 1.2 2-2.1c2.3 1 5.1.7 7.4-.9 3.7-2.6 5.1-7.3 3.3-13.1z"/>'
-};
-var SYMBOL_IDS = Object.keys(AVATAR_SYMBOLS);
 // Offer ids are the Apple product ids, also the Stripe price lookup keys (ADR 0030).
 var PLANS = [
   { id: 'free', rank: 0, name: 'Free', price: 'Gratuit', features: '1 profil · 1 appareil Apple (TV, iPhone ou iPad)', offers: [] },
@@ -325,25 +306,6 @@ function authed(path, options) {
 
 function limits() { return (state.account && state.account.limits) || DEFAULT_LIMITS; }
 
-/* ---------- Avatars ---------- */
-function colorHex(id) { var hit = AVATAR_COLORS.find(function (c) { return c.id === id; }); return hit ? hit.hex : '#4085F2'; }
-function parseAvatar(profile) {
-  var avatar = {};
-  try { avatar = typeof profile.avatar_json === 'string' ? JSON.parse(profile.avatar_json) : (profile.avatar || {}); } catch (_) {}
-  return {
-    color: AVATAR_COLORS.some(function (c) { return c.id === avatar.color; }) ? avatar.color : 'blue',
-    symbol: AVATAR_SYMBOLS[avatar.symbol] ? avatar.symbol : 'face.smiling'
-  };
-}
-// Offsets that put each symbol's bounding box at the centre of the 24x24 viewBox (measured with getBBox).
-var AVATAR_OFFSETS = {
-  'star.fill': [0, 1.67], 'gamecontroller.fill': [0, -1.3], 'popcorn.fill': [0, -0.45], 'moon.stars.fill': [-1.27, 1.11],
-  'heart.fill': [2.5, -0.79], 'pawprint.fill': [0.22, -0.55], 'flame.fill': [0, 1.5], 'leaf.fill': [-0.59, -0.82]
-};
-function avatarHtml(avatar, extraClass) {
-  var o = AVATAR_OFFSETS[avatar.symbol] || [0, 0];
-  return '<span class="avatar ' + (extraClass || '') + '" style="background:' + colorHex(avatar.color) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="translate(' + o[0] + ' ' + o[1] + ')">' + AVATAR_SYMBOLS[avatar.symbol] + '</g></svg></span>';
-}
 function suggestedAvatar(profiles) {
   var used = profiles.map(parseAvatar);
   var color = AVATAR_COLORS.find(function (c) { return !used.some(function (a) { return a.color === c.id; }); });

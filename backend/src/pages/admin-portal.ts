@@ -115,7 +115,10 @@ const styles = String.raw`
 .drawer .kind { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; margin-left: 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: rgb(255 255 255 / 0.12); color: var(--text); vertical-align: middle; }
 .drawer .addon-url { display: block; margin-top: 4px; font-size: 13px; line-height: 1.4; color: var(--text-2); overflow-wrap: anywhere; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
 .drawer .row-actions { display: flex; gap: 2px; margin: -6px -6px -6px 0; }
-.drawer .glyph.avatar { border-radius: 50%; font-weight: 700; font-size: 16px; }
+.drawer .avatar { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.drawer .avatar svg { width: 56%; height: 56%; }
+.drawer .addon-scope { display: flex; align-items: center; gap: 8px; }
+.drawer .addon-scope .avatar { width: 22px; height: 22px; }
 .drawer .addon-scope { margin: 14px 0 6px; }
 .drawer .addon-add { margin-top: 12px; }
 .drawer .revoked .row-title { color: var(--text-2); }
@@ -370,7 +373,7 @@ document.querySelectorAll('[data-logout]').forEach(function (b) { b.addEventList
 
 function renderDownloads(prefixes) {
   $('#download-prefixes').innerHTML = prefixes.length ? prefixes.map(function (p) {
-    return '<div class="row"><div class="row-main"><div class="row-title mono">' + esc(p) + '</div></div>' +
+    return '<div class="row"><span class="glyph">' + icon('link') + '</span><div class="row-main"><div class="row-title mono">' + esc(p) + '</div></div>' +
       iconButton('trash', 'Retirer cette extension', 'data-disallow="' + esc(p) + '"', true) + '</div>';
   }).join('') : '<p class="empty">Aucune extension : le bouton Télécharger est masqué partout.</p>';
 }
@@ -726,7 +729,7 @@ function sourceLine(s) {
 function addonRow(url, profileId) {
   var host = url;
   try { host = new URL(url).host; } catch (e) {}
-  return '<div class="row"><span class="glyph">' + icon('blocks') + '</span><div class="row-main">' +
+  return '<div class="row"><span class="glyph">' + icon('link') + '</span><div class="row-main">' +
     '<div class="row-title">' + esc(host) + '</div><code class="addon-url mono" data-masked="' + esc(host) + '/•••">' + esc(host) + '/•••</code></div>' +
     '<div class="row-actions">' + iconButton('eye', 'Afficher l’adresse complète', 'data-reveal="' + esc(url) + '" aria-pressed="false"') +
     iconButton('trash', 'Retirer l’extension', 'data-remove-addon="' + esc(url) + '" data-addon-profile="' + esc(profileId || '') + '"', true) + '</div></div>';
@@ -776,16 +779,16 @@ function renderDetail() {
     '<div><h3 class="title-md">Profils</h3><div class="list">' +
       (d.profiles.length ? d.profiles.map(function (p) {
         var own = ((d.profileAddons || {})[p.id] || []).length;
-        return '<div class="row"><span class="glyph avatar">' + esc(p.name.trim().charAt(0).toUpperCase() || '?') + '</span><div class="row-main"><div class="row-title">' + esc(p.name) + '</div>' +
+        return '<div class="row">' + avatarHtml(parseAvatar(p)) + '<div class="row-main"><div class="row-title">' + esc(p.name) + '</div>' +
           '<div class="row-sub">' + (own ? own + ' extension(s) propre(s)' : 'Extensions du foyer') + '</div></div>' +
           '<div class="row-actions">' + iconButton('pencil', 'Renommer', 'data-rename-profile="' + esc(p.id) + '"') +
           iconButton('trash', 'Supprimer le profil', 'data-delete-profile="' + esc(p.id) + '"', true) + '</div></div>';
       }).join('') : '<p class="empty">Aucun profil</p>') + '</div></div>' +
 
     '<div><h3 class="title-md">Extensions</h3>' +
-      '<p class="muted addon-scope">Foyer</p><div class="list">' + (d.addons.length ? d.addons.map(function (u) { return addonRow(u, null); }).join('') : '<p class="empty">Aucune</p>') + '</div>' +
+      '<p class="muted addon-scope">' + icon('home') + 'Foyer</p><div class="list">' + (d.addons.length ? d.addons.map(function (u) { return addonRow(u, null); }).join('') : '<p class="empty">Aucune</p>') + '</div>' +
       d.profiles.filter(function (p) { return (d.profileAddons || {})[p.id]; }).map(function (p) {
-        return '<p class="muted addon-scope">' + esc(p.name) + ' (remplace la liste du foyer)</p><div class="list">' +
+        return '<p class="muted addon-scope">' + avatarHtml(parseAvatar(p)) + esc(p.name) + ' · remplace la liste du foyer</p><div class="list">' +
           d.profileAddons[p.id].map(function (u) { return addonRow(u, p.id); }).join('') + '</div>';
       }).join('') +
       '<form class="inline-form addon-add" id="addon-form"><label class="field"><span class="sr-only">Adresse de l’extension</span>' +
