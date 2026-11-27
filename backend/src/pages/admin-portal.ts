@@ -423,6 +423,7 @@ function renderOverview() {
     '<div>Paiements web lancés<b>' + m.checkoutsStarted + '</b></div>' +
     '<div>Bloqués par une limite<b>' + m.limitKicks + '</b></div>' +
     '<div>Achats de test<b>' + m.testSales + '</b></div>' +
+    '<div>Lectures en échec<b>' + ((m.playFailureCodes || []).length ? m.playFailureCodes.map(function (f) { return esc(f.code) + ' ×' + f.count; }).join(', ') : '0') + '</b></div>' +
     '<div>Accueils en échec<b>' + (m.homeFailures.length ? m.homeFailures.map(function (f) { return esc(f.code) + ' ×' + f.count; }).join(', ') : '0') + '</b></div>';
   renderDays();
 }

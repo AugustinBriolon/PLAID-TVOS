@@ -21,6 +21,11 @@ final class PlayerController {
     @ObservationIgnored private var savedAsFinished = false
     @ObservationIgnored private var monitor: Task<Void, Never>?
     @ObservationIgnored private var didClose = false
+    @ObservationIgnored private var watchdog = PlaybackWatchdog()
+    /// The picture has been frozen for a few seconds while playing: the players show their loader.
+    private(set) var isStalled = false
+    /// The source in use had started playing before it was dropped: its file is readable, the source stopped.
+    @ObservationIgnored private var droppedWhilePlaying = false
 
     /// A file whose video cannot be decoded plays audio only; give up on it after this much playback.
     static let noPictureTimeout: Double = 6
@@ -143,7 +148,7 @@ final class PlayerController {
         guard let session, candidateIndex < session.candidates.count else {
             monitor?.cancel()
             engine.stop()
-            playback.playbackFailed()
+            playback.playbackFailed(lastURL: session?.candidates.last?.playableURL, interrupted: droppedWhilePlaying)
             return
         }
         let candidate = session.candidates[candidateIndex]
@@ -153,6 +158,8 @@ final class PlayerController {
             playback.playbackFailed()
             return
         }
+        watchdog.reset()
+        isStalled = false
         appliedDefaultTracks = false
         appliedSelection = nil
         lastSavedAt = position ?? 0
@@ -160,7 +167,21 @@ final class PlayerController {
         engine.open(url, startAt: position)
     }
 
-    private func fallBackToNextCandidate() {
+    /// Slow to open: when the link itself answers an error or the network is gone, waiting longer is pointless.
+    private func skipCandidateIfRefused() {
+        guard let session, candidateIndex < session.candidates.count,
+              let url = session.candidates[candidateIndex].playableURL else { return }
+        let (sessionID, index) = (session.id, candidateIndex)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let probe = await self.playback.probeLink(url)
+            guard self.session?.id == sessionID, self.candidateIndex == index, self.engine.phase == .opening else { return }
+            if probe != .reachable && probe != .unknown { self.fallBackToNextCandidate() }
+        }
+    }
+
+    private func fallBackToNextCandidate(interrupted: Bool = false) {
+        droppedWhilePlaying = interrupted
         let resumeAt = engine.currentTime > 0 ? engine.currentTime : session?.resumePosition
         candidateIndex += 1
         startCandidate(at: resumeAt)
@@ -170,18 +191,39 @@ final class PlayerController {
         switch engine.phase {
         case .failed:
             fallBackToNextCandidate()
+        case .opening:
+            // A link that never opens used to leave the loader up for good.
+            switch watchdog.opening() {
+            case .giveUp: fallBackToNextCandidate()
+            case .stalled: skipCandidateIfRefused()
+            case .fine: break
+            }
         case .ended:
             saveProgress(force: true)
+            // Cut by the server long before the end: not a finished episode, so no « vu » and no next episode.
+            if PlaybackWatchdog.endedEarly(currentTime: engine.currentTime, duration: engine.duration) {
+                fallBackToNextCandidate(interrupted: true)
+                return
+            }
             nextEpisode == nil ? close() : playNextEpisode()
         case .playing:
             if engine.playedSeconds >= Self.noPictureTimeout && !engine.hasVideoOutput && engine.expectsPicture {
                 fallBackToNextCandidate()
                 return
             }
+            // Casting keeps its own clock on the receiver: no freeze detection there.
+            let verdict = engine.isCasting ? .fine : watchdog.playing(at: engine.currentTime)
+            isStalled = verdict != .fine
+            if verdict == .giveUp {
+                fallBackToNextCandidate(interrupted: true)
+                return
+            }
             applyDefaultTracksIfNeeded()
             saveProgress(force: false)
             updateUpNext()
         case .paused:
+            watchdog.paused()
+            isStalled = false
             // A seek back while paused still hides the card.
             updateUpNext()
         default:

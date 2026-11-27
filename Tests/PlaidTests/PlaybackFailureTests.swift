@@ -1,0 +1,107 @@
+import Foundation
+import Testing
+@testable import Plaid
+
+struct PlaybackFailureTests {
+    private let link = StreamItem(name: "A", title: "1080p", url: "https://cdn.example/a.mkv")
+    private let refusal = StreamItem(name: "[RD] Test", title: "Unexpected provider response")
+    private let torrent = StreamItem(name: "T", title: "1080p", infoHash: "abc")
+
+    @Test func anEmptyLookupNamesItsRealCause() {
+        #expect(PlaybackFailure.noCandidates(StreamLookup(streams: []), extensionCount: 0) == .noExtension)
+        #expect(PlaybackFailure.noCandidates(StreamLookup(streams: []), extensionCount: 2) == .nothingFound)
+        // Every extension unreachable for lack of network is the network, not the extensions.
+        let offline = StreamLookup(streams: [], failures: ["a.example": .offline, "b.example": .offline])
+        #expect(PlaybackFailure.noCandidates(offline, extensionCount: 2) == .offline)
+        let down = StreamLookup(streams: [], failures: ["b.example": .timeout, "a.example": .http(500)])
+        #expect(PlaybackFailure.noCandidates(down, extensionCount: 2) == .extensionsDown(["a.example", "b.example"]))
+        // One extension down while another answered with nothing playable: the answer wins.
+        let mixed = StreamLookup(streams: [torrent], failures: ["b.example": .timeout])
+        #expect(PlaybackFailure.noCandidates(mixed, extensionCount: 2) == .unsupported)
+    }
+
+    @Test func aProviderMessageIsShownWithTheSharedAccountHint() {
+        let failure = PlaybackFailure.noCandidates(StreamLookup(streams: [refusal]), extensionCount: 1)
+        #expect(failure == .providerRefused("Unexpected provider response"))
+        #expect(failure.message.contains("« Unexpected provider response »"))
+        #expect(failure.message.contains("chaque profil sa propre extension"))
+        #expect(failure.code == "notice")
+    }
+
+    @Test func theLastLinkTellsWhyThePlayerGaveUp() {
+        #expect(PlaybackFailure.playerGaveUp(.status(403)) == .linkRefused(403))
+        #expect(PlaybackFailure.playerGaveUp(.status(429)).code == "link:429")
+        #expect(PlaybackFailure.playerGaveUp(.status(404)) == .linkExpired)
+        #expect(PlaybackFailure.playerGaveUp(.offline) == .offline)
+        // The link answers: the file itself is what this player cannot read.
+        #expect(PlaybackFailure.playerGaveUp(.reachable) == .unreadable)
+        #expect(PlaybackFailure.playerGaveUp(.unknown) == .unreadable)
+        // It was playing when the source stopped: readable file, interrupted source. A refusal still wins.
+        #expect(PlaybackFailure.playerGaveUp(.reachable, interrupted: true) == .interrupted)
+        #expect(PlaybackFailure.playerGaveUp(.status(403), interrupted: true) == .linkRefused(403))
+    }
+
+    @Test func everyCodeFitsTheEventFormat() {
+        let all: [PlaybackFailure] = [.noExtension, .offline, .extensionsDown(["a"]), .providerRefused("x"), .linkRefused(403),
+                                      .linkExpired, .nothingFound, .unsupported, .unreadable, .interrupted]
+        for failure in all {
+            #expect(failure.code.wholeMatch(of: /[a-z0-9:_-]{1,24}/) != nil)
+            #expect(!failure.message.isEmpty)
+        }
+    }
+
+    @Test func extensionErrorsAreSorted() {
+        #expect(ExtensionFailure(URLError(.notConnectedToInternet)) == .offline)
+        #expect(ExtensionFailure(URLError(.timedOut)) == .timeout)
+        #expect(ExtensionFailure(MediaServiceError.badStatus(502)) == .http(502))
+        #expect(ExtensionFailure(URLError(.cannotParseResponse)) == .invalid)
+    }
+
+    @Test func theWatchdogDropsASourceThatNeverOpensOrFreezes() {
+        var watchdog = PlaybackWatchdog()
+        // Asks the link once, at 8 s, then gives the source up at 30 s.
+        let verdicts = (1...PlaybackWatchdog.openingTimeout).map { _ in watchdog.opening() }
+        #expect(verdicts.filter { $0 == .stalled }.count == 1)
+        #expect(verdicts[PlaybackWatchdog.openingProbe - 1] == .stalled)
+        #expect(verdicts.last == .giveUp)
+
+        watchdog.reset()
+        #expect(watchdog.playing(at: 10) == .fine)
+        #expect(watchdog.playing(at: 11) == .fine)
+        // Same second three ticks in a row: frozen, the loader shows; thirty: the next source takes over.
+        for _ in 1..<PlaybackWatchdog.stallNotice { #expect(watchdog.playing(at: 11) == .fine) }
+        #expect(watchdog.playing(at: 11) == .stalled)
+        // Progress or a pause clears it.
+        #expect(watchdog.playing(at: 12) == .fine)
+        for _ in 0..<5 { _ = watchdog.playing(at: 12) }
+        watchdog.paused()
+        #expect(watchdog.playing(at: 12) == .fine)
+        var verdict = PlaybackWatchdog.Verdict.fine
+        for _ in 0..<PlaybackWatchdog.stallTimeout { verdict = watchdog.playing(at: 12) }
+        #expect(verdict == .giveUp)
+    }
+
+    @Test func aFileCutLongBeforeItsEndIsNotAFinishedEpisode() {
+        #expect(PlaybackWatchdog.endedEarly(currentTime: 42, duration: 120))
+        #expect(!PlaybackWatchdog.endedEarly(currentTime: 118, duration: 120))
+        // No duration known: nothing to compare with.
+        #expect(!PlaybackWatchdog.endedEarly(currentTime: 42, duration: 0))
+    }
+}
+
+struct SignOutReasonTests {
+    @Test func theServerReasonChoosesTheMessage() {
+        let limit = SignOutReason(response: Data(#"{"error":"Non authentifié","code":"signed_out","reason":"device_limit"}"#.utf8))
+        #expect(limit == .deviceLimit)
+        #expect(AuthService.signedOutMessage(for: limit).contains("limite d’appareils"))
+        // A plain 401 (older server, unknown reason) keeps the general explanation.
+        #expect(SignOutReason(response: Data(#"{"error":"Non authentifié"}"#.utf8)) == nil)
+        #expect(SignOutReason(response: Data(#"{"reason":"later_reason"}"#.utf8)) == nil)
+        #expect(AuthService.signedOutMessage(for: nil) == AuthService.signedOutMessage(for: .removed))
+    }
+
+    @Test func theNewScreenNamesTheOnesItPushedOut() {
+        #expect(AuthService.signedOutByThisSignIn(["Salon"]).hasPrefix("« Salon » a été déconnecté"))
+        #expect(AuthService.signedOutByThisSignIn(["Salon", "Chambre"]).hasPrefix("« Salon », « Chambre » ont été déconnectés"))
+    }
+}

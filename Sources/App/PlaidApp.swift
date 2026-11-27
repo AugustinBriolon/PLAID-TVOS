@@ -34,7 +34,7 @@ struct PlaidApp: App {
         // Launch funnel (ADR 0056): each step is counted once per install, failures every time.
         auth.reportOnce(.firstOpen)
         playback.onFirstPlay = { auth.reportOnce(.firstPlay) }
-        playback.onPlaybackFailed = { auth.report(.playFailed) }
+        playback.onPlaybackFailed = { auth.report(.playFailed, code: $0) }
         let sync = CloudSyncEngine(auth: auth, profiles: profiles, library: library, extensions: extensions)
         _syncEngine = State(initialValue: sync)
         _entitlements = State(initialValue: EntitlementStore(auth: auth))

@@ -13,6 +13,43 @@ public enum MediaServiceError: LocalizedError, Equatable {
 }
 
 /// Network boundary for the TMDB catalog and stream extensions; stubbed in tests.
+/// Why one extension gave no streams (ADR 0065). Kept apart so « Lecture impossible » can name the real cause.
+public enum ExtensionFailure: Equatable, Sendable {
+    case offline, timeout, http(Int), invalid
+
+    init(_ error: Error) {
+        if let status = error as? MediaServiceError, case .badStatus(let code) = status {
+            self = .http(code)
+        } else if let url = error as? URLError {
+            switch url.code {
+            case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff: self = .offline
+            case .timedOut: self = .timeout
+            default: self = .invalid
+            }
+        } else {
+            self = .invalid
+        }
+    }
+}
+
+/// What the extensions answered: their streams, and for each one that failed, its host and why.
+public struct StreamLookup: Equatable, Sendable {
+    public var streams: [StreamItem]
+    public var failures: [String: ExtensionFailure]
+
+    public init(streams: [StreamItem], failures: [String: ExtensionFailure] = [:]) {
+        self.streams = streams
+        self.failures = failures
+    }
+}
+
+public extension MediaProviding {
+    /// Stubs and services that only know `fetchStreams` report no failure.
+    func lookUpStreams(type: MediaType, id: String, extensionBaseURLs: [String]) async -> StreamLookup {
+        StreamLookup(streams: await fetchStreams(type: type, id: id, extensionBaseURLs: extensionBaseURLs))
+    }
+}
+
 public protocol MediaProviding: Sendable {
     func fetchCatalog(type: MediaType, genre: String?) async throws -> [MediaItem]
     func searchCatalog(type: MediaType, query: String) async throws -> [MediaItem]
@@ -20,6 +57,8 @@ public protocol MediaProviding: Sendable {
     func fetchDetails(type: MediaType, id: String, language: String, tmdbApiKey: String?) async throws -> MediaDetail
     /// Queries every extension in parallel; a failing extension is skipped, not fatal.
     func fetchStreams(type: MediaType, id: String, extensionBaseURLs: [String]) async -> [StreamItem]
+    /// Same lookup, keeping why each failing extension failed.
+    func lookUpStreams(type: MediaType, id: String, extensionBaseURLs: [String]) async -> StreamLookup
     /// YouTube video id of the title's trailer; opened in the YouTube app, never played in-app.
     func fetchTrailerKey(type: MediaType, id: String) async -> String?
     /// Récupère la fiche détaillée d'un acteur / réalisateur avec sa filmographie.
@@ -148,6 +187,10 @@ public struct MediaService: MediaProviding {
     }
 
     public func fetchStreams(type: MediaType, id: String, extensionBaseURLs: [String]) async -> [StreamItem] {
+        await lookUpStreams(type: type, id: id, extensionBaseURLs: extensionBaseURLs).streams
+    }
+
+    public func lookUpStreams(type: MediaType, id: String, extensionBaseURLs: [String]) async -> StreamLookup {
         var canonicalID = id
         if id.hasPrefix("tmdb:") {
             let tmdbRaw = String(id.dropFirst(5))
@@ -158,24 +201,36 @@ public struct MediaService: MediaProviding {
             }
         }
 
-        let fromExtensions: [StreamItem] = await withTaskGroup(of: (Int, [StreamItem]).self) { group in
+        return await withTaskGroup(of: (Int, Result<[StreamItem], Error>).self) { group in
             for (index, base) in extensionBaseURLs.enumerated() {
                 group.addTask {
-                    let response: StreamsResponse? = try? await get("\(base)/stream/\(type.rawValue)/\(canonicalID).json", timeout: 15)
-                    let streams = (response?.streams ?? []).map { stream in
-                        var tagged = stream
-                        tagged.extensionURL = base
-                        return tagged
+                    do {
+                        let response: StreamsResponse = try await get("\(base)/stream/\(type.rawValue)/\(canonicalID).json", timeout: 15)
+                        return (index, .success((response.streams ?? []).map { stream in
+                            var tagged = stream
+                            tagged.extensionURL = base
+                            return tagged
+                        }))
+                    } catch {
+                        return (index, .failure(error))
                     }
-                    return (index, streams)
                 }
             }
-            var byExtension: [(Int, [StreamItem])] = []
+            var byExtension: [(Int, Result<[StreamItem], Error>)] = []
             for await result in group { byExtension.append(result) }
+            var lookup = StreamLookup(streams: [])
             // Keep the user's extension order so it acts as a tie-breaker in ranking.
-            return byExtension.sorted { $0.0 < $1.0 }.flatMap(\.1)
+            for (index, result) in byExtension.sorted(by: { $0.0 < $1.0 }) {
+                switch result {
+                case .success(let streams): lookup.streams += streams
+                case .failure(let error):
+                    // The host only: the rest of an extension address can carry a provider key.
+                    let host = URL(string: extensionBaseURLs[index])?.host ?? "extension"
+                    lookup.failures[host] = ExtensionFailure(error)
+                }
+            }
+            return lookup
         }
-        return fromExtensions
     }
 
     public func fetchTrailerKey(type: MediaType, id: String) async -> String? {

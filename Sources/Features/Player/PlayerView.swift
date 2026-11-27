@@ -51,6 +51,8 @@ struct PlayerView: View {
 
             if controller.isAdvancing {
                 StateView(kind: .loading("Chargement de l’épisode suivant…"))
+            } else if controller.isStalled {
+                StateView(kind: .loading("La connexion est lente…"))
             } else if engine.phase == .opening {
                 StateView(kind: .loading(controller.candidateIndex == 0
                     ? "Chargement de la vidéo…"

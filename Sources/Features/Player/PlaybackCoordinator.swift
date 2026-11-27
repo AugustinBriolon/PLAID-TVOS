@@ -49,7 +49,12 @@ final class PlaybackCoordinator {
 
     /// Funnel steps (ADR 0056), wired to the Worker by the apps; nothing is sent from tests.
     @ObservationIgnored var onFirstPlay: () -> Void = {}
-    @ObservationIgnored var onPlaybackFailed: () -> Void = {}
+    /// Receives the failure's short code (`PlaybackFailure.code`).
+    @ObservationIgnored var onPlaybackFailed: (String) -> Void = { _ in }
+    /// What the last link answers once the player gave up; replaced in tests.
+    @ObservationIgnored var probeLink: (URL) async -> LinkProbe = LinkProbe.probe
+    /// What the extensions answered for the lookup in progress, to explain an empty result.
+    @ObservationIgnored private var lastLookup = StreamLookup(streams: [])
 
     init(service: MediaProviding, extensions: ExtensionStore, library: LibraryStore, device: DeviceCapabilities? = nil) {
         self.service = service
@@ -101,9 +106,7 @@ final class PlaybackCoordinator {
         prefetched = nil
         guard token == resolveToken else { return }
         guard !candidates.isEmpty else {
-            return fail(extensions.activeURLs.isEmpty
-                ? "Aucune extension active. Ajoutez-en depuis votre espace compte pour lire ce titre."
-                : "Aucune source lisible sur cet appareil. Essayez « Choisir une source » ou une autre extension.")
+            return fail(.noCandidates(lastLookup, extensionCount: extensions.activeURLs.count))
         }
 
         let resume = startAt ?? library.resumePosition(for: videoID)
@@ -127,7 +130,9 @@ final class PlaybackCoordinator {
 
     /// The playable streams of a title or episode, best first.
     private func lookUpCandidates(type: MediaType, videoID: String) async -> [StreamItem] {
-        let streams = await service.fetchStreams(type: type, id: videoID, extensionBaseURLs: extensions.activeURLs)
+        let lookup = await service.lookUpStreams(type: type, id: videoID, extensionBaseURLs: extensions.activeURLs)
+        lastLookup = lookup
+        let streams = lookup.streams
         var candidates = StreamRanker.playbackCandidates(streams, device: device)
         // Resume on the source used last time: another release may lack the subtitles or the audio chosen then.
         if let key = library.playbackChoice(for: videoID)?.sourceKey,
@@ -217,10 +222,25 @@ final class PlaybackCoordinator {
         session.flatMap { library.playbackChoice(for: $0.videoID) }
     }
 
-    /// Every candidate failed to open.
-    func playbackFailed() {
-        onPlaybackFailed()
-        fail("Le flux n'a pas pu être lu (format non supporté par cet appareil ou lien expiré). Essayez une autre source.")
+    /// Every candidate failed to open or to keep playing. The player closes at once; the alert follows once the
+    /// last link has said why (refused, expired, no network, or readable but not by this player).
+    func playbackFailed(lastURL: URL? = nil, interrupted: Bool = false) {
+        session = nil
+        resolveToken += 1
+        let token = resolveToken
+        Task { @MainActor in
+            let probe: LinkProbe = if let lastURL { await self.probeLink(lastURL) } else { .unknown }
+            // Let the player cover finish dismissing: an alert presented in the same turn is dropped.
+            try? await Task.sleep(for: .milliseconds(350))
+            // Another title started meanwhile: its player must not get this alert.
+            guard token == self.resolveToken else { return }
+            self.fail(.playerGaveUp(probe, interrupted: interrupted))
+        }
+    }
+
+    private func fail(_ failure: PlaybackFailure) {
+        onPlaybackFailed(failure.code)
+        fail(failure.message)
     }
 
     func close() {

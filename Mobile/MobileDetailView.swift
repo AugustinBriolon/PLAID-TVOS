@@ -273,7 +273,8 @@ struct MobileDetailView: View {
     private var unavailableNote: String? {
         switch model.availability {
         case .noExtensions: "Aucune extension active : ajoutez-en depuis votre espace compte pour lire ce titre."
-        case .unavailable: "Aucune source disponible pour ce titre."
+        // The extension's own message (a provider refusing, a missing setting) says more than « aucune source ».
+        case .unavailable(let notices, _): notices.first.map { "Aucune source lisible : \($0)" } ?? "Aucune source disponible pour ce titre."
         case .idle, .checking, .available: nil
         }
     }
