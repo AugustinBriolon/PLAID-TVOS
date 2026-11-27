@@ -229,3 +229,13 @@ export function cleanLabel(value: unknown, fallback = ''): string {
   text = repairUtf8Mojibake(text).trim();
   return text.slice(0, 60) || fallback;
 }
+
+/** Web uses lowercase UUIDs; tvOS `uuidString` is uppercase. D1 UNIQUE is case-sensitive → duplicates. */
+export function normalizeProfileId(id: unknown): string | null {
+  if (typeof id !== 'string') return null;
+  const trimmed = id.trim();
+  if (!/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(trimmed)) {
+    return null;
+  }
+  return trimmed.toLowerCase();
+}
