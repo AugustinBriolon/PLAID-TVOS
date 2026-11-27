@@ -38,9 +38,10 @@ public enum StreamRanker {
         }.map(\.element)
     }
 
-    /// Streams to try, in order, when the user presses "Lecture".
+    /// Streams to try, in order, when the user presses "Lecture". HEVC is left out on a device that cannot decode
+    /// it (Apple TV HD): it was tried last and always ended in a failure. The source picker still lists it.
     public static func playbackCandidates(_ streams: [StreamItem], device: DeviceCapabilities = .all, limit: Int = 3) -> [StreamItem] {
-        Array(rank(streams, device: device).filter(\.isPlayable).prefix(limit))
+        Array(rank(streams, device: device).filter { $0.isPlayable && (device.decodesHEVC || !$0.isHEVC) }.prefix(limit))
     }
 
     /// Lower is better for every component.

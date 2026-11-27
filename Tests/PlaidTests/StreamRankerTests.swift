@@ -29,6 +29,10 @@ struct StreamRankerTests {
         let appleTVHD = DeviceCapabilities(maxQuality: .fullHD, decodesHEVC: false)
         #expect(StreamRanker.rank(streams, device: appleTVHD).map(\.url) == ["https://avc", "https://hevc", "https://hevc4k"])
         #expect(StreamRanker.rank(streams, device: .all).first?.url == "https://hevc4k")
+        // « Lecture » does not try what cannot play; with nothing else, it has no candidate at all.
+        #expect(StreamRanker.playbackCandidates(streams, device: appleTVHD).map(\.url) == ["https://avc"])
+        #expect(StreamRanker.playbackCandidates(Array(streams.filter(\.isHEVC)), device: appleTVHD).isEmpty)
+        #expect(StreamRanker.playbackCandidates(streams, device: .all).count == 3)
     }
 
     @Test func dedupesAndPushesUnplayableLast() {
@@ -48,4 +52,5 @@ struct StreamRankerTests {
         #expect(candidates.allSatisfy { $0.isPlayable })
         #expect(candidates.first?.url == "https://0")
     }
+
 }
