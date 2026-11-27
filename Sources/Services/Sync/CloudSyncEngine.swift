@@ -17,6 +17,11 @@ public final class CloudSyncEngine {
     private let defaults: UserDefaults
 
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
+    @ObservationIgnored private var lastPushAt = Date.distantPast
+
+    nonisolated static func pushDelay(duringPlayback: Bool, sinceLastPush: TimeInterval) -> TimeInterval {
+        duringPlayback ? max(3, 60 - sinceLastPush) : 3
+    }
 
     /// The account refused this device's token (its session was signed out from the web).
     struct SessionRevoked: Error {}
@@ -80,6 +85,30 @@ public final class CloudSyncEngine {
         }
 
         isSyncing = false
+    }
+
+    // MARK: - Pulse (ADR 0063)
+
+    @ObservationIgnored private var lastStamp: String?
+    @ObservationIgnored private var lastAccountRefresh = Date.distantPast
+
+    /// One light request instead of a full account reload every minute and a separate cast poll: the account is
+    /// reloaded only when its stamp changed (a plan bought elsewhere, an extension edited on the portal), or after
+    /// five minutes without an answer. Returns what another screen handed to this one, when `receivesCast`.
+    public func pulse(receivesCast: Bool) async -> CastRequest? {
+        guard auth.isAuthenticated else { return nil }
+        let (stamp, cast) = await auth.pulse(receivesCast: receivesCast)
+        if Self.shouldReloadAccount(stamp: stamp, last: lastStamp, sinceLastReload: Date().timeIntervalSince(lastAccountRefresh)) {
+            await refreshAccount()
+            lastAccountRefresh = Date()
+        }
+        if let stamp { lastStamp = stamp }
+        return cast
+    }
+
+    nonisolated static func shouldReloadAccount(stamp: String?, last: String?, sinceLastReload: TimeInterval) -> Bool {
+        guard let stamp else { return sinceLastReload > 300 }
+        return stamp != last
     }
 
     // MARK: - Light refresh
@@ -509,12 +538,16 @@ public final class CloudSyncEngine {
 
     /// Déclenche un envoi après délai d'inactivité (debounced).
     /// Push only: a full sync would pull first and overwrite the local edit we are trying to upload.
-    public func triggerPushDebounced() {
+    /// `duringPlayback`: the position saved every 10 s is sent at most once a minute (another screen resumes within
+    /// a minute of the truth); the end of playback and every edit still go out after 3 s.
+    public func triggerPushDebounced(duringPlayback: Bool = false) {
         debounceTask?.cancel()
+        let delay = Self.pushDelay(duringPlayback: duringPlayback, sinceLastPush: Date().timeIntervalSince(lastPushAt))
         debounceTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(delay))
             guard let self, !Task.isCancelled, let token = self.auth.token else { return }
             do {
+                self.lastPushAt = Date()
                 try await self.push(token: token)
             } catch is SessionRevoked {
                 self.auth.handleRevokedSession()

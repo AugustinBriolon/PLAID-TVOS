@@ -72,7 +72,12 @@ struct MobileRootView: View {
             syncEngine.triggerPushDebounced()
         }
         .onChange(of: library.syncRevision) {
-            syncEngine.triggerPushDebounced()
+            // While a title plays this fires every 10 s with the saved position: sent once a minute (ADR 0063).
+            syncEngine.triggerPushDebounced(duringPlayback: playback.session != nil)
+        }
+        // The last position goes out as soon as playback ends, not at the next minute.
+        .onChange(of: playback.session == nil) { _, ended in
+            if ended { syncEngine.triggerPushDebounced() }
         }
         .onChange(of: auth.isAuthenticated) { _, signedIn in
             if !signedIn { playback.close() }

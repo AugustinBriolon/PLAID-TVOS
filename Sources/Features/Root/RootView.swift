@@ -125,7 +125,8 @@ struct RootView: View {
         }
         .onChange(of: library.syncRevision) {
             TopShelfRefresher.refresh()
-            syncEngine.triggerPushDebounced()
+            // While a title plays this fires every 10 s with the saved position: sent once a minute (ADR 0063).
+            syncEngine.triggerPushDebounced(duringPlayback: playback.session != nil)
         }
         // Creating, renaming or deleting a profile must reach the account too (ADR 0023).
         .onChange(of: profiles.profiles) {

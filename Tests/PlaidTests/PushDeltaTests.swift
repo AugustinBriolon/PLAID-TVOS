@@ -42,4 +42,20 @@ struct PushDeltaTests {
         delta.save(to: defaults)
         #expect(PushDelta.load(from: defaults) == delta)
     }
+
+    /// The request budget of an open app (ADR 0063): these two rules are what keeps it low.
+    @Test func progressIsSentOnceAMinuteWhilePlayingAndEditsAfterThreeSeconds() {
+        #expect(CloudSyncEngine.pushDelay(duringPlayback: false, sinceLastPush: 0) == 3)
+        #expect(CloudSyncEngine.pushDelay(duringPlayback: true, sinceLastPush: 10) == 50)
+        #expect(CloudSyncEngine.pushDelay(duringPlayback: true, sinceLastPush: 600) == 3)
+    }
+
+    @Test func theAccountIsReloadedOnlyWhenItsStampChanges() {
+        #expect(CloudSyncEngine.shouldReloadAccount(stamp: "a", last: nil, sinceLastReload: 0), "first pulse")
+        #expect(!CloudSyncEngine.shouldReloadAccount(stamp: "a", last: "a", sinceLastReload: 3600))
+        #expect(CloudSyncEngine.shouldReloadAccount(stamp: "b", last: "a", sinceLastReload: 1))
+        // No answer (offline, older server): fall back to a reload every five minutes.
+        #expect(!CloudSyncEngine.shouldReloadAccount(stamp: nil, last: "a", sinceLastReload: 60))
+        #expect(CloudSyncEngine.shouldReloadAccount(stamp: nil, last: "a", sinceLastReload: 301))
+    }
 }

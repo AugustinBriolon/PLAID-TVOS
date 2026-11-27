@@ -299,15 +299,17 @@ public final class AuthService {
         return json["status"] as? String ?? "unknown"
     }
 
-    /// The request another screen handed to this one, if any (asked while the app is open).
-    public func nextCast() async -> CastRequest? {
-        guard let req = try? authorizedRequest("/api/cast/next"),
+    /// The one request an open app repeats (ADR 0063). `stamp` changes when the plan or an extension list changed
+    /// elsewhere; with `receivesCast`, also the request another screen handed to this one (ADR 0060).
+    public func pulse(receivesCast: Bool) async -> (stamp: String?, cast: CastRequest?) {
+        guard let req = try? authorizedRequest(receivesCast ? "/api/pulse?cast=1" : "/api/pulse"),
               let (data, response) = try? await URLSession.shared.data(for: req),
               (response as? HTTPURLResponse)?.statusCode == 200,
-              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let request = json["request"] as? [String: Any],
-              let encoded = try? JSONSerialization.data(withJSONObject: request) else { return nil }
-        return try? JSONDecoder().decode(CastRequest.self, from: encoded)
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return (nil, nil) }
+        let cast = (json["request"] as? [String: Any])
+            .flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+            .flatMap { try? JSONDecoder().decode(CastRequest.self, from: $0) }
+        return (json["stamp"] as? String, cast)
     }
 
     /// A step of the launch funnel counted by the Worker (ADR 0038, 0056). Raw value: the path under `/api/events/`.

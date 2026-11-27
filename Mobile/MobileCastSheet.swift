@@ -88,7 +88,8 @@ struct MobileCastSheet: View {
             do {
                 let id = try await auth.cast(request, to: target)
                 for second in 0..<120 {
-                    if second == 8 || (second == 0 && !target.isOpen) {
+                    // An open Apple TV asks every 10 s: only after that is it worth saying to open Plaid.
+                    if second == 12 || (second == 0 && !target.isOpen) {
                         message = "Ouvrez Plaid sur « \(target.name) » : la lecture y démarrera."
                     }
                     try await Task.sleep(for: .seconds(1))

@@ -58,22 +58,15 @@ struct PlaidApp: App {
                     }
                     await entitlements.loadProducts()
                 }
-                // Plan and extensions change elsewhere (portal, another Apple TV): refresh on foreground and every minute.
+                // One light request every 10 s while Plaid is open (ADR 0063): it picks up what a phone hands to this
+                // Apple TV (ADR 0060) and reloads the account when a plan or an extension changed elsewhere.
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }
                     while !Task.isCancelled {
-                        await syncEngine.refreshAccount()
-                        try? await Task.sleep(for: .seconds(60))
-                    }
-                }
-                // « Lire sur… »: while Plaid is open, pick up what a phone hands to this Apple TV (ADR 0060).
-                .task(id: scenePhase) {
-                    guard scenePhase == .active else { return }
-                    while !Task.isCancelled {
-                        if auth.isAuthenticated, let cast = await auth.nextCast() {
+                        if let cast = await syncEngine.pulse(receivesCast: true) {
                             await playback.play(cast)
                         }
-                        try? await Task.sleep(for: .seconds(5))
+                        try? await Task.sleep(for: .seconds(10))
                     }
                 }
         }

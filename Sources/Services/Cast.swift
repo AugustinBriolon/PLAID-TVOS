@@ -37,12 +37,13 @@ public struct CastTarget: Identifiable, Equatable, Sendable {
     public let isOpen: Bool
 
     /// Screens of the account, other than this one, whose Plaid has asked for « Lire sur… » requests at least once:
-    /// only builds that can receive ask. The Worker records the ask at most every 20 s, the TV asks every 5 s.
+    /// only builds that can receive ask. The Worker records the ask at most once a minute, the TV asks every 10 s
+    /// (ADR 0063): « open » is an ask seen in the last 90 s.
     public static func targets(from devices: [DeviceSession], now: Date = Date()) -> [CastTarget] {
         devices.compactMap { device in
             guard !device.isCurrent, let seenMs = device.castSeenAtMs else { return nil }
             return CastTarget(id: device.id, name: device.name, model: device.model == device.name ? nil : device.model,
-                              isOpen: now.timeIntervalSince1970 - seenMs / 1000 < 45)
+                              isOpen: now.timeIntervalSince1970 - seenMs / 1000 < 90)
         }.sorted { ($0.isOpen ? 0 : 1, $0.name) < ($1.isOpen ? 0 : 1, $1.name) }
     }
 }

@@ -59,11 +59,12 @@ struct PlaidMobileApp: App {
                     await syncEngine.sync()
                     await entitlements.loadProducts()
                 }
-                // Plan and extensions change elsewhere (portal, Apple TV): refresh on foreground and every minute.
+                // Plan and extensions change elsewhere (portal, Apple TV): one light request on foreground and every
+                // minute, which reloads the account only when something changed (ADR 0063).
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }
                     while !Task.isCancelled {
-                        await syncEngine.refreshAccount()
+                        _ = await syncEngine.pulse(receivesCast: false)
                         try? await Task.sleep(for: .seconds(60))
                     }
                 }
