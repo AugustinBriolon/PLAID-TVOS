@@ -2,6 +2,7 @@ name = "plaid-api"
 main = "src/index.ts"
 compatibility_date = "2024-12-01"
 # No *.workers.dev host: the Worker is reachable only through the plaid-tv Pages project (service binding).
+# `wrangler deploy` then prints « No deploy targets »: expected, the new version is live behind Pages.
 workers_dev = false
 
 # JWT_SECRET and ADMIN_PASSWORD are set with `wrangler secret put` (not in vars).
