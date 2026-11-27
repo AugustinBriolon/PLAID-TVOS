@@ -27,12 +27,24 @@ function createD1(): any {
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
   const statement = (sql: string, params: any[] = []): any => ({
+    sql,
     bind: (...values: any[]) => statement(sql, values),
     first: async () => db.prepare(sql).get(...params) ?? null,
     all: async () => ({ results: db.prepare(sql).all(...params) }),
-    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...params).changes) } }),
+    run: async () => {
+      const changes = Number(db.prepare(sql).run(...params).changes);
+      counters.rowsWritten += changes;
+      return { meta: { changes } };
+    },
   });
-  return { prepare: (sql: string) => statement(sql), batch: async (list: any[]) => Promise.all(list.map((s) => s.run())) };
+  // Like D1: statements run in order, and a SELECT in a batch returns its rows.
+  const counters = { rowsWritten: 0 };
+  const batch = async (list: any[]) => {
+    const out: any[] = [];
+    for (const s of list) out.push(/^\s*SELECT/i.test(s.sql) ? await s.all() : await s.run());
+    return out;
+  };
+  return { prepare: (sql: string) => statement(sql), batch, counters };
 }
 
 // A throwaway StoreKit certificate chain: the Worker trusts its root instead of Apple's (see apple-chain.ts).
@@ -780,6 +792,38 @@ test('a profile can have its own extensions, apart from the account list', async
   await call('/api/account/addons', { token: user.token, body: { manifestUrl: 'https://lea.test/key', profileId: profile } });
   await call('/api/sync/push', { token: user.token, body: { deletedProfiles: [{ id: profile, deletedAtMs: Date.now() }] } });
   assert.deepEqual((await call('/api/account', { token: user.token })).data.profileAddons, {}, 'a deleted profile takes its extensions');
+});
+
+test('pulse: one light request tells an open app when its account changed, and hands over a cast', async () => {
+  const user = await register();
+  const stamp = async () => (await call('/api/pulse', { token: user.token })).data.stamp as string;
+  const first = await stamp();
+  assert.equal(await stamp(), first, 'nothing changed: same stamp');
+
+  await call('/api/account/addons', { token: user.token, body: { manifestUrl: 'https://ext.test/key/manifest.json' } });
+  const withAddon = await stamp();
+  assert.notEqual(withAddon, first, 'an extension added on the portal changes it');
+  assert.doesNotMatch(withAddon, /ext\.test|key/, 'the stamp never carries an extension address');
+
+  await call('/api/admin/account/plan', { token: await adminToken(), body: { id: user.accountId, plan: 'pro' } });
+  assert.notEqual(await stamp(), withAddon, 'a new plan changes it');
+
+  assert.equal((await call('/api/pulse')).status, 401);
+  assert.equal((await call('/api/pulse?cast=1', { token: user.token })).data.request, null);
+});
+
+test('budget: an open screen that changes nothing writes nothing more to the database (ADR 0063)', async () => {
+  const { data } = await call('/api/auth/register', { body: { email: 'tv@example.com', password: 'secret123', clientKind: 'tv' } });
+  const tv = (path: string) => worker.fetch(new Request(`https://plaid.test${path}`, {
+    headers: { Authorization: `Bearer ${data.token}`, 'X-Device-Name': 'Salon', 'X-Device-Model': 'Apple TV 4K', 'X-Client-Kind': 'tv' },
+  }), env);
+  // The first calls settle the session's name and « seen » times.
+  await tv('/api/pulse?cast=1'); await tv('/api/account'); await tv('/api/devices');
+  const before = env.DB.counters.rowsWritten;
+  // Ten minutes of an open Apple TV, replayed within the same minute: 60 pulses and a few account reloads.
+  for (let i = 0; i < 60; i += 1) await tv('/api/pulse?cast=1');
+  for (let i = 0; i < 5; i += 1) { await tv('/api/account'); await tv('/api/devices'); }
+  assert.equal(env.DB.counters.rowsWritten - before, 0, 'no write per request: the free plan allows 100 000 a day');
 });
 
 test('demo extension serves Creative Commons films and nothing else', async () => {

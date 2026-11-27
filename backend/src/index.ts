@@ -32,7 +32,7 @@ import { downloadAllowlist } from './downloads.ts';
 import { recordEvent, APP_EVENTS, appEventsAllowed } from './metrics.ts';
 import { submitReport } from './reports.ts';
 import { proxyTmdb } from './tmdb-proxy.ts';
-import { sendCast, nextCast, castStatus } from './cast.ts';
+import { sendCast, nextCast, castStatus, pulse } from './cast.ts';
 import { handleStripeApi, cancelStripeSubscription, stripeBillingState } from './stripe.ts';
 import type { Env, PlaidPlan, PlanLimits, SessionKind } from './shared.ts';
 
@@ -277,14 +277,17 @@ async function refreshSessionIdentity(env: Env, sessionId: string, request: Requ
   const model = cleanLabel(request.headers.get('X-Device-Model'), '');
   if (!name) return;
   const kind = resolveSessionKind(request);
+  // Only when something changed: this ran on every account, devices and sync request and was 77 % of the database's
+  // writes (measured 2026-11-26), the first free-plan ceiling a growing audience would hit. `authenticate` keeps
+  // last-seen current.
   await env.DB.prepare(
     `UPDATE sessions SET
        device_name = ?,
        device_model = CASE WHEN ? != '' THEN ? ELSE device_model END,
-       device_kind = ?,
-       last_seen_at_ms = ?
-     WHERE id = ?`
-  ).bind(name, model, model, kind, Date.now(), sessionId).run();
+       device_kind = ?
+     WHERE id = ?
+       AND (device_name != ? OR device_kind != ? OR (? != '' AND IFNULL(device_model, '') != ?))`
+  ).bind(name, model, model, kind, sessionId, name, kind, model, model).run();
 }
 
 /** Pre-ADR-0022 JWTs have no sid: mint a session so the device list is not empty forever. */
@@ -1123,6 +1126,12 @@ export default {
     }
 
     // MARK: - « Lire sur… » (ADR 0060)
+    if (url.pathname === '/api/pulse' && request.method === 'GET') {
+      const session = await authenticate(token, env);
+      if (!session) return json({ error: 'Non authentifié' }, 401);
+      return pulse(env, session.accountId, session.sessionId ?? undefined, url.searchParams.get('cast') === '1');
+    }
+
     if (url.pathname === '/api/cast' || url.pathname.startsWith('/api/cast/')) {
       const session = await authenticate(token, env);
       if (!session) return json({ error: 'Non authentifié' }, 401);
