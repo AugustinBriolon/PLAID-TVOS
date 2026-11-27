@@ -4,7 +4,7 @@
  * account API rejects any token that has a role.
  */
 
-import { json, sha256, hashPassword, signToken, readToken, parsePlan, effectivePlan, limitsFor, inferSessionKind, cleanLabel, MIN_PASSWORD_LENGTH } from './shared.ts';
+import { json, sha256, hashPassword, signToken, readToken, parsePlan, effectivePlan, limitsFor, inferSessionKind, cleanLabel, MIN_PASSWORD_LENGTH, normalizeProfileId } from './shared.ts';
 import type { Env } from './shared.ts';
 import { setEntitlement, removeEntitlement, recomputePlan, isActive, ADMIN_PRODUCT_ID } from './entitlements.ts';
 import { cancelStripeSubscription } from './stripe.ts';
@@ -12,6 +12,7 @@ import { alertOwner, saleMessage } from './alerts.ts';
 import { handleDownloadAllowlist } from './downloads.ts';
 import { metrics } from './metrics.ts';
 import { listReports, setReportStatus, setReportReplied } from './reports.ts';
+import { addAddon, removeAddon, profileAddons, deleteProfileEverywhere } from './account-data.ts';
 
 const ADMIN_TOKEN_TTL_S = 8 * 60 * 60;
 const ACCOUNT_LIST_LIMIT = 200;
@@ -190,7 +191,7 @@ async function accountDetail(env: Env, id: string | null): Promise<Response> {
   const account = await findAccount(env, id);
   if (!account) return json({ error: 'Compte introuvable.' }, 404);
   const since = Date.now() - RECENT_REVOKE_MS;
-  const [profiles, devices, revoked, addons, sources] = await Promise.all([
+  const [profiles, devices, revoked, addons, sources, byProfile] = await Promise.all([
     env.DB.prepare(
       'SELECT lower(id) AS id, MAX(name) AS name, MAX(avatar_json) AS avatar_json FROM profiles WHERE account_id = ? GROUP BY lower(id) ORDER BY MIN(sort_order)'
     ).bind(account.id).all(),
@@ -207,6 +208,7 @@ async function accountDetail(env: Env, id: string | null): Promise<Response> {
     // Every purchase source: the plan is the best active one, so a grant below a paid plan changes nothing.
     env.DB.prepare('SELECT source, product_id, plan, expires_at_ms FROM entitlements WHERE account_id = ? ORDER BY updated_at_ms DESC')
       .bind(account.id).all(),
+    profileAddons(env, account.id),
   ]);
   const plan = effectivePlan(account.plan, account.plan_expires_at_ms);
   const limits = limitsFor(plan);
@@ -232,6 +234,7 @@ async function accountDetail(env: Env, id: string | null): Promise<Response> {
     devices: activeDevices,
     recentlyRevoked: (revoked.results as any[]).map((d) => mapDevice(d, true)),
     addons: (addons.results as any[]).map((a) => a.manifest_url),
+    profileAddons: byProfile,
     sources: (sources.results as any[]).map((s) => ({
       source: s.source, productId: s.product_id, plan: s.plan, expiresAtMs: s.expires_at_ms ?? null, active: isActive(s.expires_at_ms),
     })),
@@ -333,6 +336,66 @@ async function sendSampleAlert(env: Env): Promise<Response> {
   return sent ? json({ success: true }) : json({ error: 'Le service de discussion n’a pas accepté le message.' }, 502);
 }
 
+/** Extensions of the household or of one profile, with the portal's own rules (`account-data.ts`). */
+async function changeAddon(env: Env, body: any, add: boolean): Promise<Response> {
+  const account = await findAccount(env, body.id);
+  if (!account) return json({ error: 'Compte introuvable.' }, 404);
+  const change = await (add ? addAddon : removeAddon)(env, account.id, body.manifestUrl, body.profileId);
+  if (!change.ok) return json({ error: change.error }, change.status);
+  // The URL often holds the viewer's provider key: the audit line keeps only its host.
+  audit(add ? 'add_addon' : 'remove_addon', account.id, { host: hostOf(change.manifestUrl), profileId: change.profileId });
+  return json({ success: true });
+}
+
+function hostOf(url: string): string {
+  try { return new URL(url).host; } catch { return '?'; }
+}
+
+async function renameProfile(env: Env, body: any): Promise<Response> {
+  const pid = normalizeProfileId(body.profileId);
+  const name = typeof body.name === 'string' ? body.name.trim().slice(0, 40) : '';
+  if (!pid || !name) return json({ error: 'Profil et nom requis.' }, 400);
+  const res = await env.DB.prepare('UPDATE profiles SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE account_id = ? AND lower(id) = ?')
+    .bind(name, String(body.id || ''), pid).run();
+  if (res.meta.changes === 0) return json({ error: 'Profil introuvable.' }, 404);
+  audit('rename_profile', String(body.id), { profileId: pid });
+  return json({ success: true });
+}
+
+async function deleteProfile(env: Env, body: any): Promise<Response> {
+  const pid = normalizeProfileId(body.profileId);
+  const account = await findAccount(env, body.id);
+  if (!account || !pid) return json({ error: 'Profil introuvable.' }, 404);
+  const row = await env.DB.prepare('SELECT 1 FROM profiles WHERE account_id = ? AND lower(id) = ?').bind(account.id, pid).first();
+  if (!row) return json({ error: 'Profil introuvable.' }, 404);
+  await deleteProfileEverywhere(env, account.id, pid, Date.now());
+  audit('delete_profile', account.id, { profileId: pid });
+  return json({ success: true });
+}
+
+/** The name « Lire sur… » and the account page show, same rule as the portal (32 characters). */
+async function renameDevice(env: Env, body: any): Promise<Response> {
+  const name = typeof body.name === 'string' ? body.name.trim().slice(0, 32) : '';
+  if (!name) return json({ error: 'Nom d’appareil requis (32 caractères max).' }, 400);
+  const res = await env.DB.prepare('UPDATE sessions SET display_name = ? WHERE id = ? AND account_id = ? AND revoked_at_ms IS NULL')
+    .bind(name, String(body.deviceId || ''), String(body.id || '')).run();
+  if (res.meta.changes === 0) return json({ error: 'Appareil introuvable.' }, 404);
+  audit('rename_device', String(body.id), { deviceId: body.deviceId });
+  return json({ success: true });
+}
+
+async function changeEmail(env: Env, body: any): Promise<Response> {
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'Adresse e-mail invalide.' }, 400);
+  const account = await findAccount(env, body.id);
+  if (!account) return json({ error: 'Compte introuvable.' }, 404);
+  const taken = await env.DB.prepare('SELECT 1 FROM accounts WHERE email = ? AND id != ?').bind(email, account.id).first();
+  if (taken) return json({ error: 'Un autre compte utilise déjà cette adresse.' }, 409);
+  await env.DB.prepare('UPDATE accounts SET email = ? WHERE id = ?').bind(email, account.id).run();
+  audit('change_email', account.id);
+  return json({ success: true, email });
+}
+
 export async function handleAdminApi(request: Request, env: Env, url: URL): Promise<Response> {
   if (!env.ADMIN_PASSWORD) return json({ error: 'Administration désactivée.' }, 503);
   const route = `${request.method} ${url.pathname}`;
@@ -358,6 +421,12 @@ export async function handleAdminApi(request: Request, env: Env, url: URL): Prom
     case 'POST /api/admin/account/sign-out': return signOutEverywhere(env, body);
     case 'POST /api/admin/account/device/revoke': return revokeDevice(env, body);
     case 'POST /api/admin/account/delete': return deleteAccount(env, body);
+    case 'POST /api/admin/account/addon/add': return changeAddon(env, body, true);
+    case 'POST /api/admin/account/addon/remove': return changeAddon(env, body, false);
+    case 'POST /api/admin/account/profile/rename': return renameProfile(env, body);
+    case 'POST /api/admin/account/profile/delete': return deleteProfile(env, body);
+    case 'POST /api/admin/account/device/rename': return renameDevice(env, body);
+    case 'POST /api/admin/account/email': return changeEmail(env, body);
     default: return json({ error: 'Route introuvable' }, 404);
   }
 }

@@ -1511,3 +1511,40 @@ test('cast: the newest request replaces a pending one, and a stale one is droppe
   assert.equal((await call('/api/cast/next', { token: tv.token })).data.request, null);
   assert.equal((await call(`/api/cast/status?id=${old.data.id}`, { token: phone.token })).data.status, 'expired');
 });
+
+test('the admin manages an account\'s extensions, profiles, devices and email', async () => {
+  const user = await register();
+  const admin = await adminToken();
+  await call('/api/admin/account/plan', { token: admin, body: { id: user.accountId, plan: 'pro' } });
+  const profile = '3f2504e0-4f89-11d3-9a0c-0305e82c3301';
+  await call('/api/sync/push', { token: user.token, body: { profiles: [{ id: profile, name: 'Léa', avatar: {}, sortOrder: 0 }] } });
+  const detail = async () => (await call(`/api/admin/account?id=${user.accountId}`, { token: admin })).data;
+
+  assert.equal((await call('/api/admin/account/addon/add', { body: { id: user.accountId, manifestUrl: 'https://house.test/k/manifest.json' } })).status, 401, 'admin only');
+  await call('/api/admin/account/addon/add', { token: admin, body: { id: user.accountId, manifestUrl: 'https://house.test/k/manifest.json' } });
+  await call('/api/admin/account/addon/add', { token: admin, body: { id: user.accountId, manifestUrl: 'https://lea.test/k', profileId: profile } });
+  assert.equal((await call('/api/admin/account/addon/add', { token: admin, body: { id: user.accountId, manifestUrl: 'ftp://x' } })).status, 400, 'portal rules apply');
+  let d = await detail();
+  assert.deepEqual(d.addons, ['https://house.test/k']);
+  assert.deepEqual(d.profileAddons, { [profile]: ['https://lea.test/k'] });
+  await call('/api/admin/account/addon/remove', { token: admin, body: { id: user.accountId, manifestUrl: 'https://house.test/k' } });
+  assert.deepEqual((await detail()).addons, []);
+
+  await call('/api/admin/account/profile/rename', { token: admin, body: { id: user.accountId, profileId: profile, name: 'Léa B' } });
+  assert.equal((await detail()).profiles[0].name, 'Léa B');
+
+  const device = (await detail()).devices[0];
+  await call('/api/admin/account/device/rename', { token: admin, body: { id: user.accountId, deviceId: device.id, name: 'Salon' } });
+  assert.equal((await detail()).devices[0].name, 'Salon');
+
+  await register('bob@example.com');
+  assert.equal((await call('/api/admin/account/email', { token: admin, body: { id: user.accountId, email: 'bob@example.com' } })).status, 409);
+  assert.equal((await call('/api/admin/account/email', { token: admin, body: { id: user.accountId, email: 'nope' } })).status, 400);
+  await call('/api/admin/account/email', { token: admin, body: { id: user.accountId, email: 'Ana.New@Example.com' } });
+  assert.equal((await detail()).email, 'ana.new@example.com');
+
+  await call('/api/admin/account/profile/delete', { token: admin, body: { id: user.accountId, profileId: profile } });
+  d = await detail();
+  assert.deepEqual(d.profiles, []);
+  assert.deepEqual(d.profileAddons, {}, 'a deleted profile takes its extensions');
+});
