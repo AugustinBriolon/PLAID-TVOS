@@ -776,6 +776,7 @@ export default {
       const writes: D1PreparedStatement[] = [];
 
       // 1. Profils (updates always OK; new ids only while under plan cap)
+      let skippedProfiles = 0;
       if (Array.isArray(data.profiles)) {
         const existingProfileRows = await env.DB.prepare(
           'SELECT id FROM profiles WHERE account_id = ?'
@@ -786,12 +787,17 @@ export default {
             .filter((id: string | null): id is string => !!id)
         );
         let profileSlots = Math.max(0, pushLimits.maxProfiles - existingProfileIds.size);
+        skippedProfiles = 0;
         for (const p of data.profiles) {
           const pid = normalizeProfileId(p.id);
           if (!pid || !isLive(pid)) continue;
           const isExisting = existingProfileIds.has(pid);
           if (!isExisting) {
-            if (profileSlots <= 0) continue;
+            if (profileSlots <= 0) {
+              // Over the plan's profile limit: said in the answer, where it used to be dropped without a word.
+              skippedProfiles += 1;
+              continue;
+            }
             profileSlots -= 1;
             existingProfileIds.add(pid);
           } else {
@@ -954,6 +960,7 @@ export default {
       return json({
         success: true,
         timestamp: new Date().toISOString(),
+        ...(skippedProfiles ? { skippedProfiles } : {}),
         ...(upgraded ? { token: upgraded.token } : {}),
       });
     }

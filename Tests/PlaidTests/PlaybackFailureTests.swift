@@ -117,3 +117,17 @@ struct LoadFailureMessageTests {
         #expect(LoadState.message(for: MediaServiceError.badStatus(503)) == "Le serveur a répondu avec l'erreur 503.")
     }
 }
+
+struct SyncMessageTests {
+    @Test func thePlanIsNotABreakdown() {
+        #expect(CloudSyncEngine.failureMessage(status: 402, sending: true) == "La synchronisation fait partie des formules Pro et Ultra.")
+        #expect(CloudSyncEngine.failureMessage(status: 500, sending: true) == "Échec de l'envoi (500)")
+        #expect(CloudSyncEngine.failureMessage(status: 500, sending: false) == "Échec du téléchargement (500)")
+    }
+
+    @Test func profilesTheAccountRefusedAreSaid() {
+        #expect(CloudSyncEngine.skippedProfilesNotice(0) == nil)
+        #expect(CloudSyncEngine.skippedProfilesNotice(1)?.hasPrefix("1 profil reste sur cet appareil") == true)
+        #expect(CloudSyncEngine.skippedProfilesNotice(2)?.hasPrefix("2 profils restent") == true)
+    }
+}

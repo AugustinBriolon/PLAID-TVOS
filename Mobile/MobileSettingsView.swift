@@ -131,6 +131,8 @@ private struct MobileAccountSettings: View {
             } footer: {
                 if let error = syncEngine.syncError {
                     Text(error).foregroundStyle(Theme.Palette.danger)
+                } else if let notice = syncEngine.syncNotice {
+                    Text(notice)
                 } else if !auth.limits.cloudSync {
                     Text("Ma liste et la progression restent sur cet appareil avec l’offre Free. Les extensions, elles, se synchronisent.")
                 } else if let date = syncEngine.lastSyncDate {

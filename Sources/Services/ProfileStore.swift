@@ -37,6 +37,8 @@ public final class ProfileStore {
     public private(set) var isUntouchedDefault: Bool
     /// Bumped when the UI must show « Qui regarde ? » (login, or account profiles replacing the guest).
     public private(set) var adoptionCount = 0
+    /// Names of profiles another device or the web just deleted; the apps announce them, then empty the list.
+    public var removedElsewhere: [String] = []
     /// Household plan; defaults to Free until AuthService refreshes the account plan.
     public var plan: PlaidPlan = .free
 
@@ -170,11 +172,21 @@ public final class ProfileStore {
     /// Profiles deleted on another device or on the web. The last profile is never removed.
     public func applyRemoteDeletions(_ deletions: [UUID: Date]) {
         var changed = false
-        for (id, date) in deletions where profiles.contains(where: { $0.id == id }) && profiles.count > 1 {
+        for (id, date) in deletions where profiles.count > 1 {
+            guard let profile = profiles.first(where: { $0.id == id }) else { continue }
             remove(id, deletedAt: date)
+            // Its library is gone from this device too: the apps say so once (it used to vanish without a word).
+            removedElsewhere.append(profile.name)
             changed = true
         }
         if changed { persist() }
+    }
+
+    public nonisolated static func removedElsewhereMessage(_ names: [String]) -> String {
+        let list = names.map { "« \($0) »" }.joined(separator: ", ")
+        return names.count > 1
+            ? "Les profils \(list) ont été supprimés depuis un autre appareil, avec leur liste et leur progression."
+            : "Le profil \(list) a été supprimé depuis un autre appareil, avec sa liste et sa progression."
     }
 
     /// The account now knows about these deletions: no need to send them again.

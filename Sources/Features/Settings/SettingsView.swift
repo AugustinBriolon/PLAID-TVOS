@@ -260,6 +260,10 @@ struct SettingsView: View {
             Text("Erreur : \(err)")
                 .font(Theme.Typography.caption)
                 .foregroundStyle(Theme.Palette.danger)
+        } else if let notice = syncEngine.syncNotice {
+            Text(notice)
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Palette.textSecondary)
         } else if let date = syncEngine.lastSyncDate {
             Text("Dernière synchro : \(date.formatted(date: .abbreviated, time: .shortened))")
                 .font(Theme.Typography.caption)

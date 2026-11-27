@@ -9,6 +9,8 @@ public final class CloudSyncEngine {
     public private(set) var isSyncing: Bool = false
     public private(set) var lastSyncDate: Date? = nil
     public private(set) var syncError: String? = nil
+    /// Not a failure, but something the last send left out (profiles over the plan's limit).
+    public private(set) var syncNotice: String? = nil
 
     private let auth: AuthService
     private let profiles: ProfileStore
@@ -25,6 +27,19 @@ public final class CloudSyncEngine {
 
     /// The account refused this device's token (its session was signed out from the web).
     struct SessionRevoked: Error {}
+
+    /// 402 is the plan, not a breakdown: say so instead of « Échec (402) ».
+    nonisolated static func failureMessage(status: Int, sending: Bool) -> String {
+        if status == 402 { return "La synchronisation fait partie des formules Pro et Ultra." }
+        return sending ? "Échec de l'envoi (\(status))" : "Échec du téléchargement (\(status))"
+    }
+
+    nonisolated static func skippedProfilesNotice(_ count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return count > 1
+            ? "\(count) profils restent sur cet appareil : la limite de profils de votre formule est atteinte."
+            : "1 profil reste sur cet appareil : la limite de profils de votre formule est atteinte."
+    }
 
     public init(
         auth: AuthService = .shared,
@@ -154,7 +169,7 @@ public final class CloudSyncEngine {
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
         if status == 401 { throw SessionRevoked() }
         guard status == 200 else {
-            throw NSError(domain: "CloudSync", code: status, userInfo: [NSLocalizedDescriptionKey: "Échec du téléchargement (\(status))"])
+            throw NSError(domain: "CloudSync", code: status, userInfo: [NSLocalizedDescriptionKey: Self.failureMessage(status: status, sending: false)])
         }
 
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
@@ -343,6 +358,8 @@ public final class CloudSyncEngine {
     // MARK: - Push (Envoi des données locales)
 
     public func push(token: String) async throws {
+        // Back on the free plan: sync is not part of it. Sending anyway showed « Échec de l'envoi (402) » for good.
+        guard auth.limits.cloudSync else { return }
         guard let url = URL(string: "\(auth.apiBaseURL)/api/sync/push") else {
             throw URLError(.badURL)
         }
@@ -524,12 +541,14 @@ public final class CloudSyncEngine {
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
         if status == 401 { throw SessionRevoked() }
         guard status == 200 else {
-            throw NSError(domain: "CloudSync", code: status, userInfo: [NSLocalizedDescriptionKey: "Échec de l'envoi (\(status))"])
+            throw NSError(domain: "CloudSync", code: status, userInfo: [NSLocalizedDescriptionKey: Self.failureMessage(status: status, sending: true)])
         }
-        if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let upgraded = json["token"] as? String {
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        if let upgraded = json?["token"] as? String {
             auth.adoptUpgradedToken(upgraded)
         }
+        // Profiles the account refused for being over the plan's limit: they stay on this device only.
+        syncNotice = (json?["skippedProfiles"] as? Int).flatMap(Self.skippedProfilesNotice)
         profiles.clearReportedDeletions(Set(reportedDeletions.keys))
         (previous ?? PushDelta(account: account))
             .recording(current: current, for: account, full: full, at: now)

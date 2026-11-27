@@ -164,8 +164,12 @@ struct ProfileStoreTests {
         store.applyRemoteDeletions([lea.id: .now])
         #expect(store.profiles.map(\.id) == [first])
         #expect(store.activeID == first)
+        // The viewer is told which profile went, once.
+        #expect(store.removedElsewhere == ["Léa"])
+        #expect(ProfileStore.removedElsewhereMessage(["Léa"]).hasPrefix("Le profil « Léa » a été supprimé"))
         store.applyRemoteDeletions([first: .now])
         #expect(store.profiles.map(\.id) == [first])
+        #expect(store.removedElsewhere == ["Léa"])
     }
 
     @Test func resetToGuestWipesProfilesLibrariesAndRestoresUntouchedDefault() throws {

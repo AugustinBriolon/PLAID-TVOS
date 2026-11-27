@@ -247,6 +247,14 @@ struct RootView: View {
                 PlayerView(session: session, playback: playback).ignoresSafeArea()
             }
         }
+        .alert("Profil supprimé", isPresented: Binding(
+            get: { !profiles.removedElsewhere.isEmpty },
+            set: { if !$0 { profiles.removedElsewhere = [] } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(ProfileStore.removedElsewhereMessage(profiles.removedElsewhere))
+        }
         .alert("Appareil déconnecté", isPresented: Binding(
             get: { !auth.devicesSignedOutBySignIn.isEmpty },
             set: { if !$0 { auth.devicesSignedOutBySignIn = [] } }

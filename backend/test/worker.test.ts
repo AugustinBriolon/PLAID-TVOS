@@ -1622,3 +1622,16 @@ test('a pairing number that was used before can be drawn again', async () => {
   assert.equal(res.status, 200);
   assert.equal(((await env.DB.prepare('SELECT COUNT(*) AS n FROM pairing_codes').first()) as any).n, 1);
 });
+
+test('a push says how many profiles the plan left out', async () => {
+  const user = await register();
+  await call('/api/admin/account/plan', { token: await adminToken(), body: { id: user.accountId, plan: 'pro' } });
+  // Pro: three profiles. Four new ones are sent: the fourth stays on the device, and the answer says so.
+  const profiles = [0, 1, 2, 3].map((n) => ({ id: crypto.randomUUID(), name: `P${n}`, avatar: {}, sortOrder: n }));
+  const res = await call('/api/sync/push', { token: user.token, body: { profiles } });
+  assert.equal(res.status, 200);
+  assert.equal(res.data.skippedProfiles, 1);
+  // Nothing left out: the field is absent.
+  const again = await call('/api/sync/push', { token: user.token, body: { profiles: profiles.slice(0, 3) } });
+  assert.equal(again.data.skippedProfiles, undefined);
+});
