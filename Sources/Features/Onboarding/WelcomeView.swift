@@ -13,9 +13,8 @@ struct WelcomeView: View {
     }
 
     private var message: String {
-        auth.wasSignedOutRemotely
-            ? "Il a été retiré de votre compte depuis un autre appareil. Vos profils et votre historique sont toujours là : reconnectez-vous pour les synchroniser à nouveau."
-            : "Connectez-vous pour retrouver vos profils, votre liste et votre historique sur toutes vos Apple TV."
+        auth.signedOutMessage
+            ?? "Connectez-vous pour retrouver vos profils, votre liste et votre historique sur toutes vos Apple TV."
     }
 
     var body: some View {

@@ -13,6 +13,7 @@ import { sanitizePairCode, renderWebPortal } from '../src/pages/web-portal.ts';
 import { renderAdminPortal } from '../src/pages/admin-portal.ts';
 import { deviceType } from '../src/admin.ts';
 import { resetAdminLoginGate } from '../src/admin.ts';
+import { resetPairingGate } from '../src/index.ts';
 import { saleMessage } from '../src/alerts.ts';
 import { normalizePrefix } from '../src/downloads.ts';
 import { cleanLabel, hashPassword, verifyPassword, needsRehash, limitsFor, DEVICE_FAIR_USE_CAP } from '../src/shared.ts';
@@ -57,6 +58,7 @@ let env: any;
 beforeEach(() => {
   env = { DB: createD1(), JWT_SECRET: 'test-secret', PASSWORD_PEPPER: PEPPER, ADMIN_PASSWORD, APPLE_ROOT_CA_SHA256: appleChain?.rootSha256 };
   resetAdminLoginGate();
+  resetPairingGate();
 });
 
 async function call(path: string, options: { method?: string; token?: string; body?: unknown; ip?: string } = {}) {
@@ -163,8 +165,12 @@ test('launch measurements: checkouts, limit kicks and sales are logged; test sal
   await call('/api/events/home-failed', { body: { platform: 'ios', code: 'url:-1009' } });
   await call('/api/events/home-failed', { body: { platform: 'ios', code: 'url:-1009' } });
   await call('/api/events/home-failed', { body: { platform: 'tvos', code: '<script>' } });
-  const failures = (await call('/api/admin/metrics?days=30', { token: admin })).data.homeFailures;
+  await call('/api/events/play-failed', { body: { platform: 'tvos', code: 'link:403' } });
+  const withCodes = (await call('/api/admin/metrics?days=30', { token: admin })).data;
+  const failures = withCodes.homeFailures;
   assert.deepEqual(failures, [{ code: 'url:-1009', count: 2 }, { code: '?', count: 1 }]);
+  // Playback failures by cause; the one sent earlier without a code (older builds) counts under « ? ».
+  assert.deepEqual(withCodes.playFailureCodes, [{ code: '?', count: 1 }, { code: 'link:403', count: 1 }]);
   assert.equal(m.sales, 2);
   assert.equal(m.payingAccounts, 1);
   assert.equal(m.conversionPercent, 100);
@@ -1547,4 +1553,72 @@ test('the admin manages an account\'s extensions, profiles, devices and email', 
   d = await detail();
   assert.deepEqual(d.profiles, []);
   assert.deepEqual(d.profileAddons, {}, 'a deleted profile takes its extensions');
+});
+
+test('a screen pushed out by the device limit learns why, and the new one learns whom it pushed out', async () => {
+  // Free: one Apple device. The second sign-in pushes the first out.
+  const login = (deviceName: string) => worker.fetch(new Request('https://plaid.test/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'ana@example.com', password: 'secret123', deviceName, clientKind: 'tv' }),
+  }), env).then((r) => r.json() as any);
+  await register();
+  const first = await login('Salon');
+  assert.equal(first.signedOut, undefined);
+  const second = await login('Chambre');
+  assert.deepEqual(second.signedOut, ['Salon']);
+
+  for (const path of ['/api/pulse', '/api/account', '/api/devices']) {
+    const res = await worker.fetch(new Request(`https://plaid.test${path}`, { headers: { Authorization: `Bearer ${first.token}` } }), env);
+    assert.equal(res.status, 401, path);
+    assert.deepEqual(await res.json(), { error: 'Non authentifié', code: 'signed_out', reason: 'device_limit' }, path);
+  }
+  // Removed by hand from the device list: another reason. A token that never had a session: none.
+  const devices: any = await (await worker.fetch(new Request('https://plaid.test/api/devices', { headers: { Authorization: `Bearer ${second.token}` } }), env)).json();
+  await worker.fetch(new Request('https://plaid.test/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${second.token}` } }), env);
+  assert.ok(devices.devices.length >= 1);
+  const gone: any = await (await worker.fetch(new Request('https://plaid.test/api/pulse', { headers: { Authorization: `Bearer ${second.token}` } }), env)).json();
+  assert.equal(gone.reason, 'removed');
+  const stranger = await worker.fetch(new Request('https://plaid.test/api/pulse', { headers: { Authorization: 'Bearer nope' } }), env);
+  assert.deepEqual(await stranger.json(), { error: 'Non authentifié' });
+});
+
+test('a pairing code cannot be collected by guessing its four digits', async () => {
+  const post = (path: string, body: unknown, headers: Record<string, string> = {}) => worker.fetch(new Request(`https://plaid.test${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+  }), env);
+  const { token } = await register();
+  const asked: any = await (await post('/api/device/code', { deviceName: 'Salon', secure: true })).json();
+  assert.match(asked.code, /^PLAID-\d{4}$/);
+  assert.ok(asked.pollSecret);
+  await post('/api/device/confirm', { code: asked.code }, { Authorization: `Bearer ${token}` });
+
+  // The authorized code without its secret answers like an unknown code, and hands out no token.
+  const guess = await post('/api/device/poll', { code: asked.code });
+  assert.equal(guess.status, 404);
+  const owner: any = await (await post('/api/device/poll', { code: asked.code, secret: asked.pollSecret })).json();
+  assert.equal(owner.status, 'authorized');
+  assert.ok(owner.token);
+
+  // An older build asks without `secure` and still pairs with the code alone.
+  const legacy: any = await (await post('/api/device/code', { deviceName: 'Vieux' })).json();
+  assert.equal(legacy.pollSecret, undefined);
+  await post('/api/device/confirm', { code: legacy.code }, { Authorization: `Bearer ${token}` });
+  assert.equal(((await (await post('/api/device/poll', { code: legacy.code })).json()) as any).status, 'authorized');
+
+  // Guessing: after twenty unknown codes the address waits.
+  for (let i = 0; i < 20; i++) assert.equal((await post('/api/device/poll', { code: 'PLAID-0000' }, { 'CF-Connecting-IP': '203.0.113.9' })).status, 404);
+  assert.equal((await post('/api/device/poll', { code: 'PLAID-0000' }, { 'CF-Connecting-IP': '203.0.113.9' })).status, 429);
+  // Another address is not affected.
+  assert.equal((await post('/api/device/poll', { code: 'PLAID-0000' }, { 'CF-Connecting-IP': '203.0.113.10' })).status, 404);
+});
+
+test('a pairing number that was used before can be drawn again', async () => {
+  // Every number taken by codes dead for more than an hour: asking for a code must still succeed.
+  const old = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+  for (let n = 1000; n < 10000; n++) {
+    await env.DB.prepare("INSERT INTO pairing_codes (code, status, device_name, expires_at) VALUES (?, 'consumed', 'x', ?)").bind(`PLAID-${n}`, old).run();
+  }
+  const res = await worker.fetch(new Request('https://plaid.test/api/device/code', { method: 'POST' }), env);
+  assert.equal(res.status, 200);
+  assert.equal(((await env.DB.prepare('SELECT COUNT(*) AS n FROM pairing_codes').first()) as any).n, 1);
 });

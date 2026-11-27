@@ -33,6 +33,12 @@ struct MobileSignInView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                     header
+                    // Signed out by the account (device limit, removed elsewhere): say why, as the Apple TV does.
+                    if let reason = auth.signedOutMessage {
+                        Label("Cet appareil a été déconnecté. \(reason)", systemImage: "iphone.slash")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.Palette.textSecondary)
+                    }
                     fields
                     if let errorMessage {
                         Label(errorMessage, systemImage: "exclamationmark.circle.fill")

@@ -6,7 +6,7 @@
 import { renderWebPortal } from './pages/web-portal.ts';
 import { renderAdminPortal } from './pages/admin-portal.ts';
 import { privacyPolicyHTML, supportPage } from './pages/legal.ts';
-import { handleAdminApi } from './admin.ts';
+import { clientKey, handleAdminApi } from './admin.ts';
 import { normalizeAddonUrl, profileAddons, canonicalizeAddons, addAddon, removeAddon, deleteProfileEverywhere } from './account-data.ts';
 import {
   json,
@@ -113,6 +113,40 @@ async function accountPlan(env: Env, accountId: string): Promise<{ plan: PlaidPl
   return { plan, limits: limitsFor(plan), expiresAtMs };
 }
 
+/** Why this token stopped working, for the screens that tell the viewer (ADR 0066). One read, on the 401 path only. */
+async function signedOutResponse(token: string, env: Env): Promise<Response> {
+  const claims = await verifyToken(token, env.JWT_SECRET);
+  const row: any = claims?.sessionId
+    ? await env.DB.prepare('SELECT revoked_reason FROM sessions WHERE id = ? AND revoked_at_ms IS NOT NULL').bind(claims.sessionId).first()
+    : null;
+  return json({ error: 'Non authentifié', ...(row ? { code: 'signed_out', reason: row.revoked_reason === 'limit' ? 'device_limit' : 'removed' } : {}) }, 401);
+}
+
+/** Guessing pairing codes: an address that polls too many unknown codes waits. Isolate-local, like the admin login gate. */
+const POLL_MAX_MISSES = 20;
+const POLL_LOCK_MS = 10 * 60 * 1000;
+const pollMisses = new Map<string, { misses: number; lockedUntilMs: number }>();
+
+/** Test hook: worker tests share one isolate. */
+export function resetPairingGate(): void {
+  pollMisses.clear();
+}
+
+function pairingLocked(key: string): boolean {
+  return (pollMisses.get(key)?.lockedUntilMs ?? 0) > Date.now();
+}
+
+function notePairingMiss(key: string): void {
+  if (pollMisses.size > 5000) pollMisses.clear();
+  const row = pollMisses.get(key) || { misses: 0, lockedUntilMs: 0 };
+  row.misses += 1;
+  if (row.misses >= POLL_MAX_MISSES) {
+    row.lockedUntilMs = Date.now() + POLL_LOCK_MS;
+    row.misses = 0;
+  }
+  pollMisses.set(key, row);
+}
+
 /** Opens a device session and returns a token bound to it. Kicks oldest sessions in the same kind pool when over cap. */
 async function openSession(
   env: Env,
@@ -120,11 +154,12 @@ async function openSession(
   deviceName: unknown,
   deviceModel: unknown,
   kind: SessionKind = 'browser'
-): Promise<{ token: string; sessionId: string }> {
+): Promise<{ token: string; sessionId: string; signedOut: string[] }> {
   const { limits } = await accountPlan(env, accountId);
+  const signedOut: string[] = [];
   const max = (kind === 'tv' ? limits.maxTVSessions : limits.maxBrowserSessions) ?? DEVICE_FAIR_USE_CAP;
   const active = await env.DB.prepare(
-    `SELECT id FROM sessions
+    `SELECT id, COALESCE(display_name, device_name) AS name FROM sessions
      WHERE account_id = ? AND revoked_at_ms IS NULL AND IFNULL(device_kind, 'tv') = ?
      ORDER BY last_seen_at_ms ASC`
   ).bind(accountId, kind).all();
@@ -133,11 +168,12 @@ async function openSession(
     await recordEvent(env, 'limit_kick', accountId, { kind });
     const now = Date.now();
     for (let i = 0; i < overflow; i++) {
-      const id = (active.results[i] as any)?.id;
-      if (!id) break;
+      const row = active.results[i] as any;
+      if (!row?.id) break;
       await env.DB.prepare(
-        'UPDATE sessions SET revoked_at_ms = ? WHERE id = ? AND account_id = ? AND revoked_at_ms IS NULL'
-      ).bind(now, id, accountId).run();
+        "UPDATE sessions SET revoked_at_ms = ?, revoked_reason = 'limit' WHERE id = ? AND account_id = ? AND revoked_at_ms IS NULL"
+      ).bind(now, row.id, accountId).run();
+      signedOut.push(row.name);
     }
   }
 
@@ -148,7 +184,7 @@ async function openSession(
     `INSERT INTO sessions (id, account_id, device_name, device_model, device_kind, created_at_ms, last_seen_at_ms)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).bind(sessionId, accountId, cleanLabel(deviceName, fallbackName), cleanLabel(deviceModel, ''), kind, now, now).run();
-  return { sessionId, token: await generateToken(accountId, env.JWT_SECRET, sessionId) };
+  return { sessionId, token: await generateToken(accountId, env.JWT_SECRET, sessionId), signedOut };
 }
 
 async function issueToken(
@@ -157,8 +193,10 @@ async function issueToken(
   deviceName: unknown,
   deviceModel: unknown,
   kind: SessionKind = 'browser'
-): Promise<string> {
-  return (await openSession(env, accountId, deviceName, deviceModel, kind)).token;
+): Promise<{ token: string; signedOut?: string[] }> {
+  const { token, signedOut } = await openSession(env, accountId, deviceName, deviceModel, kind);
+  // Names of the screens this sign-in pushed out of the plan's device limit, so the app can say so (ADR 0066).
+  return signedOut.length ? { token, signedOut } : { token };
 }
 
 /** Prefer the client header; otherwise the last pairing name (Apple TV sends UIDevice.current.name there). */
@@ -343,8 +381,8 @@ export default {
         .run();
 
       const kind = resolveSessionKind(request, clientKind);
-      const jwt = await issueToken(env, accountId, deviceName, deviceModel, kind);
-      return json({ token: jwt, accountId, email: email.toLowerCase() });
+      const issued = await issueToken(env, accountId, deviceName, deviceModel, kind);
+      return json({ ...issued, accountId, email: email.toLowerCase() });
     }
 
     // MARK: - POST /api/auth/login
@@ -363,41 +401,53 @@ export default {
           .run();
       }
       const kind = resolveSessionKind(request, clientKind);
-      const jwt = await issueToken(env, account.id, deviceName, deviceModel, kind);
-      return json({ token: jwt, accountId: account.id, email: account.email });
+      const issued = await issueToken(env, account.id, deviceName, deviceModel, kind);
+      return json({ ...issued, accountId: account.id, email: account.email });
     }
 
     // MARK: - POST /api/device/code (Apple TV demande un code d'appairage)
     if (url.pathname === '/api/device/code' && request.method === 'POST') {
       const body = (await request.json().catch(() => ({}))) as any;
       const deviceName = body.deviceName || 'Apple TV';
-      // Short pairing code, e.g. PLAID-4821
-      const randomDigits = Math.floor(1000 + Math.random() * 9000);
-      const code = `PLAID-${randomDigits}`;
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString(); // 10 minutes
-
-      await env.DB.prepare(
-        'INSERT INTO pairing_codes (code, status, device_name, expires_at) VALUES (?, ?, ?, ?)'
-      )
-        .bind(code, 'pending', deviceName, expiresAt)
-        .run();
-
-      const verifyUrl = `${url.origin}/pair?code=${code}`;
-      return json({ code, verifyUrl, expiresIn: 600 });
+      // Codes dead for an hour free their number: left in place, a drawn number that was ever used failed the
+      // INSERT (500), and the 9,000 numbers would have run out. A screen still polling gets « expired » meanwhile.
+      await env.DB.prepare('DELETE FROM pairing_codes WHERE expires_at < ?')
+        .bind(new Date(Date.now() - 60 * 60 * 1000).toISOString()).run();
+      // Builds that ask for it get a secret their polls must carry: knowing the 4 digits is then not enough to
+      // collect the token (ADR 0066). Older builds poll with the code alone.
+      const pollSecret = body.secure === true ? crypto.randomUUID() : null;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        // Short pairing code, e.g. PLAID-4821
+        const code = `PLAID-${1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000)}`;
+        const inserted = await env.DB.prepare(
+          'INSERT OR IGNORE INTO pairing_codes (code, status, device_name, expires_at, poll_secret) VALUES (?, ?, ?, ?, ?)'
+        ).bind(code, 'pending', deviceName, expiresAt, pollSecret).run();
+        if (inserted.meta.changes === 0) continue; // number in use: draw another
+        const verifyUrl = `${url.origin}/pair?code=${code}`;
+        return json({ code, verifyUrl, expiresIn: 600, ...(pollSecret ? { pollSecret } : {}) });
+      }
+      return json({ error: 'Réessayez dans un instant.' }, 503);
     }
 
     // MARK: - POST /api/device/poll (Apple TV vérifie si le code a été validé)
     if (url.pathname === '/api/device/poll' && request.method === 'POST') {
-      const { code, deviceName, deviceModel } = (await request.json()) as any;
+      const { code, deviceName, deviceModel, secret } = (await request.json().catch(() => ({}))) as any;
       if (!code) return json({ error: 'Code requis' }, 400);
+      const pollerKey = clientKey(request);
+      if (pairingLocked(pollerKey)) return json({ error: 'Trop de tentatives. Réessayez plus tard.' }, 429);
 
       const entry: any = await env.DB.prepare(
-        'SELECT account_id, status, expires_at, device_name FROM pairing_codes WHERE code = ?'
+        'SELECT account_id, status, expires_at, device_name, poll_secret FROM pairing_codes WHERE code = ?'
       )
-        .bind(code)
+        .bind(String(code))
         .first();
 
-      if (!entry) return json({ error: 'Code inconnu ou expiré' }, 404);
+      // A wrong secret answers like an unknown code: nothing tells a guesser the number exists.
+      if (!entry || (entry.poll_secret && entry.poll_secret !== secret)) {
+        notePairingMiss(pollerKey);
+        return json({ error: 'Code inconnu ou expiré' }, 404);
+      }
 
       if (new Date(entry.expires_at) < new Date()) {
         return json({ status: 'expired' });
@@ -416,8 +466,8 @@ export default {
         const account: any = await env.DB.prepare('SELECT email FROM accounts WHERE id = ?')
           .bind(entry.account_id)
           .first();
-        const jwt = await issueToken(env, entry.account_id, deviceName || entry.device_name, deviceModel, 'tv');
-        return json({ status: 'authorized', token: jwt, email: account?.email });
+        const issued = await issueToken(env, entry.account_id, deviceName || entry.device_name, deviceModel, 'tv');
+        return json({ status: 'authorized', ...issued, email: account?.email });
       }
 
       return json({ status: 'pending' });
@@ -449,7 +499,7 @@ export default {
     if (url.pathname === '/api/account' && request.method === 'GET') {
       const session = await authenticate(token, env);
       const accountId = session?.accountId;
-      if (!accountId || !session) return json({ error: 'Non authentifié' }, 401);
+      if (!accountId || !session) return signedOutResponse(token, env);
 
       const upgraded = await upgradeLegacySession(env, session, request);
 
@@ -975,7 +1025,7 @@ export default {
     // MARK: - « Lire sur… » (ADR 0060)
     if (url.pathname === '/api/pulse' && request.method === 'GET') {
       const session = await authenticate(token, env);
-      if (!session) return json({ error: 'Non authentifié' }, 401);
+      if (!session) return signedOutResponse(token, env);
       return pulse(env, session.accountId, session.sessionId ?? undefined, url.searchParams.get('cast') === '1');
     }
 
@@ -1034,7 +1084,7 @@ export default {
     // MARK: - GET /api/devices (devices signed in to the account)
     if (url.pathname === '/api/devices' && request.method === 'GET') {
       const session = await authenticate(token, env);
-      if (!session) return json({ error: 'Non authentifié' }, 401);
+      if (!session) return signedOutResponse(token, env);
       const upgraded = await upgradeLegacySession(env, session, request);
       const currentSessionId = upgraded?.sessionId ?? session.sessionId;
       const { plan, limits } = await accountPlan(env, session.accountId);

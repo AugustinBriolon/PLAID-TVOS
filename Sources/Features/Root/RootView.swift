@@ -247,6 +247,14 @@ struct RootView: View {
                 PlayerView(session: session, playback: playback).ignoresSafeArea()
             }
         }
+        .alert("Appareil déconnecté", isPresented: Binding(
+            get: { !auth.devicesSignedOutBySignIn.isEmpty },
+            set: { if !$0 { auth.devicesSignedOutBySignIn = [] } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(AuthService.signedOutByThisSignIn(auth.devicesSignedOutBySignIn))
+        }
         .alert("Lecture impossible", isPresented: Binding(
             get: { playback.errorMessage != nil },
             set: { if !$0 { playback.errorMessage = nil } }

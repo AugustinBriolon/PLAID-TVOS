@@ -121,6 +121,10 @@ public final class AuthService {
     public private(set) var welcomeDismissed: Bool
     /// This device was signed out from the account (web device list): the welcome screen says so.
     public private(set) var wasSignedOutRemotely = false
+    /// Why, when the server says (ADR 0066): pushed out by the plan's device limit, or removed from the device list.
+    public private(set) var signOutReason: SignOutReason?
+    /// Screens this sign-in pushed out of the plan's device limit; the apps say so once, then empty it.
+    public var devicesSignedOutBySignIn: [String] = []
     public var showsWelcome: Bool { !isAuthenticated && !welcomeDismissed }
 
     /// Devices signed in to the account, for Settings. Empty until `refreshDevices()`.
@@ -161,7 +165,8 @@ public final class AuthService {
 
     /// The account rejected this device's token. Local profiles and history stay; only the link to the
     /// account goes, and the welcome screen offers to sign in again.
-    public func handleRevokedSession() {
+    public func handleRevokedSession(reason: SignOutReason? = nil) {
+        signOutReason = reason
         clearCredentials()
         devices = []
         plan = .free
@@ -181,7 +186,7 @@ public final class AuthService {
         guard let (data, response) = try? await URLSession.shared.data(for: req),
               let status = (response as? HTTPURLResponse)?.statusCode else { return }
         if status == 401 {
-            handleRevokedSession()
+            handleRevokedSession(reason: SignOutReason(response: data))
             return
         }
         struct Payload: Decodable {
@@ -221,7 +226,7 @@ public final class AuthService {
         }
 
         if let token = json?["token"] as? String, let email = json?["email"] as? String {
-            setAuthenticated(token: token, email: email)
+            setAuthenticated(token: token, email: email, signedOut: json?["signedOut"] as? [String])
         }
     }
 
@@ -244,7 +249,7 @@ public final class AuthService {
         }
 
         if let token = json?["token"] as? String, let email = json?["email"] as? String {
-            setAuthenticated(token: token, email: email)
+            setAuthenticated(token: token, email: email, signedOut: json?["signedOut"] as? [String])
         }
     }
 
@@ -303,13 +308,36 @@ public final class AuthService {
     /// elsewhere; with `receivesCast`, also the request another screen handed to this one (ADR 0060).
     public func pulse(receivesCast: Bool) async -> (stamp: String?, cast: CastRequest?) {
         guard let req = try? authorizedRequest(receivesCast ? "/api/pulse?cast=1" : "/api/pulse"),
-              let (data, response) = try? await URLSession.shared.data(for: req),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return (nil, nil) }
+              let (data, response) = try? await URLSession.shared.data(for: req) else { return (nil, nil) }
+        let status = (response as? HTTPURLResponse)?.statusCode
+        // Signed out elsewhere: said at the next pulse, not at the account reload five minutes later.
+        if status == 401 { handleRevokedSession(reason: SignOutReason(response: data)) }
+        guard status == 200, let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return (nil, nil) }
         let cast = (json["request"] as? [String: Any])
             .flatMap { try? JSONSerialization.data(withJSONObject: $0) }
             .flatMap { try? JSONDecoder().decode(CastRequest.self, from: $0) }
         return (json["stamp"] as? String, cast)
+    }
+
+    /// What the sign-in screen says after the account signed this device out; nil otherwise. Both apps show it.
+    public var signedOutMessage: String? {
+        guard wasSignedOutRemotely else { return nil }
+        return Self.signedOutMessage(for: signOutReason)
+    }
+
+    nonisolated static func signedOutMessage(for reason: SignOutReason?) -> String {
+        switch reason {
+        case .deviceLimit:
+            "Un autre appareil s’est connecté et la limite d’appareils de votre formule était atteinte : celui-ci a été déconnecté. Vos profils et votre historique sont toujours là."
+        case .removed, nil:
+            "Il a été retiré de votre compte depuis un autre appareil. Vos profils et votre historique sont toujours là : reconnectez-vous pour les synchroniser à nouveau."
+        }
+    }
+
+    /// « X a été déconnecté » after a sign-in that pushed screens out of the device limit.
+    nonisolated static func signedOutByThisSignIn(_ names: [String]) -> String {
+        let list = names.map { "« \($0) »" }.joined(separator: ", ")
+        return "\(list) \(names.count > 1 ? "ont été déconnectés" : "a été déconnecté") : votre formule limite le nombre d’appareils connectés en même temps."
     }
 
     /// A step of the launch funnel counted by the Worker (ADR 0038, 0056). Raw value: the path under `/api/events/`.
@@ -415,7 +443,8 @@ public final class AuthService {
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["deviceName": DeviceIdentity.current.name])
+        // `secure`: the server returns a secret our polls must carry, so the 4 digits alone collect nothing (ADR 0066).
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["deviceName": DeviceIdentity.current.name, "secure": true])
 
         do {
             let (data, response) = try await URLSession.shared.data(for: req)
@@ -430,7 +459,7 @@ public final class AuthService {
             self.activePairingCode = code
             self.activePairingURL = verifyUrl
             self.isPollingPairing = true
-            startPolling(code: code)
+            startPolling(code: code, secret: json["pollSecret"] as? String)
         } catch {
             self.pairingError = "Connexion au serveur impossible. Vérifiez l'accès internet."
         }
@@ -444,7 +473,7 @@ public final class AuthService {
         activePairingURL = nil
     }
 
-    private func startPolling(code: String) {
+    private func startPolling(code: String, secret: String?) {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2.5))
@@ -455,9 +484,9 @@ public final class AuthService {
                 req.httpMethod = "POST"
                 req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 let device = DeviceIdentity.current
-                req.httpBody = try? JSONSerialization.data(withJSONObject: [
-                    "code": code, "deviceName": device.name, "deviceModel": device.model
-                ])
+                var body = ["code": code, "deviceName": device.name, "deviceModel": device.model]
+                if let secret { body["secret"] = secret }
+                req.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
                 if let (data, response) = try? await URLSession.shared.data(for: req),
                    let http = response as? HTTPURLResponse, http.statusCode == 200,
@@ -467,7 +496,7 @@ public final class AuthService {
                     if status == "authorized",
                        let token = json["token"] as? String,
                        let email = json["email"] as? String {
-                        self.setAuthenticated(token: token, email: email)
+                        self.setAuthenticated(token: token, email: email, signedOut: json["signedOut"] as? [String])
                         self.stopPairingSession()
                         break
                     } else if status == "expired" {
@@ -527,8 +556,16 @@ public final class AuthService {
         stopPairingSession()
     }
 
-    private func setAuthenticated(token: String, email: String) {
+    private func setAuthenticated(token: String, email: String, signedOut: [String]? = nil) {
         wasSignedOutRemotely = false
+        signOutReason = nil
+        if let signedOut, !signedOut.isEmpty {
+            // After the sign-in screen has closed: an alert presented while it dismisses is dropped.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(700))
+                self.devicesSignedOutBySignIn = signedOut
+            }
+        }
         self.token = token
         self.accountEmail = email
         saveToKeychain(key: "jwt-token", value: token)
@@ -578,5 +615,18 @@ public final class AuthService {
             kSecAttrAccount as String: key
         ]
         SecItemDelete(query as CFDictionary)
+    }
+}
+
+/// Why the account signed a device out (ADR 0066). Raw values: the `reason` of the server's 401.
+public enum SignOutReason: String, Sendable {
+    case deviceLimit = "device_limit"
+    case removed
+
+    /// Nil for a plain 401 (older server, token never bound to a device).
+    init?(response data: Data) {
+        guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let reason = json["reason"] as? String else { return nil }
+        self.init(rawValue: reason)
     }
 }

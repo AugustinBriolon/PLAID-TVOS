@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS pairing_codes (
     account_id TEXT,
     status TEXT DEFAULT 'pending', -- 'pending', 'authorized', 'expired'
     device_name TEXT,
+    poll_secret TEXT, -- required at /api/device/poll when set (migration 0014)
     expires_at DATETIME NOT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
@@ -85,6 +86,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     last_seen_at_ms INTEGER NOT NULL,
     revoked_at_ms INTEGER,
     cast_seen_at_ms INTEGER, -- « Lire sur… » receiver last seen (migration 0012)
+    revoked_reason TEXT, -- 'limit' when pushed out by the device limit (migration 0014)
     FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 );
 
