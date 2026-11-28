@@ -56,6 +56,13 @@ Accepted.
   URL is cut to `scheme://host:port` before it is stored, since a source URL may embed the debrid key. Settings ›
   Lecture › « Exporter le diagnostic du cast » writes it to a file only when the share sheet asks. Kept in memory:
   a tester exports right after the failed try, without closing Plaid.
+- Amended 2026-11-28 (owner's request: read diagnostics without asking testers for files): when a cast ends (back
+  on the phone, another device, player closed), the iPhone sends that cast's last 300 lines to `POST /api/reports`
+  as kind `cast`; the admin lists them under « Casts ». Abuse guards, since anyone can call the route: signed-in
+  accounts only; body refused above 96 kB before it is parsed; 300 lines of 240 characters kept, control characters
+  dropped; URLs cut to their host again on the server; 10 a day per account and 300 a day for all accounts (the cap
+  alerts the owner once); never announced in the chat; rows older than 30 days deleted on each write. Declared as
+  « Other diagnostic data » linked to the account (`docs/release/app-privacy.json`) and in the privacy policy.
 
 ## Consequences
 
