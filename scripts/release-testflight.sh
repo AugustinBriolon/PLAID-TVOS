@@ -24,16 +24,28 @@ rm -rf "$ARCHIVE" "$IPA"
 
 xcodegen generate
 
+# Cloud signing with the App Store Connect API key asc already uses (.asc/config.json, git-ignored): an Apple ID
+# signed in to Xcode expires every few weeks and the export then fails with "No Accounts". No key: Xcode's account.
+SIGNING_FLAGS=(-allowProvisioningUpdates)
+if [ -f .asc/config.json ]; then
+  read -r KEY_ID ISSUER_ID KEY_PATH < <(python3 -c 'import json; c = json.load(open(".asc/config.json")); print(c.get("key_id", ""), c.get("issuer_id", ""), c.get("private_key_path", ""))')
+  if [ -n "$KEY_ID" ] && [ -n "$ISSUER_ID" ] && [ -f "$KEY_PATH" ]; then
+    SIGNING_FLAGS+=(-authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
+  fi
+fi
+
 xcodebuild archive \
   -project Plaid.xcodeproj -scheme "$SCHEME" \
   -destination "generic/platform=$PLATFORM" \
   -archivePath "$ARCHIVE" \
-  -allowProvisioningUpdates \
+  "${SIGNING_FLAGS[@]}" \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
+EXPORT_FLAGS=()
+for flag in "${SIGNING_FLAGS[@]}"; do EXPORT_FLAGS+=("--xcodebuild-flag=$flag"); done
 asc xcode export \
   --archive-path "$ARCHIVE" --ipa-path "$IPA" \
-  --xcodebuild-flag=-allowProvisioningUpdates
+  "${EXPORT_FLAGS[@]}"
 
 echo "Built $IPA (build $BUILD_NUMBER)"
 [ "${1:-}" = "--no-upload" ] && exit 0
