@@ -2,7 +2,7 @@ import Foundation
 
 /// A bug report, an idea or a crash report sent to the Worker's `POST /api/reports` (ADR 0055).
 public struct Report: Equatable, Sendable {
-    public enum Kind: String, Sendable { case bug, idea, crash }
+    public enum Kind: String, Sendable { case bug, idea, crash, cast }
 
     public var kind: Kind
     public var message: String
@@ -10,6 +10,8 @@ public struct Report: Equatable, Sendable {
     public var wantsReply = false
     /// A crash's call stack, innermost call first.
     public var frames: [String] = []
+    /// A cast diagnostic's lines, already redacted (`CastDiagnostics`).
+    public var lines: [String] = []
     /// Where it was written, or where it crashed: an earlier build's crash is reported by the next launch.
     public var appVersion = Report.currentAppVersion
     public var device = ""
@@ -33,6 +35,7 @@ public struct Report: Equatable, Sendable {
             "platform": platform, "appVersion": appVersion, "device": device, "os": os
         ]
         if !frames.isEmpty { body["frames"] = frames }
+        if !lines.isEmpty { body["lines"] = lines }
         return body
     }
 

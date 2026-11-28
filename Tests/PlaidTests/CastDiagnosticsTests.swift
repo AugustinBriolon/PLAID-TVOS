@@ -48,4 +48,41 @@ struct CastDiagnosticsTests {
         #expect(text.contains("[chromecast] Media load failed for https://cdn.example/…"))
         #expect(!text.contains("key/a.mkv"))
     }
+
+    @Test func aCastSessionHoldsOnlyItsOwnLinesAndIsHandedOverOnce() {
+        let log = diagnostics()
+        log.note("earlier cast")
+        log.beginSession()
+        log.note("cast to « Salon »")
+        log.record(module: "chromecast", level: 0, message: "Media load failed")
+        let sent = log.endSession()
+        #expect(sent.count == 2)
+        #expect(!sent.joined().contains("earlier cast"))
+        #expect(log.endSession().isEmpty)
+        #expect(log.text.contains("earlier cast"), "the export file keeps every cast")
+    }
+
+    @Test func aCastSessionKeepsItsLastLinesOnly() {
+        let log = diagnostics()
+        log.beginSession()
+        for index in 0..<(CastDiagnostics.sessionCapacity + 5) { log.note("line \(index)") }
+        let sent = log.endSession()
+        #expect(sent.count == CastDiagnostics.sessionCapacity)
+        #expect(sent.first?.hasSuffix("### line 5") == true)
+    }
+
+    @Test func aSentLineFitsTheServerLimit() {
+        let log = diagnostics()
+        log.beginSession()
+        log.record(module: "chromecast", level: 0, message: String(repeating: "x", count: 1000))
+        #expect(log.endSession().allSatisfy { $0.count <= CastDiagnostics.sessionLineLength })
+    }
+
+    @Test func aCastReportCarriesItsLines() {
+        var report = Report(kind: .cast, message: "Cast « Salon »")
+        report.lines = ["a", "b"]
+        let body = report.body(platform: "ios")
+        #expect(body["kind"] as? String == "cast")
+        #expect(body["lines"] as? [String] == ["a", "b"])
+    }
 }

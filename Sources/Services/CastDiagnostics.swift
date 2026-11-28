@@ -14,10 +14,16 @@ public final class CastDiagnostics: @unchecked Sendable {
     /// Modules of the cast chain: the Chromecast output, its control and proxy, conversion and the local HTTP server.
     private static let castModules = ["chromecast", "cc_", "transcode", "http", "sout", "stream_out", "mux", "avformat"]
 
+    /// What the server keeps of one cast: its last 300 lines of 240 characters (backend `reports.ts`).
+    public static let sessionCapacity = 300
+    public static let sessionLineLength = 240
+
     public let file: URL
     private let capacity: Int
     private let lock = NSLock()
     private var lines: [String] = []
+    /// The current cast's lines, sent to the server when it ends (`endSession`).
+    private var session: [String] = []
 
     public init(file: URL, capacity: Int = 1500) {
         self.file = file
@@ -52,6 +58,19 @@ public final class CastDiagnostics: @unchecked Sendable {
         append("### \(message)")
     }
 
+    /// Starts collecting a new cast's lines; the export file keeps every cast.
+    public func beginSession() {
+        lock.withLock { session = [] }
+    }
+
+    /// The finished cast's lines, emptied so that a cast is sent once.
+    public func endSession() -> [String] {
+        lock.withLock {
+            defer { session = [] }
+            return session.map { String($0.prefix(Self.sessionLineLength)) }
+        }
+    }
+
     public var text: String {
         lock.withLock { lines.joined(separator: "\n") }
     }
@@ -68,6 +87,8 @@ public final class CastDiagnostics: @unchecked Sendable {
         lock.withLock {
             lines.append(entry)
             if lines.count > capacity { lines.removeFirst(lines.count - capacity) }
+            session.append(entry)
+            if session.count > Self.sessionCapacity { session.removeFirst(session.count - Self.sessionCapacity) }
         }
     }
 }

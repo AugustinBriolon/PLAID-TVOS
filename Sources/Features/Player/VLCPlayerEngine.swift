@@ -221,17 +221,27 @@ final class VLCPlayerEngine: NSObject {
         guard let url = currentURL else { return }
         let resume = currentTime
         player.stop()
+        if isCasting { endCastSession(renderer == nil ? "back on this device" : "switched to another device") }
         player.setRendererItem(renderer)
         castName = renderer?.name
         if let renderer {
             let video = renderer.flags & Int32(VLCRendererPlay.playsVideo.rawValue) != 0
+            CastDiagnostics.shared.beginSession()
             CastDiagnostics.shared.note("cast to « \(renderer.name) » (\(renderer.type), video \(video)) at \(Int(resume)) s: \(url)")
             attachCastLogger()
-        } else {
-            CastDiagnostics.shared.note("back on this device")
-            detachCastLogger()
         }
         open(url, startAt: resume)
+    }
+
+    /// Ends the running cast's diagnostic: noted, sent to the server (ADR 0060), libVLC's log detached.
+    private func endCastSession(_ reason: String) {
+        CastDiagnostics.shared.note("\(reason), phase \(phase)")
+        detachCastLogger()
+        var report = Report(kind: .cast, message: "Cast « \(castName ?? "?") » : \(reason), phase \(phase)")
+        report.lines = CastDiagnostics.shared.endSession()
+        guard report.lines.count > 1 else { return } // already sent: only this closing note is left
+        // Best effort, like crash reports: a diagnostic that cannot be sent stays in the export file.
+        Task { try? await AuthService.shared.send(report, platform: "ios") }
     }
 
     /// libVLC's log reaches `CastDiagnostics` only while a cast runs: a callback per line costs nothing otherwise.
@@ -277,7 +287,7 @@ final class VLCPlayerEngine: NSObject {
     func stop() {
         player.stop()
         #if os(iOS)
-        if isCasting { detachCastLogger() }
+        if isCasting { endCastSession("player closed") }
         #endif
         phase = .idle
     }
