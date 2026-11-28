@@ -126,6 +126,7 @@ Données collectées pour faire fonctionner et améliorer l’app
 • Rapports de plantage (iPhone et iPad) : type d’appareil, version du système et de l’app, emplacement de l’erreur dans le code
 • Messages envoyés par « Signaler un problème » ou la page Support : votre texte, le type d’appareil, et votre e-mail si vous demandez une réponse
 • « Lire sur… » : la demande envoyée à un autre écran contient le lien de la source choisie ; elle est gardée le temps d’être remise
+• Diagnostic du cast (iPhone et iPad, compte connecté) : après chaque envoi vers un Chromecast, ce qu’en a dit le lecteur (nom de l’appareil, formats, erreurs), avec les adresses des sources réduites à leur domaine ; gardé 30 jours
 
 Services tiers
 • TMDB (catalogue, fiches, images) : l’Apple TV demande à TMDB les titres affichés ; TMDB reçoit l’adresse IP de l’appareil

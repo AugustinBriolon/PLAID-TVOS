@@ -1320,6 +1320,54 @@ test('reports: a sender is limited per hour, crash reports are counted apart and
   assert.ok(stored.results.every((r: any) => !r.sender.includes('9.9.9.9')));
 });
 
+test('cast diagnostics: signed in only, redacted again on the server, never announced, listed in the admin', async () => {
+  const sent: any[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (_input: any, init: any = {}) => { sent.push(init.body); return new Response('{}', { status: 200 }); }) as any;
+  env.ALERT_WEBHOOK_URL = 'https://api.telegram.org/botX/sendMessage?chat_id=-1';
+  try {
+    const lines = ['[chromecast] Media load failed', '### cast to « Salon » at https://real-debrid.example/d/SECRET/film.mkv', 'bad\u0007char'];
+    assert.equal((await call('/api/reports', { ip: '7.7.7.7', body: { kind: 'cast', message: 'Cast « Salon »', lines } })).status, 401);
+    const { token } = await register();
+    const res = await call('/api/reports', { token, body: { kind: 'cast', message: 'Cast « Salon » : phase failed', lines, platform: 'ios' } });
+    assert.equal(res.status, 200);
+    assert.equal(sent.length, 0, 'a cast diagnostic is not sent to the chat');
+
+    const casts = (await call('/api/admin/reports?kind=cast', { token: await adminToken() })).data.reports;
+    assert.equal(casts.length, 1);
+    const stored = casts[0].detail.lines.join('\n');
+    assert.ok(!stored.includes('SECRET'), 'the server cuts URLs to their host');
+    assert.match(stored, /https:\/\/real-debrid\.example\/…/);
+    assert.ok(!stored.includes('\u0007'));
+  } finally {
+    globalThis.fetch = original;
+    delete env.ALERT_WEBHOOK_URL;
+  }
+});
+
+test('cast diagnostics: empty or oversized bodies are refused, each account sends 10 a day', async () => {
+  const { token } = await register();
+  assert.equal((await call('/api/reports', { token, body: { kind: 'cast', message: 'x', lines: [] } })).status, 400);
+  assert.equal((await call('/api/reports', { token, body: { kind: 'cast', message: 'x', lines: ['a'.repeat(100_000)] } })).status, 413);
+  for (let i = 0; i < 10; i++) {
+    assert.equal((await call('/api/reports', { token, body: { kind: 'cast', message: `cast ${i}`, lines: ['l'] } })).status, 200);
+  }
+  assert.equal((await call('/api/reports', { token, body: { kind: 'cast', message: 'onze', lines: ['l'] } })).status, 429);
+  // Casts do not use up the account's written reports.
+  assert.equal((await call('/api/reports', { token, body: { kind: 'bug', message: 'encore possible' } })).status, 200);
+});
+
+test('cast diagnostics: a line keeps at most 240 characters and a log its last 300 lines', async () => {
+  const { token } = await register();
+  // 400 lines of about 180 characters, and one of 300: under the body ceiling, over the line ceilings.
+  const lines = [...Array.from({ length: 399 }, (_, i) => `${i} ${'x'.repeat(180)}`), `399 ${'y'.repeat(300)}`];
+  assert.equal((await call('/api/reports', { token, body: { kind: 'cast', message: 'long', lines } })).status, 200);
+  const [cast] = (await call('/api/admin/reports?kind=cast', { token: await adminToken() })).data.reports;
+  assert.equal(cast.detail.lines.length, 300);
+  assert.ok(cast.detail.lines[0].startsWith('100 '));
+  assert.ok(cast.detail.lines.every((l: string) => l.length <= 240));
+});
+
 test('reports: deleting the account keeps its reports without the account', async () => {
   const { token } = await register();
   await call('/api/reports', { token, body: { kind: 'bug', message: 'reste', wantsReply: true } });

@@ -29,13 +29,14 @@ export async function appEventsAllowed(env: Env, now = Date.now()): Promise<bool
   return false;
 }
 
-const CAP_MESSAGES: Record<string, string> = {
+const CAP_MESSAGES = {
   events: `Plus de ${APP_EVENTS_PER_HOUR} mesures envoyées par les apps en une heure : les suivantes sont ignorées pendant l’heure. Possible envoi en masse.`,
   reports: 'Plafond des signalements anonymes atteint pour 24 h : les suivants sont refusés, ceux des comptes connectés passent toujours. Possible spam.',
+  cast_reports: 'Plafond des diagnostics de cast atteint pour 24 h (tous comptes confondus) : les suivants sont refusés. Possible envoi en masse.',
 };
 
 /** Records that a ceiling was hit and alerts the owner, once per `windowMs` and ceiling (ADR 0058). */
-export async function noteCapReached(env: Env, cap: 'events' | 'reports', windowMs: number, now = Date.now()): Promise<void> {
+export async function noteCapReached(env: Env, cap: keyof typeof CAP_MESSAGES, windowMs: number, now = Date.now()): Promise<void> {
   const last: any = await env.DB.prepare(
     "SELECT COUNT(*) AS n FROM events WHERE name = 'cap_reached' AND json_extract(detail, '$.cap') = ? AND at_ms >= ?"
   ).bind(cap, now - windowMs).first();

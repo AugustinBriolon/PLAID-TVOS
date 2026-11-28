@@ -266,6 +266,7 @@ const body = `
         <label><input type="radio" name="report-kind" value="bug">Problèmes</label>
         <label><input type="radio" name="report-kind" value="idea">Idées</label>
         <label><input type="radio" name="report-kind" value="crash">Plantages</label>
+        <label><input type="radio" name="report-kind" value="cast">Casts</label>
       </div>
       <p class="faint">Glissez une carte d’une colonne à l’autre.</p>
       <div class="board" id="reports"></div>
@@ -474,7 +475,13 @@ function loadMetrics() {
     renderOverview();
   });
 }
-var REPORT_KINDS = { bug: 'Problème', idea: 'Idée', crash: 'Plantage' };
+var REPORT_KINDS = { bug: 'Problème', idea: 'Idée', crash: 'Plantage', cast: 'Cast' };
+// A crash's call stack, or a cast's libVLC log (ADR 0060): same monospaced block, its own title.
+function reportLog(d) {
+  if (d.frames && d.frames.length) return { title: 'Pile d’appels', text: d.frames.join('\n') };
+  if (d.lines && d.lines.length) return { title: 'Diagnostic du cast', text: d.lines.join('\n') };
+  return null;
+}
 var REPORT_STATUSES = { new: 'À traiter', doing: 'En cours', done: 'Résolu' };
 function ticket(r) {
   var d = r.detail || {};
@@ -482,7 +489,7 @@ function ticket(r) {
   return '<article class="ticket" draggable="true" tabindex="0" data-id="' + r.id + '" data-status="' + r.status + '" aria-label="Signalement ' + r.id + ', ' + REPORT_STATUSES[r.status] + '. Entrée pour ouvrir, flèches gauche et droite pour changer de colonne.">' +
     '<div class="ticket-meta"><span class="badge">' + REPORT_KINDS[r.kind] + '</span><span class="ticket-id">#' + r.id + '</span><span>' + esc(relativeTime(r.atMs)) + '</span></div>' +
     '<div class="ticket-text">' + esc(r.message) + '</div>' +
-    (d.frames && d.frames.length ? '<details><summary class="faint">Pile d’appels</summary><div class="ticket-frames mono">' + esc(d.frames.join('\n')) + '</div></details>' : '') +
+    (reportLog(d) ? '<details><summary class="faint">' + reportLog(d).title + '</summary><div class="ticket-frames mono">' + esc(reportLog(d).text) + '</div></details>' : '') +
     (origin ? '<div class="ticket-origin">' + esc(origin) + '</div>' : '') +
     (r.replyTo ? '<a class="reply" draggable="false" href="' + replyLink(r) + '">' + icon('reply') +
       '<b>Répondre</b><span>' + esc(r.replyTo) + '</span>' +
@@ -510,7 +517,7 @@ function renderReport(r) {
       '<label class="check"><input type="checkbox" id="report-replied"' + (r.replied ? ' checked' : '') + '>Réponse envoyée</label>' +
       '<p class="faint">À cocher une fois votre e-mail parti : la carte ne peut pas passer en Résolu avant.</p></div>' : '') +
     '<dl class="kv">' + facts.map(function (f) { return '<dt>' + f[0] + '</dt><dd>' + esc(f[1]) + '</dd>'; }).join('') + '</dl>' +
-    (d.frames && d.frames.length ? '<div><h3 class="title-md" style="margin-bottom:8px">Pile d’appels</h3><div class="frames mono">' + esc(d.frames.join('\n')) + '</div></div>' : '') +
+    (reportLog(d) ? '<div><h3 class="title-md" style="margin-bottom:8px">' + reportLog(d).title + '</h3><div class="frames mono">' + esc(reportLog(d).text) + '</div></div>' : '') +
     (r.accountId ? '<div><button class="btn" id="report-account">' + icon('user') + 'Voir le compte</button></div>' : '<p class="faint">Envoyé sans compte connecté.</p>');
 }
 function openReport(id) {

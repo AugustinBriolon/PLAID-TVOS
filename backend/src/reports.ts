@@ -7,8 +7,8 @@ import type { Env } from './shared.ts';
 import { alertOwner } from './alerts.ts';
 import { noteCapReached } from './metrics.ts';
 
-export type ReportKind = 'bug' | 'idea' | 'crash';
-const KINDS: ReportKind[] = ['bug', 'idea', 'crash'];
+export type ReportKind = 'bug' | 'idea' | 'crash' | 'cast';
+const KINDS: ReportKind[] = ['bug', 'idea', 'crash', 'cast'];
 const STATUSES = ['new', 'doing', 'done'];
 
 const MAX_MESSAGE = 2000;
@@ -20,6 +20,14 @@ const WRITTEN_PER_HOUR = 5;
 const CRASHES_PER_DAY = 10;
 const HOUR_MS = 3_600_000;
 const ADMIN_LIST_LIMIT = 200;
+/** Cast diagnostics (ADR 0060): sent by the iPhone app after each cast, signed-in accounts only. */
+const MAX_CAST_BODY_BYTES = 96_000;
+const MAX_CAST_LINES = 300;
+const MAX_CAST_LINE = 240;
+const CASTS_PER_DAY = 10;
+/** All accounts together: a scripted flood stops here instead of eating the free plan's daily writes. */
+const CASTS_PER_DAY_ALL = 300;
+const CAST_RETENTION_MS = 30 * 24 * HOUR_MS;
 /** Anonymous reports a day without a Turnstile check, all senders together: a flood from many addresses stops here,
  * and so do its chat alerts. Signed-in senders and checked visitors are only held to their own hourly limit. */
 const ANONYMOUS_REPORTS_PER_DAY = 300;
@@ -45,6 +53,7 @@ const TITLES: Record<ReportKind, string> = {
   bug: '🐞 Plaid · Problème signalé',
   idea: '💡 Plaid · Idée proposée',
   crash: '💥 Plaid · Plantage',
+  cast: '📺 Plaid · Diagnostic du cast',
 };
 
 const text = (value: unknown, max: number): string => (typeof value === 'string' ? value.trim().slice(0, max) : '');
@@ -72,10 +81,62 @@ export function reportMessage(kind: ReportKind, message: string, detail: Record<
   };
 }
 
+/** Cuts every URL to `scheme://host:port`, as the app already does: a source URL may embed a debrid key, and the
+ * server does not trust a client to have redacted it. */
+export function redactURLs(line: string): string {
+  return line.replace(/[a-zA-Z][a-zA-Z0-9+.\-]*:\/\/[^\s"'<>]+/g, (raw) => {
+    try {
+      const url = new URL(raw);
+      const rest = raw.slice(url.protocol.length + 2).includes('/') ? '/…' : '';
+      return `${url.protocol}//${url.host}${rest}`;
+    } catch {
+      return '<url>';
+    }
+  });
+}
+
+/** A cast diagnostic: kept in the reports table so the admin lists it, never announced in the chat. */
+async function submitCastLog(env: Env, accountId: string | null, body: any, now: number): Promise<Response> {
+  if (!accountId) return json({ error: 'Non authentifié' }, 401);
+  const lines = Array.isArray(body?.lines) ? body.lines : [];
+  const kept = lines.slice(-MAX_CAST_LINES).map((line: unknown) =>
+    redactURLs(text(line, MAX_CAST_LINE)).replace(/[\u0000-\u001f\u007f]/g, ' ')).filter(Boolean);
+  const message = redactURLs(text(body?.message, MAX_FIELD * 2));
+  if (!kept.length || !message) return json({ error: 'Diagnostic vide.' }, 400);
+
+  const since = now - 24 * HOUR_MS;
+  const counts: any = await env.DB.prepare(
+    "SELECT SUM(sender = ?) AS mine, COUNT(*) AS all_senders FROM reports WHERE kind = 'cast' AND at_ms >= ?"
+  ).bind(accountId, since).first();
+  if (Number(counts?.mine ?? 0) >= CASTS_PER_DAY) return json({ error: 'Trop d’envois pour le moment.' }, 429);
+  if (Number(counts?.all_senders ?? 0) >= CASTS_PER_DAY_ALL) {
+    await noteCapReached(env, 'cast_reports', 24 * HOUR_MS, now);
+    return json({ error: 'Trop d’envois pour le moment.' }, 429);
+  }
+
+  const detail: Record<string, unknown> = { lines: kept };
+  for (const key of ['platform', 'appVersion', 'device', 'os']) {
+    const value = text(body?.[key], MAX_FIELD);
+    if (value) detail[key] = value;
+  }
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM reports WHERE kind = 'cast' AND at_ms < ?").bind(now - CAST_RETENTION_MS),
+    env.DB.prepare(
+      "INSERT INTO reports (kind, message, detail, account_id, wants_reply, sender, at_ms) VALUES ('cast', ?, ?, ?, 0, ?, ?)"
+    ).bind(message, JSON.stringify(detail), accountId, accountId, now),
+  ]);
+  return json({ recorded: true });
+}
+
 /** POST /api/reports. `accountId` is the signed-in sender, if any. */
 export async function submitReport(request: Request, env: Env, accountId: string | null, now = Date.now()): Promise<Response> {
-  const body = (await request.json().catch(() => ({}))) as any;
-  const kind = KINDS.find((k) => k === body?.kind);
+  // Bounded before parsing: an oversized body (declared or streamed) never reaches JSON.parse and its CPU cost.
+  if (Number(request.headers.get('Content-Length') ?? 0) > MAX_CAST_BODY_BYTES) return json({ error: 'Envoi trop volumineux.' }, 413);
+  const raw = await request.text().catch(() => '');
+  if (raw.length > MAX_CAST_BODY_BYTES) return json({ error: 'Envoi trop volumineux.' }, 413);
+  const body = (() => { try { return JSON.parse(raw); } catch { return {}; } })() as any;
+  if (body?.kind === 'cast') return submitCastLog(env, accountId, body, now);
+  const kind = KINDS.find((k) => k === body?.kind && k !== 'cast');
   const message = text(body?.message, MAX_MESSAGE);
   if (!kind) return json({ error: 'Type de signalement inconnu.' }, 400);
   if (!message) return json({ error: 'Écrivez quelques mots avant d’envoyer.' }, 400);
@@ -83,7 +144,7 @@ export async function submitReport(request: Request, env: Env, accountId: string
   const sender = accountId ?? `ip:${await hashed(clientAddress(request), env.JWT_SECRET)}`;
   const crash = kind === 'crash';
   const sent: any = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM reports WHERE sender = ? AND at_ms >= ? AND (kind = 'crash') = ?`
+    `SELECT COUNT(*) AS n FROM reports WHERE sender = ? AND at_ms >= ? AND kind <> 'cast' AND (kind = 'crash') = ?`
   ).bind(sender, now - (crash ? 24 * HOUR_MS : HOUR_MS), crash ? 1 : 0).first();
   if (Number(sent?.n ?? 0) >= (crash ? CRASHES_PER_DAY : WRITTEN_PER_HOUR)) {
     return json({ error: 'Trop d’envois pour le moment. Réessayez dans une heure.' }, 429);
