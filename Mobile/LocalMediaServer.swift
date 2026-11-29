@@ -62,10 +62,18 @@ final class LocalMediaServer: @unchecked Sendable {
     }
 
     private func respond(to head: Data, on connection: NWConnection, done: @escaping @Sendable (Bool) -> Void) {
-        guard let request = HTTPRequestHead(head), request.path.hasPrefix(root),
-              let answer = answer(String(request.path.dropFirst(root.count))) else {
+        guard let request = HTTPRequestHead(head), request.path.hasPrefix(root) else {
             return send(HTTPResponseHead.notFound, on: connection, done: done)
         }
+        // Off the server's queue: an answer may wait many seconds for a segment being converted.
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            respond(to: request, with: answer(String(request.path.dropFirst(root.count))), on: connection, done: done)
+        }
+    }
+
+    private func respond(to request: HTTPRequestHead, with answer: AirPlayVideoStore.Answer?, on connection: NWConnection,
+                         done: @escaping @Sendable (Bool) -> Void) {
+        guard let answer else { return send(HTTPResponseHead.notFound, on: connection, done: done) }
         switch answer {
         case .text(let body, let contentType):
             let head = HTTPResponseHead.found(contentType: contentType, size: body.count, range: nil)

@@ -5,28 +5,42 @@ import MobileVLCKit
 /// fragmented MP4 (the picture untouched, the sound as AAC) into a pipe, read here and cut into HLS segments.
 /// A pipe, not a file: the conversion then waits by itself when the store has enough ahead of the TV.
 final class AirPlayVideoConverter: @unchecked Sendable {
+    /// What to convert: from a second of the film, or from a segment of its plan, whose cuts it then follows.
+    struct Job {
+        var source: URL
+        var audioTrack: Int32?
+        var startTime = 0.0
+        var firstSegment: Int?
+    }
+
     private let store: AirPlayVideoStore
+    private let run: Int
     private let pipe: URL
     private var player: VLCMediaPlayer?
 
-    init(store: AirPlayVideoStore) {
+    /// - Parameter run: the store's name for this conversion; what a replaced one still writes is dropped.
+    init(store: AirPlayVideoStore, run: Int) {
         self.store = store
-        pipe = store.directory.appendingPathComponent("stream.pipe")
+        self.run = run
+        pipe = store.directory.appendingPathComponent("stream-\(run).pipe")
     }
 
-    /// - Parameter onFirstSegment: called once, on the reading thread, when the playlist has something to play.
+    /// - Parameter onFirstSegment: called once, on the reading thread, when there is something to play.
     @MainActor
-    func start(source: URL, at seconds: Double, audioTrack: Int32?, onFirstSegment: @escaping @Sendable () -> Void) throws {
+    func start(_ job: Job, onFirstSegment: @escaping @Sendable () -> Void) throws {
         guard mkfifo(pipe.path, 0o600) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
-        Thread.detachNewThread { [self] in read(onFirstSegment: onFirstSegment) }
-        let media = VLCMedia(url: source)
+        let start = job.firstSegment.flatMap { store.plan?.segments[$0].start } ?? job.startTime
+        Thread.detachNewThread { [self] in read(job, startingAt: start, onFirstSegment: onFirstSegment) }
+        let media = VLCMedia(url: job.source)
         // `avformat{mux=mp4}`: the only libVLC muxer whose output Apple's players take (its own `mp4frag` is refused,
         // `mux=hls` crashes). shortcut: always 5.1 AAC, the layout checked on a Samsung TV; follow the source's
         // channels once stereo and 7.1 films are tested.
         media.addOption(":sout=#transcode{acodec=mp4a,ab=384,channels=6}:std{access=file,mux=avformat{mux=mp4,options={movflags=frag_keyframe+empty_moov+default_base_moof}},dst=\(pipe.path)}")
-        if seconds > 0 { media.addOption(":start-time=\(Int(seconds))") }
+        // A planned start is a keyframe the file lists: libVLC opens exactly there (a hair later, or rounding picks
+        // the keyframe before).
+        if start > 0 { media.addOption(":start-time=\(String(format: "%.3f", start + (job.firstSegment == nil ? 0 : 0.005)))") }
         // The sound track chosen in the player (libVLC's id); without it libVLC sends the file's default one.
-        if let audioTrack { media.addOption(":audio-track-id=\(audioTrack)") }
+        if let audioTrack = job.audioTrack { media.addOption(":audio-track-id=\(audioTrack)") }
         let player = VLCMediaPlayer()
         player.media = media
         player.play()
@@ -34,31 +48,34 @@ final class AirPlayVideoConverter: @unchecked Sendable {
     }
 
     /// Ends the conversion and frees the pipe. libVLC's stop waits for its threads: never on the main thread.
+    /// The store must have replaced or cancelled this run first, or libVLC blocks on a pipe nobody reads.
     func stop() {
-        store.cancel()
         let player = player
         self.player = nil
         DispatchQueue.global(qos: .utility).async { player?.stop() }
     }
 
-    private func read(onFirstSegment: @escaping @Sendable () -> Void) {
+    private func read(_ job: Job, startingAt start: Double, onFirstSegment: @escaping @Sendable () -> Void) {
         guard let input = FileHandle(forReadingAtPath: pipe.path) else { return }
-        var reader = FragmentedMP4Reader()
-        var segmenter = HLSSegmenter()
+        // A planned conversion keeps the film's clock (libVLC counts from zero after a seek) and the plan's cuts.
+        var reader = FragmentedMP4Reader(timeOffset: job.firstSegment == nil ? 0 : start)
+        var segmenter = job.firstSegment.flatMap { first in store.plan.map { HLSSegmenter(plan: $0, from: first) } } ?? HLSSegmenter()
         var isOpen = true
         var hasSegment = false
-        // After a cancel the pipe is still read to its end, and dropped: libVLC blocked on a full pipe cannot stop.
+        // After it is replaced or cancelled the pipe is still read to its end, and dropped: libVLC blocked on a full
+        // pipe cannot stop.
         while let bytes = try? input.read(upToCount: 1 << 20), !bytes.isEmpty {
             guard isOpen, let pieces = try? reader.append(bytes) else { isOpen = false; continue }
             for piece in pieces {
                 guard let segment = keep(piece, in: &segmenter) else { continue }
-                if !hasSegment { hasSegment = true; onFirstSegment() }
-                isOpen = store.waitForRoomAhead() && (try? store.add(segment)) != nil
+                isOpen = store.waitForRoomAhead(run: run) && store.add(segment, run: run)
                 if !isOpen { break }
+                if !hasSegment { hasSegment = true; onFirstSegment() }
             }
         }
-        if isOpen, let last = segmenter.finish() { try? store.add(last) }
-        store.finish()
+        if isOpen, let last = segmenter.finish() { _ = store.add(last, run: run) }
+        store.finish(run: run)
+        try? FileManager.default.removeItem(at: pipe)
     }
 
     /// Writes the header, or returns the segment a fragment closes.

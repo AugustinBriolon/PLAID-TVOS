@@ -166,6 +166,7 @@
 		789E932A6B67746832E9D63D /* PlanPricingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CA69206F22D6F454BEFD0CD /* PlanPricingTests.swift */; };
 		7B30DD1BCE1281AA5466EF5A /* StreamsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11F0957DBB491E031238E2D /* StreamsViewModel.swift */; };
 		7D2262BDA43782B9459F09E8 /* LinkResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E064E5939BA1771B6B4173E4 /* LinkResolverTests.swift */; };
+		7D52457049B1B8B2D76AE485 /* MatroskaIndexLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CCFB8161563B33F0143E7E5 /* MatroskaIndexLoader.swift */; };
 		7E07416D225F46D59929CFF0 /* MobilePersonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF33E1FD23441CE959548B39 /* MobilePersonView.swift */; };
 		7E54DC5E53149F1278228403 /* MobileDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E99B580084C730DDFA0E072 /* MobileDetailView.swift */; };
 		7E5BA5388CF95B5F4E0C21F9 /* WatchProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AFE5993D079F906002E8964 /* WatchProviderTests.swift */; };
@@ -438,6 +439,7 @@
 		6804D7656899418731B62B98 /* InfoPlistTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfoPlistTests.swift; sourceTree = "<group>"; };
 		6928D7AA006FE9C589C8AE11 /* AwardsData.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = AwardsData.json; sourceTree = "<group>"; };
 		6978E5006A44BBD5E678BD97 /* ResolvingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResolvingView.swift; sourceTree = "<group>"; };
+		6CCFB8161563B33F0143E7E5 /* MatroskaIndexLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MatroskaIndexLoader.swift; sourceTree = "<group>"; };
 		6EEB7CD59D81E2DB1C5F4BF9 /* PlaybackFocusRestorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackFocusRestorer.swift; sourceTree = "<group>"; };
 		7011C76C128A6E0FF5C02033 /* ExtensionStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionStoreTests.swift; sourceTree = "<group>"; };
 		70B4B3CD4F3BA3DE02B7141B /* ButtonStyles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ButtonStyles.swift; sourceTree = "<group>"; };
@@ -888,6 +890,7 @@
 				B7281FDC174AD79ACF199AD2 /* ExternalDisplay.swift */,
 				53BE4A15A0CED2FB1A6DFA0D /* FoldLayout.swift */,
 				4F35CF517CAA2B1B277A94B7 /* LocalMediaServer.swift */,
+				6CCFB8161563B33F0143E7E5 /* MatroskaIndexLoader.swift */,
 				9D728D2EC47633EF33253D24 /* MobileCastSheet.swift */,
 				3E99B580084C730DDFA0E072 /* MobileDetailView.swift */,
 				5772953C85EB45370E658C91 /* MobileDiscoveryViews.swift */,
@@ -1432,6 +1435,7 @@
 				3CB3C9373A851C19B6DB8D6F /* LoadState.swift in Sources */,
 				ACEC258C668FA499EAE06FC5 /* LocalMediaServer.swift in Sources */,
 				87C93504D477170A397BA9F0 /* MatroskaCues.swift in Sources */,
+				7D52457049B1B8B2D76AE485 /* MatroskaIndexLoader.swift in Sources */,
 				F0D762E50A5F1CB5309C29BE /* MediaModels.swift in Sources */,
 				160C84444D5125F8E87224A2 /* MediaService.swift in Sources */,
 				74FDCBEC429252D8576E7C42 /* MobileCastSheet.swift in Sources */,

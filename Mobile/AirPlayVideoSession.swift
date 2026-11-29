@@ -5,27 +5,34 @@ import Foundation
 final class AirPlayVideoSession {
     /// The playlist an `AVPlayer` opens; on the phone's Wi-Fi address, since the TV downloads it too.
     let playlist: URL
+    /// The whole film is in the playlist, on the film's own clock; else it starts where the session did, from zero.
+    var isWholeFilm: Bool { store.plan != nil }
+
+    private let source: URL
+    private let audioTrack: Int32?
     private let store: AirPlayVideoStore
     private let server: LocalMediaServer
-    private let converter: AirPlayVideoConverter
+    private var converter: AirPlayVideoConverter?
+    private var onFirstSegment: (@Sendable () -> Void)?
 
     struct ConversionTimedOut: Error {}
 
     /// A film libVLC cannot rewrap (VC-1) or a dead link never gives a first segment.
     private static let firstSegmentTimeout: Duration = .seconds(20)
 
-    /// Starts converting `source` from `seconds` and returns once the first segment can be played.
-    static func start(source: URL, at seconds: Double, audioTrack: Int32? = nil) async throws -> AirPlayVideoSession {
-        let store = try AirPlayVideoStore()
+    /// Starts converting `source` around `seconds` and returns once there is something to play.
+    /// - Parameter plan: the film cut ahead on its keyframes, when the file lists them.
+    static func start(source: URL, at seconds: Double, audioTrack: Int32? = nil, plan: HLSPlan? = nil) async throws -> AirPlayVideoSession {
+        let store = try AirPlayVideoStore(plan: plan)
         let root = "/\(UUID().uuidString)/"
         let server = try LocalMediaServer(root: root) { [store] name in store.answer(for: name) }
         let port = try await server.start()
-        let converter = AirPlayVideoConverter(store: store)
-        let (ready, isReady) = AsyncStream.makeStream(of: Void.self)
-        try converter.start(source: source, at: seconds, audioTrack: audioTrack) { isReady.yield() }
         let address = "http://\(Self.wifiAddress() ?? "127.0.0.1"):\(port)\(root)\(AirPlayVideoStore.playlistName)"
-        let session = AirPlayVideoSession(playlist: URL(string: address)!, store: store, server: server, converter: converter)
+        let session = AirPlayVideoSession(playlist: URL(string: address)!, source: source, audioTrack: audioTrack, store: store, server: server)
+        let (ready, isReady) = AsyncStream.makeStream(of: Void.self)
+        session.onFirstSegment = { isReady.yield() }
         do {
+            try session.convert(from: seconds)
             try await withThrowingTaskGroup(of: Void.self) { group in
                 group.addTask { for await _ in ready { return } }
                 group.addTask {
@@ -42,18 +49,42 @@ final class AirPlayVideoSession {
         return session
     }
 
-    private init(playlist: URL, store: AirPlayVideoStore, server: LocalMediaServer, converter: AirPlayVideoConverter) {
+    private init(playlist: URL, source: URL, audioTrack: Int32?, store: AirPlayVideoStore, server: LocalMediaServer) {
         self.playlist = playlist
+        self.source = source
+        self.audioTrack = audioTrack
         self.store = store
         self.server = server
-        self.converter = converter
+        store.onRestart = { [weak self] segment, run in
+            Task { @MainActor in try? self?.restart(at: segment, run: run) }
+        }
     }
 
     func stop() {
-        converter.stop()
+        store.cancel()
+        converter?.stop()
         server.stop()
-        // The reading thread ends once libVLC has closed the pipe; the files can go a little later.
+        // The reading threads end once libVLC has closed their pipes; the files can go a little later.
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5) { [store] in store.remove() }
+    }
+
+    private func convert(from seconds: Double) throws {
+        if let plan = store.plan { return store.prepare(plan.index(at: seconds)) }
+        let converter = AirPlayVideoConverter(store: store, run: 0)
+        self.converter = converter
+        try converter.start(.init(source: source, audioTrack: audioTrack, startTime: seconds)) { [weak self] in
+            Task { @MainActor in self?.onFirstSegment?() }
+        }
+    }
+
+    /// The store wants a conversion from `segment`: the TV asked for a part of the film that is not coming.
+    private func restart(at segment: Int, run: Int) throws {
+        converter?.stop()
+        let converter = AirPlayVideoConverter(store: store, run: run)
+        self.converter = converter
+        try converter.start(.init(source: source, audioTrack: audioTrack, firstSegment: segment)) { [weak self] in
+            Task { @MainActor in self?.onFirstSegment?() }
+        }
     }
 
     /// The phone's IPv4 address on the Wi-Fi (`en0`), which the TV reaches it at.

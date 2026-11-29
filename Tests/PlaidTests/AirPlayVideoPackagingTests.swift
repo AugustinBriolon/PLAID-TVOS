@@ -200,4 +200,33 @@ struct AirPlayVideoPackagingTests {
         #expect(segment.data.range(of: Data("first keyframe".utf8)) != nil)
         #expect(segment.duration == 2)
     }
+
+    @Test func aConversionStartedMidFilmCarriesTheFilmClock() throws {
+        var reader = FragmentedMP4Reader(timeOffset: 300)
+        let pieces = try reader.append(MP4.header + MP4.fragment(at: 0, keyframe: true) + MP4.fragment(track: 2, at: 48_000))
+        let read = fragments(pieces)
+        #expect(read[0].videoTime == 300)
+        // Video counts 1 000 ticks a second: 300 s later is 300 000 ticks, written over the fragment's decode time.
+        #expect(read[0].data.range(of: MP4.bytes(UInt64(300_000))) != nil)
+        // The sound track has its own tick rate (1 000 here too): 48 000 + 300 000.
+        #expect(read[1].data.range(of: MP4.bytes(UInt64(348_000))) != nil)
+        #expect(read[0].data.count == MP4.fragment(at: 0, keyframe: true).count)
+    }
+
+    @Test func aPlannedConversionCutsWhereThePlanSaysAndNumbersFromItsFirstSegment() throws {
+        // Keyframes every 2 s; the plan cuts every 6 s: 0, 6, 12, 18 (20 s film).
+        let plan = try #require(HLSPlan(keyframes: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18], duration: 20, targetDuration: 6))
+        var reader = FragmentedMP4Reader(timeOffset: 6)
+        var segmenter = HLSSegmenter(plan: plan, from: 1)
+        var stream = MP4.header
+        // libVLC counts from zero and its clock is a few milliseconds off the file's.
+        for second in stride(from: 0, to: 14, by: 2) { stream += MP4.fragment(at: UInt64(second) * 1000 + 7, keyframe: true) }
+        var segments: [HLSSegmenter.Segment] = []
+        for fragment in fragments(try reader.append(stream)) {
+            if let segment = segmenter.add(fragment) { segments.append(segment) }
+        }
+        if let last = segmenter.finish() { segments.append(last) }
+        #expect(segments.map(\.index) == [1, 2, 3])
+        #expect(segments.map { ($0.duration * 10).rounded() / 10 } == [6, 6, 2])
+    }
 }

@@ -21,7 +21,9 @@ enum AirPlayVideoDebug {
                 let started = Date()
                 // `PLAID_DEBUG_AIRPLAY_VIDEO_AT=69`: converts from that second, as a jump or a hand-over mid-film does.
                 let start = Double(ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_AT"] ?? "") ?? 0
-                let session = try await AirPlayVideoSession.start(source: source, at: start)
+                let plan = await MatroskaIndexLoader.plan(for: source)
+                log("plan: \(plan.map { "\($0.segments.count) segments" } ?? "none")")
+                let session = try await AirPlayVideoSession.start(source: source, at: start, plan: plan)
                 self.session = session
                 log("ready in \(String(format: "%.1f", Date().timeIntervalSince(started))) s: \(session.playlist)")
                 let player = AVPlayer(url: session.playlist)

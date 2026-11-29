@@ -10,6 +10,8 @@ public struct HLSSegmenter {
     }
 
     private let targetDuration: Double
+    /// Where each next segment starts, when the film was planned ahead (`HLSPlan`): cuts fall there, nowhere else.
+    private var plannedStarts: [Double]?
     private var data = Data()
     private var index = 0
     private var start: Double?
@@ -21,6 +23,23 @@ public struct HLSSegmenter {
         self.targetDuration = targetDuration
     }
 
+    /// Cuts the conversion that starts at segment `first` of `plan` exactly as the plan says.
+    public init(plan: HLSPlan, from first: Int) {
+        targetDuration = 0
+        index = first
+        plannedStarts = plan.segments.dropFirst(first + 1).map(\.start)
+    }
+
+    /// The file's clock and libVLC's differ by a few milliseconds; keyframes are never this close.
+    private static let plannedCutSlack = 0.1
+
+    private mutating func startsNewSegment(at time: Double, since start: Double) -> Bool {
+        guard plannedStarts != nil else { return time - start >= targetDuration - 0.001 }
+        guard let next = plannedStarts?.first, time >= next - Self.plannedCutSlack else { return false }
+        plannedStarts?.removeFirst()
+        return true
+    }
+
     /// Adds the next fragment and returns the segment it closes, if it opens a new one.
     public mutating func add(_ fragment: FragmentedMP4Reader.Fragment) -> Segment? {
         // A conversion that starts mid-film may open on sound or on a frame no decoder can start from: the stream
@@ -30,7 +49,7 @@ public struct HLSSegmenter {
         var closed: Segment?
         if let time = fragment.videoTime {
             // A millisecond of slack: timestamps are rounded, and a keyframe at 3.9999 s must not wait for the next.
-            if fragment.startsWithKeyframe, let start, time - start >= targetDuration - 0.001 { closed = close(at: time) }
+            if fragment.startsWithKeyframe, let start, startsNewSegment(at: time, since: start) { closed = close(at: time) }
             if start == nil { start = time }
             if let latest { frameDuration = time - latest }
             latest = time

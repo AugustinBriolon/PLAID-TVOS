@@ -1,7 +1,12 @@
 import Foundation
 
-/// The converted film on disk, shared by the conversion that writes it and the server that hands it to the TV.
-/// Both run on their own threads: one lock, which also makes the conversion wait when it is far enough ahead.
+/// The converted film on disk, shared by the conversions that write it and the server that hands it to the TV.
+/// They run on their own threads: one lock, which also makes a conversion wait when it is far enough ahead, and a
+/// request wait for a segment being made.
+///
+/// With a plan (`HLSPlan`) the TV has the whole film's playlist and asks for any segment: one that is neither on
+/// disk nor about to be made restarts the conversion there. Without one (a file whose keyframes are not listed) the
+/// playlist grows as the film is converted from where it was started.
 final class AirPlayVideoStore: @unchecked Sendable {
     enum Answer {
         case text(Data, contentType: String)
@@ -11,14 +16,30 @@ final class AirPlayVideoStore: @unchecked Sendable {
     static let playlistName = "index.m3u8"
 
     let directory: URL
+    let plan: HLSPlan?
+    /// Asks for a conversion from that segment; `run` names it in `add` and `waitForRoomAhead`. Set before serving.
+    var onRestart: (@Sendable (_ segment: Int, _ run: Int) -> Void)?
+
     private let state = NSCondition()
+    private let limits = HLSWindow.Limits()
     private var window = HLSWindow()
     private var isCancelled = false
+    private var hasHeader = false
+    private var run = 0
+    /// Planned mode: the segments on disk, the next one the running conversion will make, the newest the TV asked for.
+    private var ready: Set<Int> = []
+    private var nextToConvert: Int?
+    private var newestRequested = 0
 
     private static let directoryPrefix = "airplay-"
+    /// How long a request waits for a segment (a restart on a slow link takes a while) before the TV gets a 404.
+    private static let segmentWait: TimeInterval = 25
+    /// A segment this close after the one being made is worth waiting for; further away, converting again is faster.
+    private static let nearAhead = 3
 
     /// One film is sent at a time: whatever an earlier session left (the app was killed while sending) goes first.
-    init() throws {
+    init(plan: HLSPlan?) throws {
+        self.plan = plan
         let temporary = FileManager.default.temporaryDirectory
         for name in (try? FileManager.default.contentsOfDirectory(atPath: temporary.path)) ?? [] where name.hasPrefix(Self.directoryPrefix) {
             try? FileManager.default.removeItem(at: temporary.appendingPathComponent(name))
@@ -27,25 +48,60 @@ final class AirPlayVideoStore: @unchecked Sendable {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
+    // MARK: - Written by a conversion
+
     func writeHeader(_ header: Data) throws {
-        try header.write(to: directory.appendingPathComponent(HLSPlaylist.headerName))
-    }
-
-    func add(_ segment: HLSSegmenter.Segment) throws {
-        try segment.data.write(to: directory.appendingPathComponent(HLSPlaylist.segmentName(segment.index)))
-        state.withLock { window.add(index: segment.index, duration: segment.duration) }
-    }
-
-    func finish() {
-        state.withLock { window.finish() }
-    }
-
-    /// Blocks the conversion while enough is ready ahead of the TV. False once the session is over.
-    func waitForRoomAhead() -> Bool {
+        try header.write(to: file(HLSPlaylist.headerName))
         state.withLock {
-            while !window.hasRoomAhead, !isCancelled { state.wait() }
-            return !isCancelled
+            hasHeader = true
+            state.broadcast()
         }
+    }
+
+    /// False when `run` was replaced by a newer conversion, or the session is over: its segment is dropped.
+    func add(_ segment: HLSSegmenter.Segment, run: Int) -> Bool {
+        guard state.withLock({ run == self.run && !isCancelled }) else { return false }
+        guard (try? segment.data.write(to: file(HLSPlaylist.segmentName(segment.index)))) != nil else { return false }
+        state.withLock {
+            window.add(index: segment.index, duration: segment.duration)
+            ready.insert(segment.index)
+            nextToConvert = segment.index + 1
+            state.broadcast()
+        }
+        return true
+    }
+
+    func finish(run: Int) {
+        state.withLock {
+            guard run == self.run else { return }
+            window.finish()
+            nextToConvert = nil
+            state.broadcast()
+        }
+    }
+
+    /// Blocks a conversion while enough is ready ahead of the TV. False once it was replaced or the session is over.
+    func waitForRoomAhead(run: Int) -> Bool {
+        state.withLock {
+            while run == self.run, !isCancelled, !hasRoomAhead { state.wait() }
+            return run == self.run && !isCancelled
+        }
+    }
+
+    private var hasRoomAhead: Bool {
+        guard plan != nil else { return window.hasRoomAhead }
+        return (nextToConvert ?? 0) - newestRequested <= limits.ahead
+    }
+
+    // MARK: - Asked by the session
+
+    /// Starts converting at `segment` (planned mode), before the TV asks for anything.
+    func prepare(_ segment: Int) {
+        let restart = state.withLock {
+            newestRequested = segment
+            return beginRun(at: segment)
+        }
+        onRestart?(segment, restart)
     }
 
     func cancel() {
@@ -59,22 +115,67 @@ final class AirPlayVideoStore: @unchecked Sendable {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    /// What to send for a file name of the playlist; nil for anything else.
+    // MARK: - Asked by the TV
+
+    /// What to send for a file name of the playlist; nil for anything else, or a segment that never came.
     func answer(for name: String) -> Answer? {
         if name == Self.playlistName {
-            return .text(Data(state.withLock { window.playlist }.utf8), contentType: "application/vnd.apple.mpegurl")
+            return .text(Data((plan?.playlist ?? state.withLock { window.playlist }).utf8), contentType: "application/vnd.apple.mpegurl")
         }
         if name == HLSPlaylist.headerName {
-            return .file(directory.appendingPathComponent(name), contentType: "video/mp4")
+            return wait(until: { hasHeader }) ? .file(file(name), contentType: "video/mp4") : nil
         }
         guard name.hasPrefix("segment"), name.hasSuffix(".m4s"), let index = Int(name.dropFirst(7).dropLast(4)) else { return nil }
-        let expired = state.withLock {
-            defer { state.broadcast() }
-            return window.requested(index)
+        guard plan != nil else {
+            let expired = state.withLock {
+                defer { state.broadcast() }
+                return window.requested(index)
+            }
+            expired.forEach { try? FileManager.default.removeItem(at: file(HLSPlaylist.segmentName($0))) }
+            return .file(file(name), contentType: "video/iso.segment")
         }
-        for old in expired {
-            try? FileManager.default.removeItem(at: directory.appendingPathComponent(HLSPlaylist.segmentName(old)))
+        return plannedSegment(index) ? .file(file(name), contentType: "video/iso.segment") : nil
+    }
+
+    /// Makes sure segment `index` of the plan is on disk, restarting the conversion there if it is not coming.
+    private func plannedSegment(_ index: Int) -> Bool {
+        let restart: Int? = state.withLock {
+            newestRequested = index
+            removeSegments(ready.filter { $0 < index - limits.behind || $0 > index + limits.ahead + Self.nearAhead })
+            state.broadcast()
+            if ready.contains(index) { return nil }
+            if let nextToConvert, index >= nextToConvert, index <= nextToConvert + Self.nearAhead { return nil }
+            return beginRun(at: index)
         }
-        return .file(directory.appendingPathComponent(name), contentType: "video/iso.segment")
+        if let restart { onRestart?(index, restart) }
+        return wait(until: { ready.contains(index) })
+    }
+
+    /// Call with the lock held.
+    private func beginRun(at segment: Int) -> Int {
+        run += 1
+        nextToConvert = segment
+        state.broadcast()
+        return run
+    }
+
+    /// Call with the lock held.
+    private func removeSegments(_ indexes: some Collection<Int>) {
+        for index in indexes {
+            ready.remove(index)
+            try? FileManager.default.removeItem(at: file(HLSPlaylist.segmentName(index)))
+        }
+    }
+
+    private func wait(until isTrue: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(Self.segmentWait)
+        return state.withLock {
+            while !isTrue(), !isCancelled, state.wait(until: deadline) {}
+            return isTrue() && !isCancelled
+        }
+    }
+
+    private func file(_ name: String) -> URL {
+        directory.appendingPathComponent(name)
     }
 }

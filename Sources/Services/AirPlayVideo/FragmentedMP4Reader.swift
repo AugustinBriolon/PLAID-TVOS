@@ -29,9 +29,15 @@ public struct FragmentedMP4Reader {
     private var header = Data()
     private var headerSent = false
     private var video: (track: UInt32, timescale: Double)?
+    private var timescales: [UInt32: Double] = [:]
     private var pending: PendingFragment?
+    private let timeOffset: Double
 
-    public init() {}
+    /// - Parameter timeOffset: seconds added to every timestamp. A conversion started mid-film counts from zero;
+    ///   with where it started, its fragments carry the film's own clock, as a whole-film playlist needs.
+    public init(timeOffset: Double = 0) {
+        self.timeOffset = timeOffset
+    }
 
     /// Takes the next bytes of the stream, cut anywhere, and returns what they complete.
     public mutating func append(_ bytes: Data) throws -> [Piece] {
@@ -75,7 +81,7 @@ public struct FragmentedMP4Reader {
         default:
             guard !headerSent else { return nil }
             header.append(box.data)
-            if box.type == "moov" { video = Self.videoTrack(in: box) }
+            if box.type == "moov" { (video, timescales) = (Self.videoTrack(in: box), Self.timescales(in: box)) }
             return nil
         }
     }
@@ -101,13 +107,39 @@ public struct FragmentedMP4Reader {
         return nil
     }
 
+    private static func timescales(in moov: MP4Box) -> [UInt32: Double] {
+        var timescales: [UInt32: Double] = [:]
+        for trak in moov.children where trak.type == "trak" {
+            guard let trackHeader = trak.child("tkhd")?.payload, let mediaHeader = trak.child("mdia")?.child("mdhd")?.payload,
+                  let track = trackHeader.uint32(at: trackHeader.first == 1 ? 20 : 12),
+                  let timescale = mediaHeader.uint32(at: mediaHeader.first == 1 ? 20 : 12) else { continue }
+            timescales[track] = Double(timescale)
+        }
+        return timescales
+    }
+
+    /// The `moof` with `timeOffset` added to each track's decode time (64-bit ones, the only kind libVLC writes).
+    private func shifted(_ moof: MP4Box) -> Data {
+        guard timeOffset != 0 else { return moof.data }
+        var data = moof.data
+        for traf in MP4Box.ranges(in: data, moof.headerLength..<data.count) where traf.type == "traf" {
+            let boxes = MP4Box.ranges(in: data, (traf.range.lowerBound + 8)..<traf.range.upperBound)
+            guard let trackHeader = boxes.first(where: { $0.type == "tfhd" }), let time = boxes.first(where: { $0.type == "tfdt" }),
+                  let track = Data(data[trackHeader.range]).uint32(at: 12), let timescale = timescales[track],
+                  data[time.range.lowerBound + 8] == 1, let old = Data(data[time.range]).uint64(at: 12) else { continue }
+            let new = old + UInt64((timeOffset * timescale).rounded())
+            data.replaceSubrange((time.range.lowerBound + 12)..<(time.range.lowerBound + 20), with: withUnsafeBytes(of: new.bigEndian) { Data($0) })
+        }
+        return data
+    }
+
     private func fragment(from moof: MP4Box) -> PendingFragment {
-        var fragment = PendingFragment(data: moof.data)
+        var fragment = PendingFragment(data: shifted(moof))
         guard let video else { return fragment }
         for traf in moof.children where traf.type == "traf" {
             guard let trackHeader = traf.child("tfhd")?.payload, trackHeader.uint32(at: 4) == video.track,
                   let time = Self.decodeTime(traf.child("tfdt")?.payload) else { continue }
-            fragment.videoTime = Double(time) / video.timescale
+            fragment.videoTime = Double(time) / video.timescale + timeOffset
             let flags = Self.firstSampleFlags(run: traf.child("trun")?.payload, trackHeader: trackHeader)
             fragment.startsWithKeyframe = flags & Self.nonSyncSample == 0
         }
@@ -158,6 +190,18 @@ struct MP4Box {
     }
 
     func child(_ type: String) -> MP4Box? { children.first { $0.type == type } }
+
+    /// Where the boxes of `range` sit in `data` (indexed from zero), for editing them in place.
+    static func ranges(in data: Data, _ range: Range<Int>) -> [(type: String, range: Range<Int>)] {
+        var boxes: [(type: String, range: Range<Int>)] = []
+        var offset = range.lowerBound
+        let bytes = Data(data)
+        while let size = bytes.uint32(at: offset), let type = bytes.fourCC(at: offset + 4), size >= 8, offset + Int(size) <= range.upperBound {
+            boxes.append((type, offset..<(offset + Int(size))))
+            offset += Int(size)
+        }
+        return boxes
+    }
 }
 
 extension Data {

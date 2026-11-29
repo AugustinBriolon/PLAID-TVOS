@@ -14,20 +14,28 @@ final class AirPlayVideoPlayback {
     private let source: URL
     private let player = AVPlayer()
     private var session: AirPlayVideoSession?
-    /// Where in the film the current conversion started.
-    private var startedAt = 0.0
+    /// The film cut ahead on its keyframes, read once; nil for a file that does not list them.
+    private var plan: HLSPlan?
+    private var hasLookedForPlan = false
+    /// The film time of the stream's zero: 0 for a whole-film stream, else where its conversion started.
+    private var timeBase = 0.0
+    /// The position shown while a stream is being readied.
+    private var heldPosition = 0.0
     private var wantsToPlay = true
     /// Counts the conversions asked for: one that ends starting after a newer one was asked is dropped.
     private var attempt = 0
     private var readySince: Date?
-    /// A conversion was asked for and its stream is not on the player yet: the one still there is the old position.
+    /// A stream was asked for and is not on the player yet: the one still there is the old position.
     private var isStarting = true
-    private var pendingRestart: Task<Void, Never>?
+    private var pending: Task<Void, Never>?
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
 
     /// How long the TV may take to pick the picture up before this gives up (a speaker never does).
     private static let externalPlaybackDelay: TimeInterval = 8
+    /// How long a TV gets to follow a jump before the film is sent again from there: a Samsung TV ignores the jumps
+    /// a phone asks for, and only takes a position when a stream starts.
+    private static let seekDelay: Duration = .milliseconds(2500)
 
     init(source: URL) {
         self.source = source
@@ -44,15 +52,14 @@ final class AirPlayVideoPlayback {
 
     /// Where the film is, in seconds from its start.
     var filmTime: Double {
-        guard !isStarting, let item = player.currentItem, item.status == .readyToPlay else { return startedAt }
-        let start = item.seekableTimeRanges.first?.timeRangeValue.start.seconds ?? 0
-        let elapsed = player.currentTime().seconds - start
-        return startedAt + (elapsed.isFinite ? max(elapsed, 0) : 0)
+        guard !isStarting, let item = player.currentItem, item.status == .readyToPlay else { return heldPosition }
+        let elapsed = player.currentTime().seconds - streamStart(of: item)
+        return timeBase + (elapsed.isFinite ? max(elapsed, 0) : 0)
     }
 
-    /// Converts from `seconds` with that sound track and plays the result; replaces a conversion under way.
+    /// Converts around `seconds` with that sound track and plays from there; replaces a conversion under way.
     func start(at seconds: Double, audioTrack: Int32?) {
-        pendingRestart?.cancel()
+        pending?.cancel()
         hold(at: seconds)
         attempt += 1
         let mine = attempt
@@ -60,12 +67,13 @@ final class AirPlayVideoPlayback {
         session = nil
         Task {
             do {
-                let started = try await AirPlayVideoSession.start(source: source, at: seconds, audioTrack: audioTrack)
+                if !hasLookedForPlan { (plan, hasLookedForPlan) = (await MatroskaIndexLoader.plan(for: source), true) }
+                guard mine == attempt else { return }
+                let started = try await AirPlayVideoSession.start(source: source, at: seconds, audioTrack: audioTrack, plan: plan)
                 guard mine == attempt else { return started.stop() }
                 session = started
-                player.replaceCurrentItem(with: AVPlayerItem(url: started.playlist))
-                isStarting = false
-                if wantsToPlay { player.play() }
+                timeBase = started.isWholeFilm ? 0 : seconds
+                load(started, at: started.isWholeFilm ? seconds : nil)
             } catch {
                 if mine == attempt { set(.failed) }
             }
@@ -84,33 +92,22 @@ final class AirPlayVideoPlayback {
         refresh()
     }
 
-    /// A short jump stays in what is already converted; a long one converts again from there, once the finger has
-    /// settled: dragging the bar asks for a position many times a second.
     func seek(to seconds: Double, audioTrack: Int32?) {
-        if !isStarting, HLSWindow.Limits().keeps(seconds, playingAt: filmTime), let item = player.currentItem, item.status == .readyToPlay {
-            let start = item.seekableTimeRanges.first?.timeRangeValue.start.seconds ?? 0
-            return player.seek(to: CMTime(seconds: start + seconds - startedAt, preferredTimescale: 600))
+        guard let session, !isStarting, let item = player.currentItem, item.status == .readyToPlay else {
+            return restartSoon(at: seconds, audioTrack: audioTrack)
         }
-        hold(at: seconds)
-        pendingRestart?.cancel()
-        pendingRestart = Task {
-            try? await Task.sleep(for: .milliseconds(400))
-            if !Task.isCancelled { start(at: seconds, audioTrack: audioTrack) }
+        if session.isWholeFilm {
+            player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+            return reloadIfIgnored(session, at: seconds)
         }
-    }
-
-    /// Freezes the TV on its current picture and shows `seconds` as the position while the conversion gets there.
-    /// The old stream stays on the player, paused: taking it off would end the AirPlay session on the TV.
-    private func hold(at seconds: Double) {
-        isStarting = true
-        startedAt = seconds
-        readySince = nil
-        player.pause()
-        set(.starting)
+        // A stream that grows from where it started: a short jump stays in what is converted, a long one converts
+        // again from there.
+        guard HLSWindow.Limits().keeps(seconds, playingAt: filmTime) else { return restartSoon(at: seconds, audioTrack: audioTrack) }
+        player.seek(to: CMTime(seconds: streamStart(of: item) + seconds - timeBase, preferredTimescale: 600))
     }
 
     func stop() {
-        pendingRestart?.cancel()
+        pending?.cancel()
         attempt += 1
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
@@ -118,6 +115,51 @@ final class AirPlayVideoPlayback {
         player.replaceCurrentItem(with: nil)
         session?.stop()
         session = nil
+    }
+
+    /// Puts the session's stream on the player; `position` is where a whole-film stream starts playing.
+    private func load(_ session: AirPlayVideoSession, at position: Double?) {
+        let item = AVPlayerItem(url: session.playlist)
+        if let position { item.seek(to: CMTime(seconds: position, preferredTimescale: 600), completionHandler: nil) }
+        player.replaceCurrentItem(with: item)
+        isStarting = false
+        readySince = nil
+        if wantsToPlay { player.play() }
+    }
+
+    /// Once the finger has settled: dragging the bar asks for a position many times a second.
+    private func restartSoon(at seconds: Double, audioTrack: Int32?) {
+        hold(at: seconds)
+        pending?.cancel()
+        pending = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { start(at: seconds, audioTrack: audioTrack) }
+        }
+    }
+
+    private func reloadIfIgnored(_ session: AirPlayVideoSession, at seconds: Double) {
+        pending?.cancel()
+        pending = Task {
+            try? await Task.sleep(for: Self.seekDelay)
+            // Followed: the film is at the target, plus what it played since.
+            guard !Task.isCancelled, session === self.session, !(-2...8).contains(filmTime - seconds) else { return }
+            hold(at: seconds)
+            load(session, at: seconds)
+        }
+    }
+
+    /// Freezes the TV on its current picture and shows `seconds` as the position while the stream gets there.
+    /// The old stream stays on the player, paused: taking it off would end the AirPlay session on the TV.
+    private func hold(at seconds: Double) {
+        isStarting = true
+        heldPosition = seconds
+        readySince = nil
+        player.pause()
+        set(.starting)
+    }
+
+    private func streamStart(of item: AVPlayerItem) -> Double {
+        item.seekableTimeRanges.first?.timeRangeValue.start.seconds ?? 0
     }
 
     private func refresh() {
@@ -133,11 +175,9 @@ final class AirPlayVideoPlayback {
     }
 
     #if DEBUG
-    /// What the Apple player says of the picture, for the engine's debug log.
+    /// What the Apple player says of the stream, for the engine's debug log.
     var debugSummary: String {
-        let size = player.currentItem?.presentationSize ?? .zero
-        let tracks = player.currentItem?.tracks.map { "\($0.assetTrack?.mediaType.rawValue ?? "?"):\($0.isEnabled)" } ?? []
-        return "external \(player.isExternalPlaybackActive) size \(Int(size.width))x\(Int(size.height)) tracks \(tracks) error \(player.currentItem?.error?.localizedDescription ?? "-")"
+        "external \(player.isExternalPlaybackActive) whole film \(session?.isWholeFilm == true) error \(player.currentItem?.error?.localizedDescription ?? "-")"
     }
     #endif
 
