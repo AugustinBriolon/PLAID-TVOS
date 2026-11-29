@@ -52,6 +52,13 @@ struct MobileCastSheet: View {
                         Text("Aucun Chromecast trouvé. Vérifiez qu’il est sur le même Wi-Fi que cet appareil et que Plaid a accès au réseau local (Réglages › Confidentialité › Réseau local). Pendant la lecture, gardez l’iPhone allumé dans Plaid.")
                     }
                 }
+                // No public API starts screen mirroring (ADR 0060): a TV that only speaks AirPlay needs these steps.
+                Section {
+                    Label("Ouvrez le Centre de contrôle, touchez Recopie de l’écran puis votre TV. Le film passe en plein écran sur la TV, l’iPhone garde les commandes.", systemImage: "rectangle.on.rectangle")
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                } header: {
+                    Text("TV AirPlay (Samsung, LG, Apple TV…)")
+                }
             }
             .navigationTitle("Lire sur…")
             .navigationBarTitleDisplayMode(.inline)
