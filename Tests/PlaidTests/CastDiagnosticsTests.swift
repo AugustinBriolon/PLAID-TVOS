@@ -42,6 +42,7 @@ struct CastDiagnosticsTests {
 
     @Test func theExportedFileStartsWithItsHeaderAndIsRedacted() throws {
         let log = diagnostics()
+        log.beginSession()
         log.record(module: "chromecast", level: 0, message: "Media load failed for https://cdn.example/key/a.mkv")
         let text = try String(contentsOf: log.write(header: "Plaid 1.3"), encoding: .utf8)
         #expect(text.hasPrefix("Plaid 1.3\n\n"))
@@ -84,5 +85,16 @@ struct CastDiagnosticsTests {
         let body = report.body(platform: "ios")
         #expect(body["kind"] as? String == "cast")
         #expect(body["lines"] as? [String] == ["a", "b"])
+    }
+
+    @Test func libVLCLinesOutsideACastAreDropped() {
+        let log = diagnostics()
+        log.record(module: "chromecast", level: 0, message: "before the cast")
+        log.beginSession()
+        log.record(module: "chromecast", level: 0, message: "during the cast")
+        _ = log.endSession()
+        log.record(module: "chromecast", level: 0, message: "after the cast")
+        #expect(log.text.contains("during the cast"))
+        #expect(!log.text.contains("before the cast") && !log.text.contains("after the cast"))
     }
 }

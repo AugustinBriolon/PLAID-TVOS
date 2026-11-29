@@ -236,7 +236,6 @@ final class VLCPlayerEngine: NSObject {
     /// Ends the running cast's diagnostic: noted, sent to the server (ADR 0060), libVLC's log detached.
     private func endCastSession(_ reason: String) {
         CastDiagnostics.shared.note("\(reason), phase \(phase)")
-        detachCastLogger()
         var report = Report(kind: .cast, message: "Cast « \(castName ?? "?") » : \(reason), phase \(phase)")
         report.lines = CastDiagnostics.shared.endSession()
         guard report.lines.count > 1 else { return } // already sent: only this closing note is left
@@ -244,18 +243,15 @@ final class VLCPlayerEngine: NSObject {
         Task { try? await AuthService.shared.send(report, platform: "ios") }
     }
 
-    /// libVLC's log reaches `CastDiagnostics` only while a cast runs: a callback per line costs nothing otherwise.
-    @ObservationIgnored private let castLogger = CastLogger()
+    /// One logger for every player, attached at the first cast and never detached: setting `loggers` while libVLC
+    /// stops a cast deadlocked the main thread (watchdog kill, iPad, 2026-11-29). `CastDiagnostics` drops lines
+    /// outside a cast.
+    private static let castLogger = CastLogger()
 
     private func attachCastLogger() {
         let library = player.libraryInstance
-        guard !(library.loggers ?? []).contains(where: { $0 === castLogger }) else { return }
-        library.loggers = (library.loggers ?? []) + [castLogger]
-    }
-
-    private func detachCastLogger() {
-        let library = player.libraryInstance
-        library.loggers = (library.loggers ?? []).filter { $0 !== castLogger }
+        guard !(library.loggers ?? []).contains(where: { $0 === Self.castLogger }) else { return }
+        library.loggers = (library.loggers ?? []) + [Self.castLogger]
     }
     #endif
 

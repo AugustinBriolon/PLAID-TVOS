@@ -22,8 +22,8 @@ public final class CastDiagnostics: @unchecked Sendable {
     private let capacity: Int
     private let lock = NSLock()
     private var lines: [String] = []
-    /// The current cast's lines, sent to the server when it ends (`endSession`).
-    private var session: [String] = []
+    /// The current cast's lines, sent to the server when it ends (`endSession`); nil while nothing is cast.
+    private var session: [String]?
 
     public init(file: URL, capacity: Int = 1500) {
         self.file = file
@@ -47,9 +47,10 @@ public final class CastDiagnostics: @unchecked Sendable {
         }
     }
 
-    /// A line from libVLC, kept only when it says something about the cast.
+    /// A line from libVLC, kept only during a cast and when it says something about it. The logger stays attached
+    /// to libVLC after a cast: detaching it while the player stops froze the app (ADR 0060).
     public func record(module: String, level: Int, message: String) {
-        guard Self.keeps(module: module, level: level) else { return }
+        guard Self.keeps(module: module, level: level), lock.withLock({ session != nil }) else { return }
         append("[\(module)] \(message)")
     }
 
@@ -66,8 +67,8 @@ public final class CastDiagnostics: @unchecked Sendable {
     /// The finished cast's lines, emptied so that a cast is sent once.
     public func endSession() -> [String] {
         lock.withLock {
-            defer { session = [] }
-            return session.map { String($0.prefix(Self.sessionLineLength)) }
+            defer { session = nil }
+            return (session ?? []).map { String($0.prefix(Self.sessionLineLength)) }
         }
     }
 
@@ -87,8 +88,10 @@ public final class CastDiagnostics: @unchecked Sendable {
         lock.withLock {
             lines.append(entry)
             if lines.count > capacity { lines.removeFirst(lines.count - capacity) }
-            session.append(entry)
-            if session.count > Self.sessionCapacity { session.removeFirst(session.count - Self.sessionCapacity) }
+            guard var current = session else { return }
+            current.append(entry)
+            if current.count > Self.sessionCapacity { current.removeFirst(current.count - Self.sessionCapacity) }
+            session = current
         }
     }
 }
