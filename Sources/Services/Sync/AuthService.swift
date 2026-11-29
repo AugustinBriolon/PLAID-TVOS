@@ -291,6 +291,27 @@ public final class AuthService {
         return req
     }
 
+    // MARK: - Extensions (iPhone, ADR 0027 amendment)
+
+    /// The portal's route: the server cleans the URL and applies the plan's extension cap.
+    func addonRequest(manifestURL: String, method: String) throws -> URLRequest {
+        let body = try JSONSerialization.data(withJSONObject: ["manifestUrl": manifestURL])
+        return try authorizedRequest("/api/account/addons", method: method, body: body)
+    }
+
+    /// Adds (`POST`) or removes (`DELETE`) an extension of the account; the server's refusal is thrown as is.
+    public func changeAddon(manifestURL: String, adding: Bool) async throws {
+        let request = try addonRequest(manifestURL: manifestURL, method: adding ? "POST" : "DELETE")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard status == 200 else {
+            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let fallback = adding ? "Ajout impossible (\(status))." : "Suppression impossible (\(status))."
+            throw NSError(domain: "AuthService", code: status,
+                          userInfo: [NSLocalizedDescriptionKey: json?["error"] as? String ?? fallback])
+        }
+    }
+
     /// The Apple TVs of the account this device can hand a title to.
     public func castTargets() async -> [CastTarget] {
         await refreshDevices()

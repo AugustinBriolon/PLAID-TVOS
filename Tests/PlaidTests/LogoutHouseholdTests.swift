@@ -104,6 +104,26 @@ struct LogoutHouseholdTests {
         auth.logout()
     }
 
+    @Test func addingAnExtensionPostsItsURLWithTheAccountToken() throws {
+        let auth = AuthService()
+        auth.setAuthenticated(token: "jwt", email: "a@example.com")
+        defer { auth.logout() }
+
+        let request = try auth.addonRequest(manifestURL: "https://addon.example/manifest.json", method: "POST")
+
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path == "/api/account/addons")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer jwt")
+        let body = try #require(request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: String] })
+        #expect(body == ["manifestUrl": "https://addon.example/manifest.json"])
+    }
+
+    @Test func changingAnExtensionWhileSignedOutIsRefused() {
+        let auth = AuthService()
+        auth.logout()
+        #expect(throws: URLError.self) { try auth.addonRequest(manifestURL: "https://addon.example/manifest.json", method: "DELETE") }
+    }
+
     private func household() throws -> (CloudSyncEngine, ProfileStore, LibraryStore, AuthService) {
         let defaults = makeDefaults()
         let profiles = ProfileStore(defaults: defaults)

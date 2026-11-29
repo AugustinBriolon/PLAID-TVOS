@@ -139,9 +139,15 @@ public final class CloudSyncEngine {
         try? await refreshExtensions(token: auth.token ?? token)
     }
 
-    // MARK: - Extensions (read-only on the Apple TV, ADR 0027)
+    // MARK: - Extensions (read-only on the Apple TV, managed on the portal and the iPhone, ADR 0027)
 
-    /// Mirrors the account's extension list; adding and removing happen on the web portal.
+    /// iPhone: adds or removes an extension of the account, then mirrors the account's list.
+    public func changeExtension(_ manifestURL: String, adding: Bool) async throws {
+        try await auth.changeAddon(manifestURL: manifestURL, adding: adding)
+        if let token = auth.token { try? await refreshExtensions(token: token) }
+    }
+
+    /// Mirrors the account's extension list; adding and removing happen on the web portal or the iPhone.
     public func refreshExtensions(token: String) async throws {
         guard let url = URL(string: "\(auth.apiBaseURL)/api/account") else { throw URLError(.badURL) }
         var req = URLRequest(url: url)

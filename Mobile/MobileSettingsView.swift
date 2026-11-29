@@ -93,7 +93,8 @@ struct MobileSettingsView: View {
             .fullScreenCover(isPresented: $showsPaywall) {
                 MobileSubscriptionPaywallView()
             }
-            .confirmationDialog("Se déconnecter ?", isPresented: $confirmsSignOut, titleVisibility: .visible) {
+            .alert("Se déconnecter ?", isPresented: $confirmsSignOut) {
+                Button("Annuler", role: .cancel) {}
                 Button("Se déconnecter", role: .destructive) {
                     // Token first, so nothing pushes the emptied household to the account.
                     auth.logout()
@@ -183,7 +184,8 @@ private struct MobileAccountSettings: View {
             }
         }
         .task { await auth.refreshDevices() }
-        .confirmationDialog("Supprimer définitivement le compte ?", isPresented: $confirmsDeletion, titleVisibility: .visible) {
+        .alert("Supprimer définitivement le compte ?", isPresented: $confirmsDeletion) {
+            Button("Annuler", role: .cancel) {}
             Button("Supprimer le compte", role: .destructive) {
                 Task {
                     do {
@@ -288,7 +290,13 @@ private struct MobilePlaybackSettings: View {
 private struct MobileExtensionSettings: View {
     @Environment(ExtensionStore.self) private var extensions
     @Environment(AuthService.self) private var auth
+    @Environment(CloudSyncEngine.self) private var syncEngine
     @State private var preferences = AppPreferences.shared
+    @State private var addsExtension = false
+    @State private var newURL = ""
+    @State private var pendingRemoval: String?
+    @State private var isWorking = false
+    @State private var errorMessage: String?
 
     var body: some View {
         List {
@@ -314,15 +322,59 @@ private struct MobileExtensionSettings: View {
                     }
                         // The app tint is white: a switch that is on would be white on white.
                         .tint(Theme.Palette.match)
+                        .swipeActions {
+                            Button("Supprimer", role: .destructive) { pendingRemoval = url }
+                        }
                 }
                 if extensions.urls.isEmpty {
                     Text("Aucune extension sur votre compte pour l’instant.").foregroundStyle(Theme.Palette.textSecondary)
                 }
+                Button(isWorking ? "Enregistrement…" : "Ajouter une extension", systemImage: "plus") {
+                    newURL = ""
+                    addsExtension = true
+                }
+                .disabled(isWorking)
             } header: {
                 Text("Vos extensions")
             } footer: {
-                Text("Ajoutez ou retirez vos extensions depuis votre espace compte sur \(auth.portalHost). Ici, vous les activez ou les masquez pour ce profil.")
+                if let errorMessage {
+                    Text(errorMessage).foregroundStyle(Theme.Palette.danger)
+                } else {
+                    Text("Collez l’adresse du manifest d’une extension. Glissez vers la gauche pour la retirer du compte. L’interrupteur l’active ou la masque pour ce profil.")
+                }
             }
+        }
+        .alert("Ajouter une extension", isPresented: $addsExtension) {
+            TextField("https://…/manifest.json", text: $newURL)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Annuler", role: .cancel) {}
+            Button("Ajouter") { change(newURL.trimmingCharacters(in: .whitespacesAndNewlines), adding: true) }
+                .disabled(newURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } message: {
+            Text("Elle sera disponible sur tous les appareils du compte.")
+        }
+        .alert("Supprimer l’extension ?", isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } })) {
+            Button("Annuler", role: .cancel) {}
+            Button("Supprimer", role: .destructive) {
+                if let url = pendingRemoval { change(url, adding: false) }
+            }
+        } message: {
+            Text("\(pendingRemoval.map(ExtensionStore.displayTitle) ?? "") sera retirée de tous les appareils du compte.")
+        }
+    }
+
+    private func change(_ url: String, adding: Bool) {
+        isWorking = true
+        errorMessage = nil
+        Task {
+            do {
+                try await syncEngine.changeExtension(url, adding: adding)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isWorking = false
         }
     }
 }
