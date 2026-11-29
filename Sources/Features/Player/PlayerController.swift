@@ -192,6 +192,9 @@ final class PlayerController {
         case .failed:
             fallBackToNextCandidate()
         case .opening:
+            // AirPlay video has its own deadline for a stream that never comes; counting its restarts here closed
+            // the player after a few jumps.
+            if engine.isOnAirPlayVideo { break }
             // A link that never opens used to leave the loader up for good.
             switch watchdog.opening() {
             case .giveUp: fallBackToNextCandidate()

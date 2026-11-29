@@ -13,6 +13,22 @@ final class AirPlayVideoConverter: @unchecked Sendable {
         var firstSegment: Int?
     }
 
+    /// libVLC writes the stream's header once it has waited this long (in film time, milliseconds) for every track,
+    /// and leaves out for good one that shows up later ("cannot add a new stream"). The converted sound always shows
+    /// up after the picture: the default 1.5 s lost it whenever it started late. Only an instance option sets it.
+    private static let library: VLCLibrary = {
+        let library = VLCLibrary(options: ["--sout-mux-caching=5000"])
+        #if DEBUG
+        // `PLAID_VLC_LOG=console`: libVLC's log of the conversions, as for the player's own instance.
+        if ProcessInfo.processInfo.environment["PLAID_VLC_LOG"] == "console" {
+            let logger = VLCConsoleLogger()
+            logger.level = .debug
+            library.loggers = [logger]
+        }
+        #endif
+        return library
+    }()
+
     private let store: AirPlayVideoStore
     private let run: Int
     private let pipe: URL
@@ -41,7 +57,7 @@ final class AirPlayVideoConverter: @unchecked Sendable {
         if start > 0 { media.addOption(":start-time=\(String(format: "%.3f", start + (job.firstSegment == nil ? 0 : 0.005)))") }
         // The sound track chosen in the player (libVLC's id); without it libVLC sends the file's default one.
         if let audioTrack = job.audioTrack { media.addOption(":audio-track-id=\(audioTrack)") }
-        let player = VLCMediaPlayer()
+        let player = VLCMediaPlayer(library: Self.library)
         player.media = media
         player.play()
         self.player = player

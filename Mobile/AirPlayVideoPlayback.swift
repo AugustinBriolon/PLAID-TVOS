@@ -25,6 +25,8 @@ final class AirPlayVideoPlayback {
     /// Counts the conversions asked for: one that ends starting after a newer one was asked is dropped.
     private var attempt = 0
     private var readySince: Date?
+    /// The TV took this stream's picture at least once.
+    private var hasBeenExternal = false
     /// A stream was asked for and is not on the player yet: the one still there is the old position.
     private var isStarting = true
     private var pending: Task<Void, Never>?
@@ -124,6 +126,7 @@ final class AirPlayVideoPlayback {
         player.replaceCurrentItem(with: item)
         isStarting = false
         readySince = nil
+        hasBeenExternal = false
         if wantsToPlay { player.play() }
     }
 
@@ -167,8 +170,11 @@ final class AirPlayVideoPlayback {
         guard item.status != .failed else { return set(.failed) }
         guard item.status == .readyToPlay else { return }
         readySince = readySince ?? Date()
+        hasBeenExternal = hasBeenExternal || player.isExternalPlaybackActive
         // A speaker, or a TV that refuses the stream: no picture anywhere, so give the film back to the phone.
-        if !player.isExternalPlaybackActive, Date().timeIntervalSince(readySince ?? Date()) > Self.externalPlaybackDelay {
+        // Only before the TV ever took it: a Samsung TV reports no external playback while paused, and a TV that
+        // really leaves changes the sound route, which the player's view already follows.
+        if !hasBeenExternal, Date().timeIntervalSince(readySince ?? Date()) > Self.externalPlaybackDelay {
             return set(.failed)
         }
         set(wantsToPlay ? .playing : .paused)
