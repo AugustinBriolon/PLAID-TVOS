@@ -55,6 +55,6 @@ public struct HLSWindow: Sendable {
 
     /// Every segment made so far stays listed, as HLS asks of a growing playlist; the old ones are gone from disk.
     public var playlist: String {
-        HLSPlaylist.text(segments: segments, targetDuration: 4, isComplete: isComplete)
+        HLSPlaylist.text(segments: segments, targetDuration: 4, kind: .growing(isComplete: isComplete))
     }
 }

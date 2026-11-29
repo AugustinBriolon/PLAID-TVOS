@@ -60,25 +60,30 @@ public enum HLSPlaylist {
 
     public static func segmentName(_ index: Int) -> String { "segment\(index).m4s" }
 
-    /// - Parameter isComplete: the stream has ended; until then the player keeps asking for more segments.
-    public static func text(segments: [(index: Int, duration: Double)], targetDuration: Double, isComplete: Bool) -> String {
+    public enum Kind: Equatable, Sendable {
+        /// Segments are added as the film is converted; `isComplete` once it has ended.
+        case growing(isComplete: Bool)
+        /// Every segment of the film is listed from the start.
+        case wholeFilm
+    }
+
+    public static func text(segments: [(index: Int, duration: Double)], targetDuration: Double, kind: Kind) -> String {
         let longest = segments.map(\.duration).max() ?? 0
         var lines = [
             "#EXTM3U",
             "#EXT-X-VERSION:7",
             "#EXT-X-TARGETDURATION:\(Int(max(longest, targetDuration).rounded(.up)))",
             "#EXT-X-MEDIA-SEQUENCE:\(segments.first?.index ?? 0)",
-            // A playlist that grows from its first segment: without these a player starts near its end, as if live.
-            "#EXT-X-PLAYLIST-TYPE:EVENT",
-            "#EXT-X-START:TIME-OFFSET=0",
             "#EXT-X-INDEPENDENT-SEGMENTS",
             "#EXT-X-MAP:URI=\"\(headerName)\"",
         ]
+        // A playlist that grows from its first segment: without the start tag a player begins near its end, as if live.
+        lines.insert(contentsOf: kind == .wholeFilm ? ["#EXT-X-PLAYLIST-TYPE:VOD"] : ["#EXT-X-PLAYLIST-TYPE:EVENT", "#EXT-X-START:TIME-OFFSET=0"], at: 4)
         for segment in segments {
-            lines.append("#EXTINF:\(String(format: "%.3f", segment.duration)),")
+            lines.append("#EXTINF:\(String(format: "%.5f", segment.duration)),")
             lines.append(segmentName(segment.index))
         }
-        if isComplete { lines.append("#EXT-X-ENDLIST") }
+        if kind != .growing(isComplete: false) { lines.append("#EXT-X-ENDLIST") }
         return lines.joined(separator: "\n") + "\n"
     }
 }

@@ -105,7 +105,7 @@ struct AirPlayVideoPackagingTests {
     }
 
     @Test func thePlaylistListsTheSegmentsKeptAndEndsOnlyWhenComplete() {
-        let live = HLSPlaylist.text(segments: [(index: 7, duration: 4), (index: 8, duration: 5.5)], targetDuration: 4, isComplete: false)
+        let live = HLSPlaylist.text(segments: [(index: 7, duration: 4), (index: 8, duration: 5.5)], targetDuration: 4, kind: .growing(isComplete: false))
         #expect(live == """
         #EXTM3U
         #EXT-X-VERSION:7
@@ -115,13 +115,13 @@ struct AirPlayVideoPackagingTests {
         #EXT-X-START:TIME-OFFSET=0
         #EXT-X-INDEPENDENT-SEGMENTS
         #EXT-X-MAP:URI="init.mp4"
-        #EXTINF:4.000,
+        #EXTINF:4.00000,
         segment7.m4s
-        #EXTINF:5.500,
+        #EXTINF:5.50000,
         segment8.m4s
 
         """)
-        let complete = HLSPlaylist.text(segments: [(index: 0, duration: 4)], targetDuration: 4, isComplete: true)
+        let complete = HLSPlaylist.text(segments: [(index: 0, duration: 4)], targetDuration: 4, kind: .growing(isComplete: true))
         #expect(complete.hasSuffix("segment0.m4s\n#EXT-X-ENDLIST\n"))
     }
 
