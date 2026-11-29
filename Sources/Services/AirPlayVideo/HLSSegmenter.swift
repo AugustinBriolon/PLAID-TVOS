@@ -1,0 +1,76 @@
+import Foundation
+
+/// Groups the one-frame fragments libVLC writes into HLS segments an AirPlay receiver can start from: each begins
+/// on a keyframe and lasts at least `targetDuration` seconds.
+public struct HLSSegmenter {
+    public struct Segment: Equatable, Sendable {
+        public let index: Int
+        public let data: Data
+        public let duration: Double
+    }
+
+    private let targetDuration: Double
+    private var data = Data()
+    private var index = 0
+    private var start: Double?
+    private var latest: Double?
+    private var frameDuration = 0.0
+
+    public init(targetDuration: Double = 4) {
+        self.targetDuration = targetDuration
+    }
+
+    /// Adds the next fragment and returns the segment it closes, if it opens a new one.
+    public mutating func add(_ fragment: FragmentedMP4Reader.Fragment) -> Segment? {
+        var closed: Segment?
+        if let time = fragment.videoTime {
+            // A millisecond of slack: timestamps are rounded, and a keyframe at 3.9999 s must not wait for the next.
+            if fragment.startsWithKeyframe, let start, time - start >= targetDuration - 0.001 { closed = close(at: time) }
+            if start == nil { start = time }
+            if let latest { frameDuration = time - latest }
+            latest = time
+        }
+        data.append(fragment.data)
+        return closed
+    }
+
+    /// The last segment, once the stream has ended.
+    public mutating func finish() -> Segment? {
+        guard let latest, !data.isEmpty else { return nil }
+        return close(at: latest + frameDuration)
+    }
+
+    private mutating func close(at end: Double) -> Segment {
+        let segment = Segment(index: index, data: data, duration: end - (start ?? end))
+        data = Data()
+        index += 1
+        start = nil
+        return segment
+    }
+}
+
+/// The playlist an Apple player reads: the header, then the segments still kept, oldest first.
+public enum HLSPlaylist {
+    public static let headerName = "init.mp4"
+
+    public static func segmentName(_ index: Int) -> String { "segment\(index).m4s" }
+
+    /// - Parameter isComplete: the stream has ended; until then the player keeps asking for more segments.
+    public static func text(segments: [(index: Int, duration: Double)], targetDuration: Double, isComplete: Bool) -> String {
+        let longest = segments.map(\.duration).max() ?? 0
+        var lines = [
+            "#EXTM3U",
+            "#EXT-X-VERSION:7",
+            "#EXT-X-TARGETDURATION:\(Int(max(longest, targetDuration).rounded(.up)))",
+            "#EXT-X-MEDIA-SEQUENCE:\(segments.first?.index ?? 0)",
+            "#EXT-X-INDEPENDENT-SEGMENTS",
+            "#EXT-X-MAP:URI=\"\(headerName)\"",
+        ]
+        for segment in segments {
+            lines.append("#EXTINF:\(String(format: "%.3f", segment.duration)),")
+            lines.append(segmentName(segment.index))
+        }
+        if isComplete { lines.append("#EXT-X-ENDLIST") }
+        return lines.joined(separator: "\n") + "\n"
+    }
+}

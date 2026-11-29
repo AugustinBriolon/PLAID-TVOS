@@ -1,0 +1,125 @@
+import Foundation
+import Testing
+@testable import Plaid
+
+/// Builds the boxes libVLC writes (one frame per fragment), small enough to read in a test.
+private enum MP4 {
+    static func box(_ type: String, _ payload: Data = Data()) -> Data {
+        bytes(UInt32(payload.count + 8)) + Data(type.utf8) + payload
+    }
+
+    static func bytes(_ value: UInt32) -> Data { withUnsafeBytes(of: value.bigEndian) { Data($0) } }
+    static func bytes(_ value: UInt64) -> Data { withUnsafeBytes(of: value.bigEndian) { Data($0) } }
+
+    /// `ftyp` and a `moov` with a video track (id 1, 1 000 ticks a second, `hev1`) and a sound track (id 2).
+    static var header: Data {
+        box("ftyp", Data("iso5".utf8)) + box("moov", track(1, handler: "vide", entry: "hev1") + track(2, handler: "soun", entry: "mp4a"))
+    }
+
+    private static func track(_ id: UInt32, handler: String, entry: String) -> Data {
+        let trackHeader = box("tkhd", Data(count: 12) + bytes(id))
+        let mediaHeader = box("mdhd", Data(count: 12) + bytes(UInt32(1000)))
+        let handlerBox = box("hdlr", Data(count: 8) + Data(handler.utf8))
+        let samples = box("minf", box("stbl", box("stsd", Data(count: 8) + box(entry))))
+        return box("trak", trackHeader + box("mdia", mediaHeader + handlerBox + samples))
+    }
+
+    /// One frame of `track`, as libVLC writes it: default sample flags in `tfhd`, a keyframe's own in `trun`.
+    static func fragment(track: UInt32 = 1, at milliseconds: UInt64, keyframe: Bool = false, payload: String = "frame") -> Data {
+        let nonSync = bytes(UInt32(0x0101_0000))
+        let trackHeader = box("tfhd", bytes(UInt32(0x02_0038)) + bytes(track) + Data(count: 8) + nonSync)
+        let time = box("tfdt", bytes(UInt32(0x0100_0000)) + bytes(milliseconds))
+        let run = keyframe
+            ? box("trun", bytes(UInt32(0x5)) + bytes(UInt32(1)) + bytes(UInt32(0x70)) + bytes(UInt32(0x0200_0000)))
+            : box("trun", bytes(UInt32(0x1)) + bytes(UInt32(1)) + bytes(UInt32(0x6c)))
+        return box("moof", box("mfhd", Data(count: 8)) + box("traf", trackHeader + time + run)) + box("mdat", Data(payload.utf8))
+    }
+}
+
+struct AirPlayVideoPackagingTests {
+    private func fragments(_ pieces: [FragmentedMP4Reader.Piece]) -> [FragmentedMP4Reader.Fragment] {
+        pieces.compactMap { if case .fragment(let fragment) = $0 { fragment } else { nil } }
+    }
+
+    @Test func theHeaderComesOnceBeforeTheFirstFragmentTaggedForApple() throws {
+        var reader = FragmentedMP4Reader()
+        let pieces = try reader.append(MP4.header + MP4.fragment(at: 0, keyframe: true) + MP4.fragment(at: 40))
+        guard case .header(let header) = pieces.first else { Issue.record("no header first"); return }
+        #expect(header.count == MP4.header.count)
+        #expect(header.range(of: Data("hvc1".utf8)) != nil)
+        #expect(header.range(of: Data("hev1".utf8)) == nil)
+        #expect(pieces.count == 3 && fragments(pieces).count == 2)
+    }
+
+    @Test func aFragmentSaysWhenItsVideoStartsAndWhetherOnAKeyframe() throws {
+        var reader = FragmentedMP4Reader()
+        let stream = MP4.header + MP4.fragment(at: 2000, keyframe: true) + MP4.fragment(at: 2040) + MP4.fragment(track: 2, at: 96_000)
+        let read = fragments(try reader.append(stream))
+        #expect(read.map(\.videoTime) == [2.0, 2.04, nil])
+        #expect(read.map(\.startsWithKeyframe) == [true, false, false])
+        #expect(read[1].data == MP4.fragment(at: 2040))
+    }
+
+    @Test func bytesCutAnywhereGiveTheSamePieces() throws {
+        let stream = MP4.header + MP4.fragment(at: 0, keyframe: true) + MP4.fragment(track: 2, at: 0) + MP4.fragment(at: 40)
+        var whole = FragmentedMP4Reader()
+        let expected = try whole.append(stream)
+        var byByte = FragmentedMP4Reader()
+        let pieces = try stream.flatMap { try byByte.append(Data([$0])) }
+        #expect(pieces == expected)
+    }
+
+    @Test func aBoxSmallerThanItsOwnHeaderIsRefused() {
+        var reader = FragmentedMP4Reader()
+        #expect(throws: FragmentedMP4Reader.MalformedStream.self) {
+            _ = try reader.append(MP4.bytes(UInt32(4)) + Data("moof".utf8))
+        }
+    }
+
+    @Test func aSegmentStartsOnAKeyframeAndLastsAtLeastTheTarget() throws {
+        var reader = FragmentedMP4Reader()
+        var segmenter = HLSSegmenter(targetDuration: 4)
+        // A keyframe every 2 s, a frame every second, sound in between.
+        var stream = MP4.header
+        for second in 0..<10 {
+            stream += MP4.fragment(at: UInt64(second) * 1000, keyframe: second % 2 == 0, payload: "v\(second)")
+            stream += MP4.fragment(track: 2, at: UInt64(second) * 48_000, payload: "a\(second)")
+        }
+        var segments: [HLSSegmenter.Segment] = []
+        for fragment in fragments(try reader.append(stream)) {
+            if let segment = segmenter.add(fragment) { segments.append(segment) }
+        }
+        if let last = segmenter.finish() { segments.append(last) }
+
+        #expect(segments.map(\.index) == [0, 1, 2])
+        #expect(segments.map(\.duration) == [4, 4, 2])
+        #expect(segments[1].data.range(of: Data("v4".utf8)) != nil && segments[1].data.range(of: Data("a7".utf8)) != nil)
+        #expect(segments[0].data.range(of: Data("v4".utf8)) == nil)
+    }
+
+    @Test func aStreamWithoutVideoGivesNoSegment() throws {
+        var reader = FragmentedMP4Reader()
+        var segmenter = HLSSegmenter()
+        let closed = fragments(try reader.append(MP4.header + MP4.fragment(track: 2, at: 0))).compactMap { segmenter.add($0) }
+        #expect(closed.isEmpty && segmenter.finish() == nil)
+    }
+
+    @Test func thePlaylistListsTheSegmentsKeptAndEndsOnlyWhenComplete() {
+        let live = HLSPlaylist.text(segments: [(index: 7, duration: 4), (index: 8, duration: 5.5)], targetDuration: 4, isComplete: false)
+        #expect(live == """
+        #EXTM3U
+        #EXT-X-VERSION:7
+        #EXT-X-TARGETDURATION:6
+        #EXT-X-MEDIA-SEQUENCE:7
+        #EXT-X-INDEPENDENT-SEGMENTS
+        #EXT-X-MAP:URI="init.mp4"
+        #EXTINF:4.000,
+        segment7.m4s
+        #EXTINF:5.500,
+        segment8.m4s
+
+        """)
+        let complete = HLSPlaylist.text(segments: [(index: 0, duration: 4)], targetDuration: 4, isComplete: true)
+        #expect(complete.hasSuffix("segment0.m4s\n#EXT-X-ENDLIST\n"))
+    }
+}
