@@ -197,9 +197,11 @@ struct MobileContinueShelf: View {
                             .buttonStyle(.plain)
                             .contextMenu {
                                 Button("Voir la fiche", systemImage: "info.circle") { openTitle?(entry.item) }
-                                Button("Retirer de Reprendre la lecture", systemImage: "xmark.circle", role: .destructive) {
+                                Button("Retirer", systemImage: "xmark.circle", role: .destructive) {
                                     onRemove?(entry)
                                 }
+                                // The app's white tint painted the icon white beside red text: the system colours both.
+                                .tint(nil)
                             }
                         }
                     }
