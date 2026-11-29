@@ -38,6 +38,7 @@ struct MobileRootView: View {
         }
         #if DEBUG
         .onAppear {
+            AirPlayVideoDebug.runIfAsked()
             // A bare link played at launch (`PLAID_DEBUG_PLAY_URL`), like `-plaidDebugPlayURL` on the Apple TV.
             guard var link = ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAY_URL"] else { return }
             // `documents:name.mp4`: a file copied into the app's Documents folder (`devicectl device copy to`).

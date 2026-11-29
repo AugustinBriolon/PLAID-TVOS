@@ -49,7 +49,7 @@ public struct HLSSegmenter {
     }
 }
 
-/// The playlist an Apple player reads: the header, then the segments still kept, oldest first.
+/// The playlist an Apple player reads: the header, then the segments made so far, oldest first.
 public enum HLSPlaylist {
     public static let headerName = "init.mp4"
 
@@ -63,6 +63,9 @@ public enum HLSPlaylist {
             "#EXT-X-VERSION:7",
             "#EXT-X-TARGETDURATION:\(Int(max(longest, targetDuration).rounded(.up)))",
             "#EXT-X-MEDIA-SEQUENCE:\(segments.first?.index ?? 0)",
+            // A playlist that grows from its first segment: without these a player starts near its end, as if live.
+            "#EXT-X-PLAYLIST-TYPE:EVENT",
+            "#EXT-X-START:TIME-OFFSET=0",
             "#EXT-X-INDEPENDENT-SEGMENTS",
             "#EXT-X-MAP:URI=\"\(headerName)\"",
         ]

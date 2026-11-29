@@ -111,6 +111,8 @@ struct AirPlayVideoPackagingTests {
         #EXT-X-VERSION:7
         #EXT-X-TARGETDURATION:6
         #EXT-X-MEDIA-SEQUENCE:7
+        #EXT-X-PLAYLIST-TYPE:EVENT
+        #EXT-X-START:TIME-OFFSET=0
         #EXT-X-INDEPENDENT-SEGMENTS
         #EXT-X-MAP:URI="init.mp4"
         #EXTINF:4.000,
@@ -121,5 +123,59 @@ struct AirPlayVideoPackagingTests {
         """)
         let complete = HLSPlaylist.text(segments: [(index: 0, duration: 4)], targetDuration: 4, isComplete: true)
         #expect(complete.hasSuffix("segment0.m4s\n#EXT-X-ENDLIST\n"))
+    }
+
+    @Test func theWindowWaitsWhenFarAheadAndDropsWhatIsFarBehind() {
+        var limits = HLSWindow.Limits()
+        (limits.ahead, limits.behind) = (3, 2)
+        var window = HLSWindow(limits: limits)
+        for index in 0..<4 { window.add(index: index, duration: 4) }
+        #expect(!window.hasRoomAhead, "3 segments ready beyond the first, which the TV is still on")
+
+        #expect(window.requested(1).isEmpty)
+        #expect(window.hasRoomAhead)
+        for index in 4..<8 { window.add(index: index, duration: 4) }
+        #expect(window.requested(5) == [0, 1, 2])
+        #expect(window.requested(4).isEmpty, "an older request never brings segments back or drops more")
+        #expect(window.requested(6) == [3])
+    }
+
+    @Test func theWindowKeepsEverySegmentListedAndEndsThePlaylistWhenTheFilmDoes() {
+        var window = HLSWindow()
+        window.add(index: 0, duration: 4)
+        window.add(index: 1, duration: 4)
+        #expect(window.playlist.contains("segment0.m4s") && window.playlist.contains("segment1.m4s"))
+        #expect(!window.playlist.contains("#EXT-X-ENDLIST"))
+        window.finish()
+        #expect(window.playlist.hasSuffix("#EXT-X-ENDLIST\n"))
+    }
+
+    @Test func aRequestHeadGivesItsMethodPathAndRange() {
+        let head = Data("GET /token/segment3.m4s?x=1 HTTP/1.1\r\nHost: 192.168.1.2:5000\r\nrange: bytes=0-99\r\nAccept: */*".utf8)
+        let request = HTTPRequestHead(head)
+        #expect(request?.method == "GET")
+        #expect(request?.path == "/token/segment3.m4s")
+        #expect(request?.range == "bytes=0-99")
+        #expect(HTTPRequestHead(Data("GET /a HTTP/1.1".utf8))?.range == nil)
+        #expect(HTTPRequestHead(Data("nonsense".utf8)) == nil)
+    }
+
+    @Test func aRangeHeaderGivesTheBytesToSend() {
+        #expect(HTTPResponseHead.byteRange("bytes=0-99", size: 1000) == 0..<100)
+        #expect(HTTPResponseHead.byteRange("bytes=900-", size: 1000) == 900..<1000)
+        #expect(HTTPResponseHead.byteRange("bytes=-100", size: 1000) == 900..<1000)
+        #expect(HTTPResponseHead.byteRange("bytes=990-2000", size: 1000) == 990..<1000)
+        #expect(HTTPResponseHead.byteRange(nil, size: 1000) == nil)
+        #expect(HTTPResponseHead.byteRange("bytes=1000-", size: 1000) == nil)
+        #expect(HTTPResponseHead.byteRange("lines=1-2", size: 1000) == nil)
+    }
+
+    @Test func aPartialAnswerSaysWhichBytesOfHowMany() {
+        let partial = String(decoding: HTTPResponseHead.found(contentType: "video/mp4", size: 1000, range: 0..<100), as: UTF8.self)
+        #expect(partial.hasPrefix("HTTP/1.1 206 Partial Content\r\n"))
+        #expect(partial.contains("Content-Length: 100\r\n") && partial.contains("Content-Range: bytes 0-99/1000\r\n"))
+        #expect(partial.hasSuffix("\r\n\r\n"))
+        let whole = String(decoding: HTTPResponseHead.found(contentType: "video/mp4", size: 1000, range: nil), as: UTF8.self)
+        #expect(whole.hasPrefix("HTTP/1.1 200 OK\r\n") && whole.contains("Content-Length: 1000\r\n"))
     }
 }

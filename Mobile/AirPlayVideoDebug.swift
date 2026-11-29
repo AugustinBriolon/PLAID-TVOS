@@ -1,0 +1,59 @@
+#if DEBUG
+import AVKit
+import UIKit
+
+/// `PLAID_DEBUG_AIRPLAY_VIDEO=documents:film.mkv` (or a link): converts that film at launch and plays the result in
+/// the system player, whose AirPlay button sends it to a TV. Prints what the player does every 2 seconds.
+@MainActor
+enum AirPlayVideoDebug {
+    private static var session: AirPlayVideoSession?
+    private static var hasRun = false
+
+    static func runIfAsked() {
+        guard !hasRun, var link = ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO"] else { return }
+        hasRun = true // the root view appears more than once
+        if link.hasPrefix("documents:"), let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            link = documents.appendingPathComponent(String(link.dropFirst("documents:".count))).absoluteString
+        }
+        guard let source = URL(string: link) else { return }
+        Task {
+            do {
+                let started = Date()
+                let session = try await AirPlayVideoSession.start(source: source, at: 0)
+                self.session = session
+                log("ready in \(String(format: "%.1f", Date().timeIntervalSince(started))) s: \(session.playlist)")
+                let player = AVPlayer(url: session.playlist)
+                present(player)
+                // `PLAID_DEBUG_AIRPLAY_VIDEO_STOP=40`: ends the session after that many seconds, to check it lets go.
+                if let delay = Double(ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_STOP"] ?? "") {
+                    try? await Task.sleep(for: .seconds(delay))
+                    player.replaceCurrentItem(with: nil)
+                    session.stop()
+                    self.session = nil
+                    log("stopped")
+                }
+            } catch {
+                log("failed: \(error)")
+            }
+        }
+    }
+
+    private static func present(_ player: AVPlayer) {
+        let controller = AVPlayerViewController()
+        controller.player = player
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        scene?.keyWindow?.rootViewController?.present(controller, animated: false) { player.play() }
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                let item = player.currentItem
+                let disk = (try? FileManager.default.subpathsOfDirectory(atPath: FileManager.default.temporaryDirectory.path))?.filter { $0.hasSuffix(".m4s") }.count ?? -1
+                log("status \(item?.status.rawValue ?? -1) time \(String(format: "%.1f", player.currentTime().seconds)) external \(player.isExternalPlaybackActive) segments on disk \(disk) error \(item?.error?.localizedDescription ?? "-")")
+            }
+        }
+    }
+
+    private static func log(_ line: String) {
+        FileHandle.standardError.write(Data("AIRPLAYVIDEO \(line)\n".utf8))
+    }
+}
+#endif
