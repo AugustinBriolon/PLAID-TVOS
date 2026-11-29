@@ -31,6 +31,13 @@ Accepted. Needs migration `0014_sign_out_reason_and_pairing_secret.sql` before t
   - codes dead for more than an hour are deleted when a new code is asked, and a number in use is drawn again;
   - numbers come from `crypto.getRandomValues`.
 
+- Amended 2026-11-29 (owner's request): an Apple TV signed out from the account on 2026-11-26 kept showing every
+  profile, « Reprendre » and « Ma liste » as they were, unsynced, after « Continuer sans compte ». A device the account
+  signed out now starts from a blank guest profile when it continues without an account
+  (`CloudSyncEngine.continueWithoutAccount`, the same reset as signing out); signing in again still merges and restores
+  what the account holds. Only what was done on that device after the sign-out is lost. The flag is kept across
+  launches. A device that never had an account keeps its profiles.
+
 ## Consequences
 
 - Builds published before this change pair with the code alone: for them only the rate limit applies. The secret
