@@ -31,6 +31,12 @@ Accepted. Supersedes [ADR 0005](0005-pin-protected-local-config-server.md).
   The Worker answers `/support/` and `/privacy/` with a trailing slash, the form used in the App Store listing.
 - The `workers.dev` host keeps working for builds already installed; it is no longer used by new builds.
 
+- Amended 2026-11-29 (owner's request): the iPhone app adds and removes the account's extensions too, in Réglages ›
+  Extensions (a URL field, swipe to delete). It calls the portal's routes (`POST`/`DELETE /api/account/addons`) with
+  the session token, so the server still cleans URLs and caps them per plan, then mirrors the list as before. The Apple
+  TV stays read-only. App Review risk (5.2.3): a field to add stream sources inside the app is more exposed than a list
+  configured on the web; decide before the next App Store submission whether it ships there or stays in TestFlight.
+
 ## Consequences
 
 - One place to add, remove and cap extensions; removals reach every Apple TV, including on the Free plan.
