@@ -699,8 +699,15 @@ public final class CloudSyncEngine {
 
     // MARK: - Logout
 
+    /// « Continuer sans compte »: a device the account signed out starts again from a blank guest profile, as the
+    /// owner asked (ADR 0066 amendment); a device that never had an account keeps its profiles.
+    public func continueWithoutAccount() {
+        if auth.wasSignedOutRemotely, !auth.isAuthenticated { clearLocalHousehold() }
+        auth.dismissWelcome()
+    }
+
     /// Intentional sign-out / account deletion: drop synced household data so the next login starts clean.
-    /// Remote revoke keeps local data on purpose — do not call this from `handleRevokedSession`.
+    /// A remote revoke keeps local data until the welcome screen's choice (`continueWithoutAccount`).
     public func clearLocalHousehold() {
         debounceTask?.cancel()
         debounceTask = nil

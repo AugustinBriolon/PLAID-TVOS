@@ -42,4 +42,40 @@ struct LogoutHouseholdTests {
         #expect(engine.lastSyncDate == nil)
         #expect(defaults.object(forKey: "plaid.lastSyncDate") == nil)
     }
+
+    @Test func continuingWithoutAccountAfterARevokeStartsFromABlankProfile() throws {
+        let (engine, profiles, library, auth) = try household()
+        auth.handleRevokedSession()
+
+        engine.continueWithoutAccount()
+
+        #expect(profiles.profiles.map(\.name) == ["Profil 1"])
+        #expect(library.myList.isEmpty)
+        #expect(!auth.wasSignedOutRemotely)
+        #expect(!auth.showsWelcome)
+    }
+
+    @Test func continuingWithoutAccountWithoutARevokeKeepsTheProfiles() throws {
+        let (engine, profiles, library, auth) = try household()
+        auth.dismissWelcome() // never signed out by an account
+
+        engine.continueWithoutAccount()
+
+        #expect(profiles.profiles.map(\.name).contains("Léa"))
+        #expect(!library.myList.isEmpty)
+    }
+
+    private func household() throws -> (CloudSyncEngine, ProfileStore, LibraryStore, AuthService) {
+        let defaults = makeDefaults()
+        let profiles = ProfileStore(defaults: defaults)
+        profiles.plan = .ultra
+        _ = try profiles.create(name: "Léa")
+        let library = LibraryStore(profileID: profiles.activeID, defaults: defaults)
+        library.toggleMyList(movie("tt1"))
+        let extensions = ExtensionStore(storage: InMemorySecretStorage([]), profileStorage: InMemorySecretStorage())
+        let auth = AuthService()
+        let engine = CloudSyncEngine(auth: auth, profiles: profiles, library: library, extensions: extensions,
+                                     defaults: defaults)
+        return (engine, profiles, library, auth)
+    }
 }

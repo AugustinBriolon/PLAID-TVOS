@@ -28,8 +28,8 @@ struct MobileRootView: View {
             MobilePlayerView()
         }
         // First launch, signed out: the sign-in page, which "Plus tard" dismisses for good (as on the Apple TV).
-        .fullScreenCover(isPresented: Binding(get: { auth.showsWelcome }, set: { if !$0 { auth.dismissWelcome() } })) {
-            MobileSignInView(dismissTitle: "Plus tard") { auth.dismissWelcome() }
+        .fullScreenCover(isPresented: Binding(get: { auth.showsWelcome }, set: { if !$0 { syncEngine.continueWithoutAccount() } })) {
+            MobileSignInView(dismissTitle: "Plus tard") { syncEngine.continueWithoutAccount() }
         }
         .fullScreenCover(isPresented: $showsProfiles) {
             MobileProfilesView {

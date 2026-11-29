@@ -119,8 +119,11 @@ public final class AuthService {
 
     /// "Continuer sans compte" was chosen: the welcome screen stops offering to sign in at launch.
     public private(set) var welcomeDismissed: Bool
-    /// This device was signed out from the account (web device list): the welcome screen says so.
-    public private(set) var wasSignedOutRemotely = false
+    /// This device was signed out from the account (web device list): the welcome screen says so, and continuing
+    /// without an account starts from a blank profile. Kept across launches, or a relaunch would keep stale data.
+    public private(set) var wasSignedOutRemotely = false {
+        didSet { UserDefaults.standard.set(wasSignedOutRemotely, forKey: Self.signedOutRemotelyKey) }
+    }
     /// Why, when the server says (ADR 0066): pushed out by the plan's device limit, or removed from the device list.
     public private(set) var signOutReason: SignOutReason?
     /// Screens this sign-in pushed out of the plan's device limit; the apps say so once, then empty it.
@@ -144,6 +147,7 @@ public final class AuthService {
 
     public init() {
         self.welcomeDismissed = UserDefaults.standard.bool(forKey: Self.welcomeDismissedKey)
+        self.wasSignedOutRemotely = UserDefaults.standard.bool(forKey: Self.signedOutRemotelyKey)
         self.token = loadFromKeychain(key: "jwt-token")
         self.accountEmail = loadFromKeychain(key: "account-email")
         #if DEBUG
@@ -156,6 +160,7 @@ public final class AuthService {
     }
 
     private static let welcomeDismissedKey = "plaid.welcomeDismissed"
+    private static let signedOutRemotelyKey = "plaid.signedOutRemotely"
 
     public func dismissWelcome() {
         welcomeDismissed = true
@@ -163,8 +168,9 @@ public final class AuthService {
         UserDefaults.standard.set(true, forKey: Self.welcomeDismissedKey)
     }
 
-    /// The account rejected this device's token. Local profiles and history stay; only the link to the
-    /// account goes, and the welcome screen offers to sign in again.
+    /// The account rejected this device's token. Local profiles and history stay until the welcome screen's
+    /// choice: signing in again merges them, continuing without an account clears them
+    /// (`CloudSyncEngine.continueWithoutAccount`).
     public func handleRevokedSession(reason: SignOutReason? = nil) {
         signOutReason = reason
         clearCredentials()

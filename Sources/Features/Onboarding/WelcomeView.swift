@@ -5,6 +5,7 @@ import SwiftUI
 /// out from the account's device list, and says so.
 struct WelcomeView: View {
     @Environment(AuthService.self) private var auth
+    @Environment(CloudSyncEngine.self) private var syncEngine
     @State private var isPairing = false
     @FocusState private var signInFocused: Bool
 
@@ -34,7 +35,7 @@ struct WelcomeView: View {
                 Button("Se connecter", systemImage: "person.crop.circle") { isPairing = true }
                     .buttonStyle(PillButtonStyle(kind: .primary))
                     .focused($signInFocused)
-                Button("Continuer sans compte") { auth.dismissWelcome() }
+                Button("Continuer sans compte") { syncEngine.continueWithoutAccount() }
                     .buttonStyle(PillButtonStyle())
             }
             .focusSection()

@@ -91,7 +91,7 @@ struct RootView: View {
                 .fullScreenCover(isPresented: Binding(
                     get: { auth.showsWelcome },
                     // Menu on the welcome screen means "not now", like "Continuer sans compte".
-                    set: { if !$0 && !auth.isAuthenticated { auth.dismissWelcome() } }
+                    set: { if !$0 && !auth.isAuthenticated { syncEngine.continueWithoutAccount() } }
                 )) {
                     WelcomeView()
                 }
