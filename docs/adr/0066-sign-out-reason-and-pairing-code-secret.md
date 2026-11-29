@@ -38,6 +38,12 @@ Accepted. Needs migration `0014_sign_out_reason_and_pairing_secret.sql` before t
   what the account holds. Only what was done on that device after the sign-out is lost. The flag is kept across
   launches. A device that never had an account keeps its profiles.
 
+- Amended again 2026-11-29: an iPhone signed out from the web, then signed in to another account, kept and merged the
+  first account's profiles and progress into the new one. The account that signed the device out is now remembered
+  (Keychain) until the next sign-in; signing in to another account first clears the household
+  (`AuthService.willSignInToAnotherAccount` → `CloudSyncEngine.clearLocalHousehold`). The same account still merges
+  and restores. « Se déconnecter » moved from Réglages › Compte to the main Réglages page on iPhone.
+
 ## Consequences
 
 - Builds published before this change pair with the code alone: for them only the rate limit applies. The secret
