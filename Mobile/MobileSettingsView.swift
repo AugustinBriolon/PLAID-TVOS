@@ -6,9 +6,11 @@ struct MobileSettingsView: View {
     @Environment(ProfileStore.self) private var profiles
     @Environment(ExtensionStore.self) private var extensions
     @Environment(DownloadStore.self) private var downloads
+    @Environment(CloudSyncEngine.self) private var syncEngine
     @Environment(\.dismiss) private var dismiss
     @State private var showsProfiles = false
     @State private var showsPaywall = false
+    @State private var confirmsSignOut = false
 
     var body: some View {
         NavigationStack {
@@ -73,6 +75,12 @@ struct MobileSettingsView: View {
                         Label("Proposer une idée", systemImage: "lightbulb")
                     }
                 }
+                Section {
+                    Button("Se déconnecter", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                        confirmsSignOut = true
+                    }
+                    .foregroundStyle(Theme.Palette.danger)
+                }
             }
             .navigationTitle("Réglages")
             .toolbar {
@@ -84,6 +92,15 @@ struct MobileSettingsView: View {
             }
             .fullScreenCover(isPresented: $showsPaywall) {
                 MobileSubscriptionPaywallView()
+            }
+            .confirmationDialog("Se déconnecter ?", isPresented: $confirmsSignOut, titleVisibility: .visible) {
+                Button("Se déconnecter", role: .destructive) {
+                    // Token first, so nothing pushes the emptied household to the account.
+                    auth.logout()
+                    syncEngine.clearLocalHousehold()
+                }
+            } message: {
+                Text("Les profils, Ma liste et la progression de cet appareil seront retirés. Ils restent sur votre compte.")
             }
         }
     }
@@ -113,7 +130,6 @@ struct MobileSettingsView: View {
 private struct MobileAccountSettings: View {
     @Environment(AuthService.self) private var auth
     @Environment(CloudSyncEngine.self) private var syncEngine
-    @State private var confirmsSignOut = false
     @State private var confirmsDeletion = false
     @State private var errorMessage: String?
 
@@ -160,7 +176,6 @@ private struct MobileAccountSettings: View {
                 Text("Pour déconnecter un appareil, ouvrez votre espace en ligne sur \(auth.portalHost).")
             }
             Section {
-                Button("Se déconnecter") { confirmsSignOut = true }
                 Button("Supprimer le compte", role: .destructive) { confirmsDeletion = true }
                     .foregroundStyle(Theme.Palette.danger)
             } footer: {
@@ -168,15 +183,6 @@ private struct MobileAccountSettings: View {
             }
         }
         .task { await auth.refreshDevices() }
-        .confirmationDialog("Se déconnecter ?", isPresented: $confirmsSignOut, titleVisibility: .visible) {
-            Button("Se déconnecter", role: .destructive) {
-                // Token first, so nothing pushes the emptied household to the account.
-                auth.logout()
-                syncEngine.clearLocalHousehold()
-            }
-        } message: {
-            Text("Les profils, Ma liste et la progression de cet appareil seront retirés. Ils restent sur votre compte.")
-        }
         .confirmationDialog("Supprimer définitivement le compte ?", isPresented: $confirmsDeletion, titleVisibility: .visible) {
             Button("Supprimer le compte", role: .destructive) {
                 Task {
