@@ -15,6 +15,7 @@ public struct HLSSegmenter {
     private var start: Double?
     private var latest: Double?
     private var frameDuration = 0.0
+    private var hasStarted = false
 
     public init(targetDuration: Double = 4) {
         self.targetDuration = targetDuration
@@ -22,6 +23,10 @@ public struct HLSSegmenter {
 
     /// Adds the next fragment and returns the segment it closes, if it opens a new one.
     public mutating func add(_ fragment: FragmentedMP4Reader.Fragment) -> Segment? {
+        // A conversion that starts mid-film may open on sound or on a frame no decoder can start from: the stream
+        // begins at its first keyframe, as the playlist promises (a TV showed no picture until the next one).
+        guard hasStarted || (fragment.videoTime != nil && fragment.startsWithKeyframe) else { return nil }
+        hasStarted = true
         var closed: Segment?
         if let time = fragment.videoTime {
             // A millisecond of slack: timestamps are rounded, and a keyframe at 3.9999 s must not wait for the next.

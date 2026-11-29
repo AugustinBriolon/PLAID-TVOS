@@ -186,4 +186,18 @@ struct AirPlayVideoPackagingTests {
         #expect(limits.keeps(1116, playingAt: 1000) && !limits.keeps(1117, playingAt: 1000))
         #expect(limits.keeps(944, playingAt: 1000) && !limits.keeps(943, playingAt: 1000))
     }
+
+    @Test func theStreamBeginsAtItsFirstKeyframe() throws {
+        var reader = FragmentedMP4Reader()
+        var segmenter = HLSSegmenter(targetDuration: 4)
+        var stream = MP4.header + MP4.fragment(track: 2, at: 0, payload: "early sound") + MP4.fragment(at: 500, payload: "orphan frame")
+        stream += MP4.fragment(at: 1000, keyframe: true, payload: "first keyframe") + MP4.fragment(at: 2000, payload: "next frame")
+        for fragment in fragments(try reader.append(stream)) { _ = segmenter.add(fragment) }
+        let last = segmenter.finish()
+        let segment = try #require(last)
+        #expect(segment.data.range(of: Data("early sound".utf8)) == nil)
+        #expect(segment.data.range(of: Data("orphan frame".utf8)) == nil)
+        #expect(segment.data.range(of: Data("first keyframe".utf8)) != nil)
+        #expect(segment.duration == 2)
+    }
 }

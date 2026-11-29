@@ -20,6 +20,9 @@ final class AirPlayVideoPlayback {
     /// Counts the conversions asked for: one that ends starting after a newer one was asked is dropped.
     private var attempt = 0
     private var readySince: Date?
+    /// A conversion was asked for and its stream is not on the player yet: the one still there is the old position.
+    private var isStarting = true
+    private var pendingRestart: Task<Void, Never>?
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
 
@@ -41,7 +44,7 @@ final class AirPlayVideoPlayback {
 
     /// Where the film is, in seconds from its start.
     var filmTime: Double {
-        guard let item = player.currentItem, item.status == .readyToPlay else { return startedAt }
+        guard !isStarting, let item = player.currentItem, item.status == .readyToPlay else { return startedAt }
         let start = item.seekableTimeRanges.first?.timeRangeValue.start.seconds ?? 0
         let elapsed = player.currentTime().seconds - start
         return startedAt + (elapsed.isFinite ? max(elapsed, 0) : 0)
@@ -49,11 +52,10 @@ final class AirPlayVideoPlayback {
 
     /// Converts from `seconds` with that sound track and plays the result; replaces a conversion under way.
     func start(at seconds: Double, audioTrack: Int32?) {
+        pendingRestart?.cancel()
+        hold(at: seconds)
         attempt += 1
         let mine = attempt
-        startedAt = seconds
-        readySince = nil
-        set(.starting)
         session?.stop()
         session = nil
         Task {
@@ -62,6 +64,7 @@ final class AirPlayVideoPlayback {
                 guard mine == attempt else { return started.stop() }
                 session = started
                 player.replaceCurrentItem(with: AVPlayerItem(url: started.playlist))
+                isStarting = false
                 if wantsToPlay { player.play() }
             } catch {
                 if mine == attempt { set(.failed) }
@@ -81,16 +84,33 @@ final class AirPlayVideoPlayback {
         refresh()
     }
 
-    /// A short jump stays in what is already converted; a long one converts again from there.
+    /// A short jump stays in what is already converted; a long one converts again from there, once the finger has
+    /// settled: dragging the bar asks for a position many times a second.
     func seek(to seconds: Double, audioTrack: Int32?) {
-        guard HLSWindow.Limits().keeps(seconds, playingAt: filmTime), let item = player.currentItem, item.status == .readyToPlay else {
-            return start(at: seconds, audioTrack: audioTrack)
+        if !isStarting, HLSWindow.Limits().keeps(seconds, playingAt: filmTime), let item = player.currentItem, item.status == .readyToPlay {
+            let start = item.seekableTimeRanges.first?.timeRangeValue.start.seconds ?? 0
+            return player.seek(to: CMTime(seconds: start + seconds - startedAt, preferredTimescale: 600))
         }
-        let start = item.seekableTimeRanges.first?.timeRangeValue.start.seconds ?? 0
-        player.seek(to: CMTime(seconds: start + seconds - startedAt, preferredTimescale: 600))
+        hold(at: seconds)
+        pendingRestart?.cancel()
+        pendingRestart = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { start(at: seconds, audioTrack: audioTrack) }
+        }
+    }
+
+    /// Freezes the TV on its current picture and shows `seconds` as the position while the conversion gets there.
+    /// The old stream stays on the player, paused: taking it off would end the AirPlay session on the TV.
+    private func hold(at seconds: Double) {
+        isStarting = true
+        startedAt = seconds
+        readySince = nil
+        player.pause()
+        set(.starting)
     }
 
     func stop() {
+        pendingRestart?.cancel()
         attempt += 1
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
@@ -101,7 +121,7 @@ final class AirPlayVideoPlayback {
     }
 
     private func refresh() {
-        guard state != .ended, state != .failed, let item = player.currentItem else { return }
+        guard !isStarting, state != .ended, state != .failed, let item = player.currentItem else { return }
         guard item.status != .failed else { return set(.failed) }
         guard item.status == .readyToPlay else { return }
         readySince = readySince ?? Date()
