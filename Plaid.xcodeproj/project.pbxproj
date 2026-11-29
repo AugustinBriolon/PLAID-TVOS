@@ -209,6 +209,7 @@
 		A771AD97650BA86B0F310838 /* DiscoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A84745752B4BD5CF91A3CDFA /* DiscoveryTests.swift */; };
 		A8CADD3E0154DD55A38D841E /* Artwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C09B5ED2AA526B436CB57D5 /* Artwork.swift */; };
 		A995C24CA7FD3B135BFDA87C /* LoadState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A237B4DA1BD514536EFA540B /* LoadState.swift */; };
+		AB37A9AB46708151594DCCC4 /* AirPlayVideoPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = B184BC431C99EF4F6819AB1F /* AirPlayVideoPlayback.swift */; };
 		AB749A072F46C4D4E184FCBE /* Profile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3378D82BF2454542C33043FE /* Profile.swift */; };
 		AC6D297B48CFCAA0A2FFAD95 /* StreamsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11F0957DBB491E031238E2D /* StreamsViewModel.swift */; };
 		ACEC258C668FA499EAE06FC5 /* LocalMediaServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F35CF517CAA2B1B277A94B7 /* LocalMediaServer.swift */; };
@@ -498,6 +499,7 @@
 		AF50623EBDC5D0A9E0CCAC74 /* HTTPMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPMessage.swift; sourceTree = "<group>"; };
 		AF7D39EB1D2A2808735603CE /* ProfileGridLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileGridLayout.swift; sourceTree = "<group>"; };
 		B08E738659B26E283763A5A8 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		B184BC431C99EF4F6819AB1F /* AirPlayVideoPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirPlayVideoPlayback.swift; sourceTree = "<group>"; };
 		B47BF01C21526EA4743B872F /* Cards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cards.swift; sourceTree = "<group>"; };
 		B6F66607B801A62947EF3309 /* NavigationRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationRouter.swift; sourceTree = "<group>"; };
 		B7281FDC174AD79ACF199AD2 /* ExternalDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalDisplay.swift; sourceTree = "<group>"; };
@@ -867,6 +869,7 @@
 			children = (
 				7BD0DA67F13AE5C2C2A43731 /* AirPlayVideoConverter.swift */,
 				D6634AFC2B437631B93DAE25 /* AirPlayVideoDebug.swift */,
+				B184BC431C99EF4F6819AB1F /* AirPlayVideoPlayback.swift */,
 				E3E8127DF62BA1DE889F462D /* AirPlayVideoSession.swift */,
 				3039B125D5B8904CF714C4C1 /* AirPlayVideoStore.swift */,
 				2061482762E645B8F8A31AD9 /* ChromecastFinder.swift */,
@@ -1371,6 +1374,7 @@
 			files = (
 				D16D44C9E89206AE4BB8D548 /* AirPlayVideoConverter.swift in Sources */,
 				63D7215448385E413D30846B /* AirPlayVideoDebug.swift in Sources */,
+				AB37A9AB46708151594DCCC4 /* AirPlayVideoPlayback.swift in Sources */,
 				D1ED9C18508C17845F138705 /* AirPlayVideoSession.swift in Sources */,
 				3A7EB6C59FCBBE4AF941A983 /* AirPlayVideoStore.swift in Sources */,
 				FDDA2E60A8FE0D30533FB219 /* AppGroup.swift in Sources */,

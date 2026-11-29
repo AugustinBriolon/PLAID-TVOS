@@ -178,4 +178,12 @@ struct AirPlayVideoPackagingTests {
         let whole = String(decoding: HTTPResponseHead.found(contentType: "video/mp4", size: 1000, range: nil), as: UTF8.self)
         #expect(whole.hasPrefix("HTTP/1.1 200 OK\r\n") && whole.contains("Content-Length: 1000\r\n"))
     }
+
+    @Test func aShortJumpStaysInWhatIsKeptAndALongOneDoesNot() {
+        let limits = HLSWindow.Limits() // 30 segments ahead, 15 behind, 4 s each
+        #expect(limits.keeps(1010, playingAt: 1000))
+        #expect(limits.keeps(990, playingAt: 1000))
+        #expect(limits.keeps(1116, playingAt: 1000) && !limits.keeps(1117, playingAt: 1000))
+        #expect(limits.keeps(944, playingAt: 1000) && !limits.keeps(943, playingAt: 1000))
+    }
 }

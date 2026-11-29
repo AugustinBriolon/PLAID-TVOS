@@ -90,6 +90,7 @@ struct MobilePlayerView: View {
             let controller = controller ?? PlayerController(playback: playback)
             self.controller = controller
             externalDisplay.video = controller.engine.videoView
+            controller.engine.prefersAirPlayVideo = externalDisplay.soundName != nil
             if nowPlaying == nil { nowPlaying = NowPlaying(controller: controller) }
             controller.load(session)
             interact()
@@ -104,6 +105,7 @@ struct MobilePlayerView: View {
         // iOS runs the lock screen's clock from the rate: a refresh on each change and every 5 s keeps it right.
         .onChange(of: controller?.engine.phase) { nowPlaying?.update() }
         .onChange(of: airPlayOpen) { _, open in if !open { interact() } }
+        .onChange(of: externalDisplay.soundName) { _, name in controller?.engine.prefersAirPlayVideo = name != nil }
         .onChange(of: Int((controller?.engine.currentTime ?? 0) / 5)) { nowPlaying?.update() }
         .onDisappear {
             nowPlaying?.end()
@@ -120,7 +122,8 @@ struct MobilePlayerView: View {
             MobileVideoSurface(video: controller.engine.videoView, isOnTV: externalDisplay.isActive)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
-            if let castName = controller.engine.castName ?? externalDisplay.screenName {
+            let airPlayScreen = controller.engine.isOnAirPlayVideo ? externalDisplay.soundName : nil
+            if let castName = controller.engine.castName ?? externalDisplay.screenName ?? airPlayScreen {
                 Label("Lecture sur \(castName)", systemImage: "tv")
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Theme.Palette.textSecondary)

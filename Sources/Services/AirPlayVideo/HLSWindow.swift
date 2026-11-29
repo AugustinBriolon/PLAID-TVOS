@@ -10,6 +10,14 @@ public struct HLSWindow: Sendable {
         public var behind = 15
 
         public init() {}
+
+        /// Whether a jump to `target` stays inside what is kept around `playhead` (both in seconds), with a segment
+        /// of margin on each side; outside, the film is converted again from the target.
+        public func keeps(_ target: Double, playingAt playhead: Double, segmentDuration: Double = 4) -> Bool {
+            let back = Double(behind - 1) * segmentDuration
+            let forward = Double(ahead - 1) * segmentDuration
+            return target >= playhead - back && target <= playhead + forward
+        }
     }
 
     private let limits: Limits

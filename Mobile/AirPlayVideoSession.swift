@@ -9,19 +9,37 @@ final class AirPlayVideoSession {
     private let server: LocalMediaServer
     private let converter: AirPlayVideoConverter
 
+    struct ConversionTimedOut: Error {}
+
+    /// A film libVLC cannot rewrap (VC-1) or a dead link never gives a first segment.
+    private static let firstSegmentTimeout: Duration = .seconds(20)
+
     /// Starts converting `source` from `seconds` and returns once the first segment can be played.
-    static func start(source: URL, at seconds: Double) async throws -> AirPlayVideoSession {
+    static func start(source: URL, at seconds: Double, audioTrack: Int32? = nil) async throws -> AirPlayVideoSession {
         let store = try AirPlayVideoStore()
         let root = "/\(UUID().uuidString)/"
         let server = try LocalMediaServer(root: root) { [store] name in store.answer(for: name) }
         let port = try await server.start()
         let converter = AirPlayVideoConverter(store: store)
         let (ready, isReady) = AsyncStream.makeStream(of: Void.self)
-        try converter.start(source: source, at: seconds) { isReady.yield() }
-        var iterator = ready.makeAsyncIterator()
-        await iterator.next()
+        try converter.start(source: source, at: seconds, audioTrack: audioTrack) { isReady.yield() }
         let address = "http://\(Self.wifiAddress() ?? "127.0.0.1"):\(port)\(root)\(AirPlayVideoStore.playlistName)"
-        return AirPlayVideoSession(playlist: URL(string: address)!, store: store, server: server, converter: converter)
+        let session = AirPlayVideoSession(playlist: URL(string: address)!, store: store, server: server, converter: converter)
+        do {
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                group.addTask { for await _ in ready { return } }
+                group.addTask {
+                    try await Task.sleep(for: firstSegmentTimeout)
+                    throw ConversionTimedOut()
+                }
+                try await group.next()
+                group.cancelAll()
+            }
+        } catch {
+            session.stop()
+            throw error
+        }
+        return session
     }
 
     private init(playlist: URL, store: AirPlayVideoStore, server: LocalMediaServer, converter: AirPlayVideoConverter) {

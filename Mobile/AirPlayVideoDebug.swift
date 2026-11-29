@@ -19,7 +19,9 @@ enum AirPlayVideoDebug {
         Task {
             do {
                 let started = Date()
-                let session = try await AirPlayVideoSession.start(source: source, at: 0)
+                // `PLAID_DEBUG_AIRPLAY_VIDEO_AT=69`: converts from that second, as a jump or a hand-over mid-film does.
+                let start = Double(ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_AT"] ?? "") ?? 0
+                let session = try await AirPlayVideoSession.start(source: source, at: start)
                 self.session = session
                 log("ready in \(String(format: "%.1f", Date().timeIntervalSince(started))) s: \(session.playlist)")
                 let player = AVPlayer(url: session.playlist)

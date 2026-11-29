@@ -212,7 +212,7 @@ final class PlayerController {
                 return
             }
             // Casting keeps its own clock on the receiver: no freeze detection there.
-            let verdict = engine.isCasting ? .fine : watchdog.playing(at: engine.currentTime)
+            let verdict = engine.playsElsewhere ? .fine : watchdog.playing(at: engine.currentTime)
             isStalled = verdict != .fine
             if verdict == .giveUp {
                 fallBackToNextCandidate(interrupted: true)

@@ -192,9 +192,13 @@ final class VLCPlayerEngine: NSObject {
     /// The Chromecast the picture goes to; nil while it plays on this screen.
     private(set) var castName: String?
     var isCasting: Bool { castName != nil }
-    /// The picture is off on purpose (Chromecast, or the app in the background): no picture is not a broken source.
+    /// The film plays on an AirPlay screen as video, converted on the phone (`AirPlayVideoPlayback`, iPhone only).
+    private(set) var isOnAirPlayVideo = false
+    /// The picture is elsewhere, with its own clock: no picture or no local clock is not a broken source.
+    var playsElsewhere: Bool { isCasting || isOnAirPlayVideo }
+    /// The picture is off on purpose (another screen, or the app in the background): no picture is not a broken source.
     var expectsPicture: Bool {
-        castName == nil && hiddenVideoTrack == nil && Date().timeIntervalSince(pictureBackAt) > 6
+        !playsElsewhere && hiddenVideoTrack == nil && Date().timeIntervalSince(pictureBackAt) > 6
     }
     @ObservationIgnored private var hiddenVideoTrack: Int32?
     /// The picture takes a moment to come back after the background.
@@ -220,6 +224,7 @@ final class VLCPlayerEngine: NSObject {
     func cast(to renderer: VLCRendererItem?) {
         guard let url = currentURL else { return }
         let resume = currentTime
+        endAirPlayVideo()
         player.stop()
         if isCasting { endCastSession(renderer == nil ? "back on this device" : "switched to another device") }
         player.setRendererItem(renderer)
@@ -248,6 +253,76 @@ final class VLCPlayerEngine: NSObject {
     /// outside a cast.
     private static let castLogger = CastLogger()
 
+    /// The sound goes to an AirPlay device (the player's view says so): the picture follows as AirPlay video as soon
+    /// as the film plays, and comes back to the phone when the route does.
+    var prefersAirPlayVideo = false {
+        didSet {
+            guard prefersAirPlayVideo != oldValue else { return }
+            airPlayVideoFailed = false
+            if prefersAirPlayVideo { beginAirPlayVideoIfReady() } else { leaveAirPlayVideo() }
+        }
+    }
+    /// The TV refused the stream, or the film cannot be converted: the phone keeps the picture until the route changes.
+    private(set) var airPlayVideoFailed = false
+    @ObservationIgnored private var airPlay: AirPlayVideoPlayback?
+    #if DEBUG
+    @ObservationIgnored private var lastAirPlayState: AirPlayVideoPlayback.State?
+    #endif
+
+    /// Needs the film open in libVLC first: its length and sound tracks come from there. Retried on every clock
+    /// update: a route change that lands while libVLC still buffers must not leave the sound alone on the TV.
+    func beginAirPlayVideoIfReady() {
+        guard prefersAirPlayVideo, !airPlayVideoFailed, airPlay == nil, !isCasting, duration > 0,
+              phase == .playing || phase == .paused || phase == .opening, currentTime > 0 || phase == .playing,
+              let url = currentURL else { return }
+        let wasPaused = phase == .paused
+        player.stop()
+        let playback = AirPlayVideoPlayback(source: url)
+        playback.onChange = { [weak self] in self?.airPlayChanged() }
+        airPlay = playback
+        isOnAirPlayVideo = true
+        phase = .opening
+        if wasPaused { playback.pause() }
+        playback.start(at: currentTime, audioTrack: airPlayAudioTrack)
+    }
+
+    private var airPlayAudioTrack: Int32? { selectedAudioID >= 0 ? selectedAudioID : nil }
+
+    private func leaveAirPlayVideo() {
+        guard airPlay != nil, let url = currentURL else { return }
+        let resume = currentTime
+        endAirPlayVideo()
+        open(url, startAt: resume)
+    }
+
+    private func endAirPlayVideo() {
+        airPlay?.stop()
+        airPlay = nil
+        isOnAirPlayVideo = false
+    }
+
+    private func airPlayChanged() {
+        guard let airPlay else { return }
+        #if DEBUG
+        if airPlay.state != lastAirPlayState {
+            lastAirPlayState = airPlay.state
+            Self.debugMark("AIRPLAY VIDEO \(airPlay.state) film time \(Int(airPlay.filmTime)) \(airPlay.debugSummary)")
+        }
+        #endif
+        switch airPlay.state {
+        case .starting:
+            phase = .opening
+        case .playing, .paused:
+            currentTime = airPlay.filmTime
+            phase = airPlay.state == .playing ? .playing : .paused
+        case .ended:
+            phase = .ended
+        case .failed:
+            airPlayVideoFailed = true
+            leaveAirPlayVideo()
+        }
+    }
+
     private func attachCastLogger() {
         let library = player.libraryInstance
         guard !(library.loggers ?? []).contains(where: { $0 === Self.castLogger }) else { return }
@@ -256,6 +331,10 @@ final class VLCPlayerEngine: NSObject {
     #endif
 
     func open(_ url: URL, startAt seconds: Double?) {
+        #if os(iOS)
+        // Another film, or this one again: libVLC opens it first, then it goes back to the AirPlay screen.
+        endAirPlayVideo()
+        #endif
         didNotifyPlaying = false
         currentURL = url
         let media = VLCMedia(url: url)
@@ -283,6 +362,7 @@ final class VLCPlayerEngine: NSObject {
     func stop() {
         player.stop()
         #if os(iOS)
+        endAirPlayVideo()
         if isCasting { endCastSession("player closed") }
         #endif
         phase = .idle
@@ -291,6 +371,9 @@ final class VLCPlayerEngine: NSObject {
     func togglePlayPause() {
         #if DEBUG
         Self.debugMark("USER toggle: isPlaying \(player.isPlaying) state \(player.state.rawValue) clock \(currentTime)")
+        #endif
+        #if os(iOS)
+        if airPlay != nil { return phase == .playing ? pause() : play() }
         #endif
         guard player.isPlaying else { return play() }
         resumeRequested = false
@@ -306,12 +389,24 @@ final class VLCPlayerEngine: NSObject {
     /// The button follows the viewer's tap at once: after the resync seek made while paused, libVLC reloads for up to
     /// a few seconds before it reports "playing", and may report "paused" once more meanwhile.
     func play() {
+        #if os(iOS)
+        if let airPlay {
+            phase = .playing
+            return airPlay.play()
+        }
+        #endif
         resumeRequested = true
         if phase == .paused { phase = .playing }
         player.play()
     }
 
     func pause() {
+        #if os(iOS)
+        if let airPlay {
+            phase = .paused
+            return airPlay.pause()
+        }
+        #endif
         guard player.isPlaying else { return }
         resumeRequested = false
         // libVLC may never report "paused" when the resync seek follows at once: the tap is the truth.
@@ -320,6 +415,15 @@ final class VLCPlayerEngine: NSObject {
     }
 
     func seek(to seconds: Double) {
+        #if os(iOS)
+        if let airPlay {
+            currentTime = max(0, min(seconds, max(duration - 1, 0)))
+            #if DEBUG
+            Self.debugMark("AIRPLAY VIDEO seek to \(Int(currentTime))")
+            #endif
+            return airPlay.seek(to: currentTime, audioTrack: airPlayAudioTrack)
+        }
+        #endif
         guard player.isSeekable else { return }
         let target = max(0, min(seconds, max(duration - 1, 0)))
         #if DEBUG
@@ -339,6 +443,10 @@ final class VLCPlayerEngine: NSObject {
         Self.debugMark("AUDIO TRACK \(id)")
         #endif
         selectedAudioID = id
+        #if os(iOS)
+        // The conversion carries one sound track: another one means converting again from here.
+        if let airPlay { return airPlay.start(at: currentTime, audioTrack: airPlayAudioTrack) }
+        #endif
         player.currentAudioTrackIndex = id
         if resyncsAfterTrackChange { resyncAtCurrentPosition() }
     }
@@ -429,6 +537,8 @@ final class VLCPlayerEngine: NSObject {
     }
 
     fileprivate func stateChanged() {
+        // libVLC was stopped for AirPlay video: what it still reports is not the film's state.
+        guard !isOnAirPlayVideo else { return }
         #if DEBUG
         Self.debugMark("STATE \(player.state.rawValue) (1 opening, 2 buffering, 5 playing, 6 paused) clock \(currentTime)")
         #endif
@@ -465,7 +575,11 @@ final class VLCPlayerEngine: NSObject {
     }
 
     fileprivate func timeChanged() {
+        guard !isOnAirPlayVideo else { return }
         measure()
+        #if os(iOS)
+        beginAirPlayVideoIfReady()
+        #endif
         let seconds = Double(player.time.intValue) / 1000
         var advanced = false
         if let lastTimeSample, seconds > lastTimeSample, seconds - lastTimeSample < 5 {
@@ -512,6 +626,9 @@ final class VLCPlayerEngine: NSObject {
         runDebugPauseScript()
         #endif
         onPlaying?()
+        #if os(iOS)
+        beginAirPlayVideoIfReady()
+        #endif
     }
 }
 

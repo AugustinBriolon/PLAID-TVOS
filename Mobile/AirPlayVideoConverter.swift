@@ -16,7 +16,7 @@ final class AirPlayVideoConverter: @unchecked Sendable {
 
     /// - Parameter onFirstSegment: called once, on the reading thread, when the playlist has something to play.
     @MainActor
-    func start(source: URL, at seconds: Double, onFirstSegment: @escaping @Sendable () -> Void) throws {
+    func start(source: URL, at seconds: Double, audioTrack: Int32?, onFirstSegment: @escaping @Sendable () -> Void) throws {
         guard mkfifo(pipe.path, 0o600) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
         Thread.detachNewThread { [self] in read(onFirstSegment: onFirstSegment) }
         let media = VLCMedia(url: source)
@@ -25,6 +25,8 @@ final class AirPlayVideoConverter: @unchecked Sendable {
         // channels once stereo and 7.1 films are tested.
         media.addOption(":sout=#transcode{acodec=mp4a,ab=384,channels=6}:std{access=file,mux=avformat{mux=mp4,options={movflags=frag_keyframe+empty_moov+default_base_moof}},dst=\(pipe.path)}")
         if seconds > 0 { media.addOption(":start-time=\(Int(seconds))") }
+        // The sound track chosen in the player (libVLC's id); without it libVLC sends the file's default one.
+        if let audioTrack { media.addOption(":audio-track-id=\(audioTrack)") }
         let player = VLCMediaPlayer()
         player.media = media
         player.play()
