@@ -63,6 +63,10 @@ Accepted.
   dropped; URLs cut to their host again on the server; 10 a day per account and 300 a day for all accounts (the cap
   alerts the owner once); never announced in the chat; rows older than 30 days deleted on each write. Declared as
   « Other diagnostic data » linked to the account (`docs/release/app-privacy.json`) and in the privacy policy.
+- Amended 2026-11-29 (iPad watchdog kill, no `cast` report ever received): detaching the logger from libVLC
+  while a cast stopped deadlocked the main thread, before the diagnostic could be sent. One logger is now attached at
+  the first cast and never detached; `CastDiagnostics` drops libVLC lines outside a cast. « Lire sur… » also explains
+  screen mirroring for TVs that only speak AirPlay (Samsung, LG).
 
 ## Consequences
 
