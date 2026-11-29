@@ -323,7 +323,13 @@ private struct MobileExtensionSettings: View {
                         // The app tint is white: a switch that is on would be white on white.
                         .tint(Theme.Palette.match)
                         .swipeActions {
-                            Button("Supprimer", role: .destructive) { pendingRemoval = url }
+                            // The app's white tint made a blank white square: a red bin on no background instead.
+                            Button { pendingRemoval = url } label: {
+                                Image(uiImage: UIImage(systemName: "trash")?
+                                    .withTintColor(UIColor(Theme.Palette.danger), renderingMode: .alwaysOriginal) ?? UIImage())
+                            }
+                            .tint(.clear)
+                            .accessibilityLabel("Supprimer")
                         }
                 }
                 if extensions.urls.isEmpty {
