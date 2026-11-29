@@ -17,12 +17,19 @@ final class ExternalDisplay {
     var isActive: Bool { screenName != nil }
     /// The AirPlay device the sound goes to (« Salon »), with or without the picture.
     private(set) var soundName: String?
+    /// Screen mirroring shows this screen as it is: iOS 27 gives no second screen to take over (seen on a Samsung
+    /// The Frame and an Apple TV, 2026-11-29), so the player keeps its picture clean instead.
+    private(set) var isMirrored = UIScreen.main.isCaptured
 
     private init() {
         soundName = Self.airPlayRouteName()
         NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil,
                                                queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.soundName = Self.airPlayRouteName() }
+        }
+        NotificationCenter.default.addObserver(forName: UIScreen.capturedDidChangeNotification, object: nil,
+                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isMirrored = UIScreen.main.isCaptured }
         }
     }
 
@@ -83,3 +90,4 @@ final class PlaidMobileAppDelegate: NSObject, UIApplicationDelegate {
         return configuration
     }
 }
+

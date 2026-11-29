@@ -125,7 +125,7 @@ struct MobilePlayerView: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Theme.Palette.textSecondary)
                     .allowsHitTesting(false)
-            } else if let soundName = externalDisplay.soundName {
+            } else if let soundName = externalDisplay.soundName, !externalDisplay.isMirrored {
                 // AirPlay from a libVLC player carries the sound only: say where the picture comes from.
                 VStack(spacing: Theme.Spacing.xs) {
                     Label("Son sur \(soundName)", systemImage: "airplayaudio")
