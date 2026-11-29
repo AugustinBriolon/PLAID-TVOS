@@ -65,6 +65,45 @@ struct LogoutHouseholdTests {
         #expect(!library.myList.isEmpty)
     }
 
+    @Test func signingInToAnotherAccountAfterARevokeStartsFromABlankProfile() throws {
+        let (engine, profiles, library, auth) = try household()
+        auth.setAuthenticated(token: "old", email: "old@example.com")
+        auth.handleRevokedSession()
+
+        auth.setAuthenticated(token: "new", email: "new@example.com")
+
+        #expect(profiles.profiles.map(\.name) == ["Profil 1"])
+        #expect(library.myList.isEmpty)
+        auth.logout()
+        _ = engine
+    }
+
+    @Test func signingInToTheSameAccountAfterARevokeKeepsTheProfiles() throws {
+        let (engine, profiles, library, auth) = try household()
+        auth.setAuthenticated(token: "old", email: "same@example.com")
+        auth.handleRevokedSession()
+
+        auth.setAuthenticated(token: "again", email: "Same@Example.com")
+
+        #expect(profiles.profiles.map(\.name).contains("Léa"))
+        #expect(!library.myList.isEmpty)
+        auth.logout()
+        _ = engine
+    }
+
+    @Test func guestProfilesMadeAfterContinuingWithoutAccountSurviveASignIn() throws {
+        let (engine, profiles, _, auth) = try household()
+        auth.setAuthenticated(token: "old", email: "old@example.com")
+        auth.handleRevokedSession()
+        engine.continueWithoutAccount()
+        try profiles.update(profiles.activeID, name: "Tom", avatar: profiles.active.avatar)
+
+        auth.setAuthenticated(token: "new", email: "new@example.com")
+
+        #expect(profiles.profiles.map(\.name).contains("Tom"))
+        auth.logout()
+    }
+
     private func household() throws -> (CloudSyncEngine, ProfileStore, LibraryStore, AuthService) {
         let defaults = makeDefaults()
         let profiles = ProfileStore(defaults: defaults)

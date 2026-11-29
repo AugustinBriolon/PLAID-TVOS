@@ -129,6 +129,9 @@ public final class AuthService {
     /// Screens this sign-in pushed out of the plan's device limit; the apps say so once, then empty it.
     public var devicesSignedOutBySignIn: [String] = []
     public var showsWelcome: Bool { !isAuthenticated && !welcomeDismissed }
+    /// Called before a sign-in to another account than the one that signed this device out: the device still holds
+    /// that account's profiles and lists, which must not reach the new account. `CloudSyncEngine` clears them.
+    @ObservationIgnored public var willSignInToAnotherAccount: (() -> Void)?
 
     /// Devices signed in to the account, for Settings. Empty until `refreshDevices()`.
     public private(set) var devices: [DeviceSession] = []
@@ -161,18 +164,23 @@ public final class AuthService {
 
     private static let welcomeDismissedKey = "plaid.welcomeDismissed"
     private static let signedOutRemotelyKey = "plaid.signedOutRemotely"
+    private static let revokedAccountKey = "revoked-account-email"
 
     public func dismissWelcome() {
         welcomeDismissed = true
         wasSignedOutRemotely = false
+        // The household was cleared or never had an account: guest profiles made from now on stay at a sign-in.
+        deleteFromKeychain(key: Self.revokedAccountKey)
         UserDefaults.standard.set(true, forKey: Self.welcomeDismissedKey)
     }
 
     /// The account rejected this device's token. Local profiles and history stay until the welcome screen's
-    /// choice: signing in again merges them, continuing without an account clears them
-    /// (`CloudSyncEngine.continueWithoutAccount`).
+    /// choice: signing in to the same account again merges them, signing in to another account or continuing
+    /// without an account clears them (`willSignInToAnotherAccount`, `CloudSyncEngine.continueWithoutAccount`).
     public func handleRevokedSession(reason: SignOutReason? = nil) {
         signOutReason = reason
+        // Kept so a sign-in to another account knows the local household is not its own.
+        if let accountEmail { saveToKeychain(key: Self.revokedAccountKey, value: accountEmail) }
         clearCredentials()
         devices = []
         plan = .free
@@ -562,7 +570,11 @@ public final class AuthService {
         stopPairingSession()
     }
 
-    private func setAuthenticated(token: String, email: String, signedOut: [String]? = nil) {
+    func setAuthenticated(token: String, email: String, signedOut: [String]? = nil) {
+        if let revoked = loadFromKeychain(key: Self.revokedAccountKey), revoked.lowercased() != email.lowercased() {
+            willSignInToAnotherAccount?()
+        }
+        deleteFromKeychain(key: Self.revokedAccountKey)
         wasSignedOutRemotely = false
         signOutReason = nil
         if let signedOut, !signedOut.isEmpty {

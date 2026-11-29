@@ -53,6 +53,7 @@ public final class CloudSyncEngine {
         self.library = library
         self.extensions = extensions
         self.defaults = defaults
+        auth.willSignInToAnotherAccount = { [weak self] in self?.clearLocalHousehold() }
         if let ts = defaults.object(forKey: "plaid.lastSyncDate") as? Date {
             self.lastSyncDate = ts
         }
