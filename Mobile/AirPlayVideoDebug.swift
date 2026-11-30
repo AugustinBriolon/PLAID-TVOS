@@ -1,5 +1,6 @@
 #if DEBUG
 import AVKit
+import MobileVLCKit
 import UIKit
 
 /// `PLAID_DEBUG_AIRPLAY_VIDEO=documents:film.mkv` (or a link): converts that film at launch and plays the result in
@@ -21,6 +22,21 @@ enum AirPlayVideoDebug {
                 let started = Date()
                 // `PLAID_DEBUG_AIRPLAY_VIDEO_AT=69`: converts from that second, as a jump or a hand-over mid-film does.
                 let start = Double(ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_AT"] ?? "") ?? 0
+                // `PLAID_DEBUG_AIRPLAY_VIDEO_WARMUP=4`: plays the film in a libVLC player first, as Plaid's player does
+                // before AirPlay video takes over (its sound output may change libVLC's state).
+                if let warmup = Double(ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_WARMUP"] ?? "") {
+                    let route = AVAudioSession.sharedInstance().currentRoute.outputs.map { "\($0.portType.rawValue)" }.joined()
+                    log("warm-up \(warmup) s, route \(route), latency \(AVAudioSession.sharedInstance().outputLatency)")
+                    try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
+                    try? AVAudioSession.sharedInstance().setActive(true)
+                    // `PLAID_DEBUG_AIRPLAY_VIDEO_WARMUP_VLC=0`: only the audio session, no libVLC playback.
+                    let warm = VLCMediaPlayer()
+                    let playsVLC = ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_WARMUP_VLC"] != "0"
+                    if playsVLC { warm.media = VLCMedia(url: source); warm.play() }
+                    try? await Task.sleep(for: .seconds(warmup))
+                    if playsVLC { warm.stop() }
+                    log("warm-up done, route \(AVAudioSession.sharedInstance().currentRoute.outputs.map { "\($0.portType.rawValue)" }.joined())")
+                }
                 let plan = await MatroskaIndexLoader.plan(for: source)
                 log("plan: \(plan.map { "\($0.segments.count) segments" } ?? "none")")
                 let session = try await AirPlayVideoSession.start(source: source, at: start,
