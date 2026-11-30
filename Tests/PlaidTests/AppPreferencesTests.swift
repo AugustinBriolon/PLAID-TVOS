@@ -14,13 +14,13 @@ struct AppPreferencesTests {
         #expect(prefs.preferredSubtitleLanguage == "fr")
         #expect(prefs.showWatchProviders == true)
         #expect(prefs.effectiveTMDBKey == AppPreferences.tmdbApiKey)
-        #expect(prefs.airPlayVideo == false, "AirPlay video is experimental: off until the viewer turns it on")
+        #expect(prefs.airPlayVideo, "AirPlay video is on until the viewer turns it off")
     }
 
-    @Test func airPlayVideoIsKeptOnceTurnedOn() {
+    @Test func airPlayVideoIsKeptOffOnceTurnedOff() {
         let suite = "tests.preferences.\(UUID().uuidString)"
-        AppPreferences(defaults: UserDefaults(suiteName: suite)!).airPlayVideo = true
-        #expect(AppPreferences(defaults: UserDefaults(suiteName: suite)!).airPlayVideo)
+        AppPreferences(defaults: UserDefaults(suiteName: suite)!).airPlayVideo = false
+        #expect(!AppPreferences(defaults: UserDefaults(suiteName: suite)!).airPlayVideo)
     }
 
     @Test func persistenceSavesAcrossInstances() {

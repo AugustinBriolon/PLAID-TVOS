@@ -100,7 +100,7 @@ public final class AppPreferences {
     }
 
     /// iPhone: sends the picture, not only the sound, when the player's sound goes to an AirPlay TV (ADR 0060).
-    /// Off by default: TVs play some films with the sound a second ahead, which the phone's own player does not.
+    /// On unless the viewer turned it off: checked in sync on an Apple TV 4K, an Apple TV HD and a Samsung TV.
     public var airPlayVideo: Bool {
         didSet { defaults.set(airPlayVideo, forKey: Keys.airPlayVideo) }
     }
@@ -124,7 +124,7 @@ public final class AppPreferences {
         self.preferredSubtitleLanguage = defaults.string(forKey: Keys.preferredSubtitleLanguage) ?? "fr"
         self.subtitleSize = defaults.string(forKey: Keys.subtitleSize).flatMap(SubtitleSize.init(rawValue:)) ?? .medium
         self.subtitleBackground = defaults.bool(forKey: Keys.subtitleBackground)
-        self.airPlayVideo = defaults.bool(forKey: Keys.airPlayVideo)
+        self.airPlayVideo = defaults.object(forKey: Keys.airPlayVideo) as? Bool ?? true
         if defaults.object(forKey: Keys.showWatchProviders) == nil {
             self.showWatchProviders = true
         } else {

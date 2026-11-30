@@ -265,10 +265,10 @@ private struct MobilePlaybackSettings: View {
                 Text("S’applique aux sous-titres en texte, à la prochaine lecture. Les sous-titres en image gardent leur taille d’origine. Aperçu à taille réelle en paysage.")
             }
             Section {
-                Toggle("Vidéo en AirPlay (expérimental)", isOn: $preferences.airPlayVideo)
+                Toggle("Vidéo en AirPlay", isOn: $preferences.airPlayVideo)
                     .tint(Theme.Palette.match)
             } footer: {
-                Text("Envoie l’image en plus du son vers une TV AirPlay, sans recopie d’écran. Sur certains films, le son peut être en avance sur l’image. Sur Apple TV, préférez « Lire sur… » et l’app Plaid.")
+                Text("Envoie le film en pleine qualité vers une TV AirPlay, image et son, sans recopie d’écran. Gardez l’iPhone allumé dans Plaid, sur le même Wi-Fi. Désactivé, AirPlay n’envoie que le son. Sur Apple TV, « Lire sur… » et l’app Plaid restent le plus fluide.")
             }
             Section {
                 ShareLink(item: CastDiagnosticFile(), preview: SharePreview("Diagnostic du cast")) {
