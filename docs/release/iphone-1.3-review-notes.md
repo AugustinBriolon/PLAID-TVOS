@@ -14,3 +14,16 @@ reviewer, and 5.1.1 for the data to be declared.
 > domain) and sends it to our server when the cast ends, for signed-in accounts only, so we can fix casts that fail.
 > It is declared as Other Diagnostic Data in App Privacy and in the privacy policy. The same log can be exported in
 > Réglages > Lecture > Exporter le diagnostic du cast.
+
+## AirPlay video (builds from 2026-11-30)
+
+Why (App Review gate): the player now converts the film it plays so an AirPlay TV can show it (ADR 0060). Guideline
+2.3.1 asks for new features to be described; 5.2.3 is about converting media from third-party sources, so the notes
+say what is converted, for whom and that nothing is kept; 5.1.1 asks the local network purpose string to say why.
+
+> AirPlay video (iPhone/iPad): when the viewer picks an AirPlay TV with the AirPlay button of Plaid's player, the
+> film the viewer is already watching (from the viewer's own sources, as in the player) is rewrapped on the phone, as
+> it plays, into a format AirPlay accepts, and the TV reads it from the phone over the local network. Nothing is
+> saved: only the next two minutes and the last minute exist, in the app's temporary folder, and they are deleted when
+> playback stops. There is no download or export. It can be turned off in Réglages > Lecture > Vidéo en AirPlay; off,
+> AirPlay sends the sound only. The local network permission says so.
