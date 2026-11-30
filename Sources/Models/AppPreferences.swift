@@ -57,6 +57,7 @@ public final class AppPreferences {
         static let showWatchProviders = "app.preferences.showWatchProviders"
         static let subtitleSize = "app.preferences.subtitleSize"
         static let subtitleBackground = "app.preferences.subtitleBackground"
+        static let airPlayVideo = "app.preferences.airPlayVideo"
     }
 
     /// Clé API TMDB (v3) injectée au build via `Config/Secrets.xcconfig` → Info.plist (`TMDBApiKey`).
@@ -98,6 +99,12 @@ public final class AppPreferences {
         didSet { defaults.set(subtitleBackground, forKey: Keys.subtitleBackground) }
     }
 
+    /// iPhone: sends the picture, not only the sound, when the player's sound goes to an AirPlay TV (ADR 0060).
+    /// Off by default: TVs play some films with the sound a second ahead, which the phone's own player does not.
+    public var airPlayVideo: Bool {
+        didSet { defaults.set(airPlayVideo, forKey: Keys.airPlayVideo) }
+    }
+
     public var subtitleStyle: SubtitleStyle { SubtitleStyle(size: subtitleSize, hasBackground: subtitleBackground) }
 
     public var effectiveTMDBKey: String {
@@ -117,6 +124,7 @@ public final class AppPreferences {
         self.preferredSubtitleLanguage = defaults.string(forKey: Keys.preferredSubtitleLanguage) ?? "fr"
         self.subtitleSize = defaults.string(forKey: Keys.subtitleSize).flatMap(SubtitleSize.init(rawValue:)) ?? .medium
         self.subtitleBackground = defaults.bool(forKey: Keys.subtitleBackground)
+        self.airPlayVideo = defaults.bool(forKey: Keys.airPlayVideo)
         if defaults.object(forKey: Keys.showWatchProviders) == nil {
             self.showWatchProviders = true
         } else {
