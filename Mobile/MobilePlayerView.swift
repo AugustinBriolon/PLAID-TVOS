@@ -215,13 +215,14 @@ struct MobilePlayerView: View {
             Button {
                 showsCast = true
             } label: {
-                Image(systemName: controller.engine.isCasting ? "tv.fill" : "tv")
-                    .font(.body.weight(.semibold))
+                CastGlyph(isActive: controller.engine.isCasting)
+                    .frame(width: 22, height: 22)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Lire sur un autre écran")
+            .accessibilityLabel("Lire sur")
+            .accessibilityValue(controller.engine.isCasting ? "Lecture sur \(controller.engine.castName ?? "un autre appareil")" : "")
 
             AirPlayButton(isOpen: $airPlayOpen)
                 .frame(width: 44, height: 44)

@@ -1,116 +1,119 @@
+import MobileVLCKit
 import SwiftUI
 
-/// « Lire sur… » (ADR 0060): Plaid on an Apple TV of the account, or a Chromecast. AirPlay is the player's own button.
+/// « Lire sur » (ADR 0060): this iPhone, the account's Apple TVs running Plaid, Chromecast TVs, and Cast speakers that
+/// only take the sound. Devices only: AirPlay keeps its own system button in the player.
 struct MobileCastSheet: View {
     let controller: PlayerController
     @Environment(AuthService.self) private var auth
     @Environment(\.dismiss) private var dismiss
     @State private var chromecasts = ChromecastFinder.shared
-    @State private var appleTVs: [CastTarget] = []
+    @State private var plaidScreens: [CastTarget] = []
     @State private var sending: CastTarget.ID?
-    @State private var message: String?
-    @State private var searchedLongEnough = false
+    /// One short line under the screen it concerns: « Ouvrez Plaid », « N'a pas répondu »…
+    @State private var notes: [CastTarget.ID: String] = [:]
+    @State private var isSearching = true
 
     var body: some View {
         NavigationStack {
             List {
-                if !appleTVs.isEmpty {
-                    Section {
-                        ForEach(appleTVs) { target in
-                            Button { send(to: target) } label: { appleTVRow(target) }
+                Section {
+                    deviceRow("Cet iPhone", symbol: "iphone", isCurrent: !controller.engine.isCasting) {
+                        if controller.engine.isCasting { controller.engine.cast(to: nil) }
+                        dismiss()
+                    }
+                }
+                if !plaidScreens.isEmpty || !televisions.isEmpty {
+                    Section("Téléviseurs") {
+                        ForEach(plaidScreens) { screen in
+                            deviceRow(screen.name, symbol: "appletv", note: notes[screen.id] ?? (screen.isOpen ? nil : "Plaid fermé"),
+                                      isSending: sending == screen.id) { send(to: screen) }
                                 .disabled(sending != nil)
                         }
-                    } header: {
-                        Text("Plaid sur Apple TV")
-                    } footer: {
-                        Text(message ?? "Renommez vos Apple TV depuis votre espace compte.")
+                        ForEach(televisions, id: \.name) { chromecast($0, symbol: "tv") }
                     }
                 }
-                Section {
-                    if controller.engine.isCasting {
-                        Button("Revenir sur cet appareil", systemImage: "iphone") {
-                            controller.engine.cast(to: nil)
-                            dismiss()
-                        }
-                    }
-                    ForEach(chromecasts.devices, id: \.name) { device in
-                        Button {
-                            controller.engine.cast(to: device)
-                            dismiss()
-                        } label: {
-                            Label(device.name, systemImage: controller.engine.castName == device.name ? "checkmark" : "tv")
-                        }
-                    }
-                    if chromecasts.devices.isEmpty {
-                        Label("Recherche…", systemImage: "wifi").foregroundStyle(Theme.Palette.textSecondary)
-                    }
-                } header: {
-                    Text("Chromecast")
-                } footer: {
-                    // The search never ends by itself: after a while, say what usually blocks it.
-                    if chromecasts.devices.isEmpty, searchedLongEnough {
-                        Text("Aucun Chromecast trouvé. Vérifiez qu’il est sur le même Wi-Fi que cet appareil et que Plaid a accès au réseau local (Réglages › Confidentialité › Réseau local). Pendant la lecture, gardez l’iPhone allumé dans Plaid.")
+                if !speakers.isEmpty {
+                    Section("Enceintes") {
+                        ForEach(speakers, id: \.name) { chromecast($0, symbol: "hifispeaker") }
                     }
                 }
-                // No public API starts screen mirroring (ADR 0060): a TV that only speaks AirPlay needs these steps.
-                Section {
-                    Label("Ouvrez le Centre de contrôle, touchez Recopie de l’écran puis votre TV. Le film passe en plein écran sur la TV, l’iPhone garde les commandes.", systemImage: "rectangle.on.rectangle")
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                } header: {
-                    Text("TV AirPlay (Samsung, LG, Apple TV…)")
+                if !isSearching, plaidScreens.isEmpty, chromecasts.devices.isEmpty {
+                    Text("Aucun appareil trouvé").foregroundStyle(Theme.Palette.textSecondary)
                 }
             }
-            .navigationTitle("Lire sur…")
+            .navigationTitle("Lire sur")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
+            .toolbar {
+                if isSearching { ToolbarItem(placement: .topBarTrailing) { ProgressView() } }
+            }
             .task {
                 chromecasts.start()
-                appleTVs = await auth.castTargets()
+                plaidScreens = await auth.castTargets()
             }
             .task {
-                try? await Task.sleep(for: .seconds(8))
-                searchedLongEnough = true
+                // Discovery never says it is done: a few seconds is when the devices on the Wi-Fi have answered.
+                try? await Task.sleep(for: .seconds(6))
+                isSearching = false
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
-    private func appleTVRow(_ target: CastTarget) -> some View {
-        HStack {
-            subtitled(target.name, target.isOpen ? target.model : "Plaid fermé", symbol: "appletv.fill")
-            Spacer()
-            if sending == target.id { ProgressView() }
+    /// Cast devices that show the picture; the others (a hi-fi receiver) only play the sound.
+    private var televisions: [VLCRendererItem] { chromecasts.devices.filter(Self.showsPicture) }
+    private var speakers: [VLCRendererItem] { chromecasts.devices.filter { !Self.showsPicture($0) } }
+
+    private static func showsPicture(_ device: VLCRendererItem) -> Bool {
+        device.flags & Int32(VLCRendererPlay.playsVideo.rawValue) != 0
+    }
+
+    private func chromecast(_ device: VLCRendererItem, symbol: String) -> some View {
+        deviceRow(device.name, symbol: symbol, isCurrent: controller.engine.castName == device.name) {
+            controller.engine.cast(to: device)
+            dismiss()
         }
     }
 
-    private func subtitled(_ title: String, _ caption: String?, symbol: String) -> some View {
-        Label {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                if let caption {
-                    Text(caption).font(.caption).foregroundStyle(Theme.Palette.textSecondary)
+    private func deviceRow(_ name: String, symbol: String, note: String? = nil, isCurrent: Bool = false,
+                           isSending: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Theme.Spacing.s) {
+                Image(systemName: symbol)
+                    .font(.body.weight(.medium))
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).foregroundStyle(Theme.Palette.textPrimary)
+                    if let note {
+                        Text(note).font(.caption).foregroundStyle(Theme.Palette.textSecondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                if isSending {
+                    ProgressView()
+                } else if isCurrent {
+                    Image(systemName: "checkmark").font(.body.weight(.semibold))
                 }
             }
-        } icon: {
-            Image(systemName: symbol)
+            .contentShape(Rectangle())
         }
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 
     /// The request waits up to 2 minutes on the server: an Apple TV where Plaid is closed starts as soon as it opens.
-    private func send(to target: CastTarget) {
+    private func send(to screen: CastTarget) {
         guard let request = controller.castRequest else { return }
-        sending = target.id
-        message = nil
+        sending = screen.id
+        notes[screen.id] = nil
         controller.engine.pause()
         Task {
             defer { sending = nil }
             do {
-                let id = try await auth.cast(request, to: target)
+                let id = try await auth.cast(request, to: screen)
                 for second in 0..<120 {
                     // An open Apple TV asks every 10 s: only after that is it worth saying to open Plaid.
-                    if second == 12 || (second == 0 && !target.isOpen) {
-                        message = "Ouvrez Plaid sur « \(target.name) » : la lecture y démarrera."
-                    }
+                    if second == 12 || (second == 0 && !screen.isOpen) { notes[screen.id] = "Ouvrez Plaid sur cette TV" }
                     try await Task.sleep(for: .seconds(1))
                     let status = await auth.castStatus(id)
                     if status == "playing" {
@@ -120,14 +123,13 @@ struct MobileCastSheet: View {
                     }
                     if status == "expired" { break }
                 }
-                message = "« \(target.name) » n'a pas répondu."
+                notes[screen.id] = "N’a pas répondu"
                 controller.engine.play()
             } catch is CancellationError {
             } catch {
-                message = error.localizedDescription
+                notes[screen.id] = error.localizedDescription
                 controller.engine.play()
             }
         }
     }
 }
-
