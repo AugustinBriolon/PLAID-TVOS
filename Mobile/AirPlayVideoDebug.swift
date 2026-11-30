@@ -23,7 +23,9 @@ enum AirPlayVideoDebug {
                 let start = Double(ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_AT"] ?? "") ?? 0
                 let plan = await MatroskaIndexLoader.plan(for: source)
                 log("plan: \(plan.map { "\($0.segments.count) segments" } ?? "none")")
-                let session = try await AirPlayVideoSession.start(source: source, at: start, plan: plan)
+                let session = try await AirPlayVideoSession.start(source: source, at: start,
+                    // `PLAID_DEBUG_AIRPLAY_VIDEO_AUDIO=1`: that libVLC sound track id, as the player passes it.
+                    audioTrack: ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_AUDIO"].flatMap { Int32($0) }, plan: plan)
                 self.session = session
                 log("ready in \(String(format: "%.1f", Date().timeIntervalSince(started))) s: \(session.playlist)")
                 // `PLAID_DEBUG_AIRPLAY_VIDEO_SERVE_ONLY=1`: no player here, the Mac alone asks for segments to measure them.
