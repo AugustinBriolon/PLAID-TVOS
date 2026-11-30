@@ -86,6 +86,7 @@ struct DetailView: View {
                 type: model.item.type,
                 videoID: target.videoID,
                 title: target.title,
+                backdropURL: model.backdropURL,
                 initialStreams: model.prefetchedStreams(for: target.videoID)
             ) { stream in
                 pickedStream = (target, stream)

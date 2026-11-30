@@ -1,13 +1,17 @@
 import SwiftUI
 
-/// Manual source picker, ranked best first; filters to playable sources by default with an option to inspect all entries.
+/// Manual source picker, ranked best first. Two columns over the title's backdrop: the left one says what is being
+/// picked, filters the list and spells out the focused source in full; the right one lists the sources, each row
+/// readable at a glance (resolution tile, origin, sound, languages, size, availability).
 struct StreamsView: View {
     let type: MediaType
     let videoID: String
     let title: String
+    var backdropURL: URL?
     let onSelect: (StreamItem) -> Void
 
     @State private var model: StreamsViewModel
+    @FocusState private var focusedRowID: String?
     @Environment(ExtensionStore.self) private var extensions
     @Environment(\.dismiss) private var dismiss
 
@@ -15,99 +19,162 @@ struct StreamsView: View {
         type: MediaType,
         videoID: String,
         title: String,
+        backdropURL: URL? = nil,
         initialStreams: [StreamItem]? = nil,
         onSelect: @escaping (StreamItem) -> Void
     ) {
         self.type = type
         self.videoID = videoID
         self.title = title
+        self.backdropURL = backdropURL
         self.onSelect = onSelect
         _model = State(initialValue: StreamsViewModel(initialStreams: initialStreams))
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-            HStack(alignment: .bottom, spacing: Theme.Spacing.l) {
-                VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                    Text("Sources disponibles").font(Theme.Typography.pageTitle).tracking(Theme.Typography.displayTracking)
-                    Text(title).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textSecondary)
-                }
-
-                Spacer(minLength: 0)
-
-                if model.state == .loaded && !model.streams.isEmpty {
-                    filterBar
-                }
-            }
-            .padding(.horizontal, Theme.Spacing.gutter)
-
-            switch model.state {
-            case .idle, .loading:
-                StateView(kind: .loading("Interrogation de vos extensions…"))
-            case .loaded where model.streams.isEmpty:
-                StateView(kind: .empty(
-                    symbol: "antenna.radiowaves.left.and.right.slash",
-                    title: "Aucune source trouvée",
-                    message: extensions.activeURLs.isEmpty
-                        ? "Aucune bande-annonce trouvée. Ajoutez une extension dans Réglages pour d'autres sources."
-                        : "Vos extensions n’ont renvoyé aucun flux pour ce contenu."
-                ))
-            case .loaded where model.displayedStreams.isEmpty:
-                VStack(spacing: Theme.Spacing.l) {
-                    StateView(kind: .empty(
-                        symbol: "line.3.horizontal.decrease.circle",
-                        title: "Aucune source lisible",
-                        message: filteredEmptyMessage
-                    ))
-                    Button("Afficher toutes les entrées (\(model.streams.count))", systemImage: "eye") {
-                        model.filter = .all
-                    }
-                    .buttonStyle(PillButtonStyle())
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            default:
-                ScrollView {
-                    LazyVStack(spacing: Theme.Spacing.s) {
-                        ForEach(model.displayedStreams) { stream in
-                            Button {
-                                onSelect(stream)
-                                dismiss()
-                            } label: {
-                                StreamRow(stream: stream)
-                            }
-                            .buttonStyle(CardFocusStyle(showsRing: true, focusScale: Theme.Motion.rowFocusScale, maxTiltDegrees: 0))
-                            .disabled(!stream.isPlayable)
-                        }
-                    }
-                    .padding(.horizontal, Theme.Spacing.gutter)
-                    .padding(.vertical, Theme.Spacing.m)
-                }
-            }
+        HStack(alignment: .top, spacing: Theme.Spacing.xxl) {
+            sidebar
+                .frame(width: 520, alignment: .leading)
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .padding(.top, Theme.Spacing.xl)
-        .background(Theme.Palette.canvas)
+        .padding(.leading, Theme.Spacing.xxl + Theme.Spacing.m)
+        .padding(.trailing, Theme.Spacing.gutter)
+        .padding(.top, Theme.Spacing.xxl)
+        .background { background }
         .task { await model.load(type: type, videoID: videoID, extensions: extensions.activeURLs) }
     }
 
-    private var filterBar: some View {
-        HStack(spacing: Theme.Spacing.s) {
-            filterButton(.playableOnly, label: "Lisibles (\(model.playableCount))")
-            filterButton(.all, label: "Toutes (\(model.streams.count))")
-            Button {
-                Task { await model.load(type: type, videoID: videoID, extensions: extensions.activeURLs, forceRefresh: true) }
-            } label: {
-                Image(systemName: "arrow.clockwise")
-            }
-            .buttonStyle(PillButtonStyle())
-            .accessibilityLabel("Actualiser les sources")
+    // MARK: Background
+
+    /// The title's backdrop, pushed back: darker on the left where the text sits, so the page keeps its context
+    /// without competing with the rows.
+    private var background: some View {
+        ZStack {
+            Theme.Palette.canvas
+            BakedBackdrop(url: backdropURL, dimming: 0.45)
+            LinearGradient(
+                colors: [Theme.Palette.canvas.opacity(0.97), Theme.Palette.canvas.opacity(0.82)],
+                startPoint: .leading, endPoint: .trailing
+            )
         }
+        .ignoresSafeArea()
     }
 
-    private func filterButton(_ target: SourceFilter, label: String) -> some View {
-        Button(label) {
-            model.filter = target
+    // MARK: Sidebar
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text("Sources")
+                    .font(Theme.Typography.caption.weight(.semibold))
+                    .textCase(.uppercase)
+                    .tracking(2)
+                    .foregroundStyle(Theme.Palette.textTertiary)
+                Text(title)
+                    .font(Theme.Typography.pageTitle)
+                    .tracking(Theme.Typography.displayTracking)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.7)
+                if model.state == .loaded, !model.rows.isEmpty {
+                    Text(summary)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                }
+            }
+
+            if !model.facets.isEmpty {
+                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                    ForEach(model.facets, id: \.facet) { entry in
+                        Button {
+                            model.facet = entry.facet
+                        } label: {
+                            HStack {
+                                Text(entry.facet.label)
+                                Spacer(minLength: Theme.Spacing.m)
+                                Text("\(entry.count)").monospacedDigit()
+                            }
+                            .frame(width: 300)
+                        }
+                        .buttonStyle(ChipButtonStyle(isSelected: model.facet == entry.facet))
+                    }
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            if let focused = model.visibleRows.first(where: { $0.id == focusedRowID }) {
+                SourceDetailsPanel(row: focused)
+                    .transition(.opacity)
+            }
+
+            if model.state == .loaded {
+                Button {
+                    Task {
+                        await model.load(type: type, videoID: videoID, extensions: extensions.activeURLs, forceRefresh: true)
+                    }
+                } label: {
+                    Label("Actualiser", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(PillButtonStyle())
+            }
         }
-        .buttonStyle(PillButtonStyle(kind: model.filter == target ? .primary : .secondary))
+        .padding(.bottom, Theme.Spacing.xl)
+        .animation(Theme.Motion.fade, value: focusedRowID)
+    }
+
+    /// "24 sources lisibles · jusqu’en 4K Dolby Vision".
+    private var summary: String {
+        let count = model.rows.count
+        let best = model.rows.first.map { [$0.resolutionLabel, $0.rangeLabel == "SDR" ? nil : $0.rangeLabel] }
+            .map { $0.compactMap { $0 }.joined(separator: " ") }
+        let head = "\(count) source\(count > 1 ? "s" : "") lisible\(count > 1 ? "s" : "")"
+        return [head, best.map { "jusqu’en \($0)" }].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    // MARK: List
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.state {
+        case .idle, .loading:
+            StateView(kind: .loading("Interrogation de vos extensions…"))
+        case .loaded where model.streams.isEmpty:
+            StateView(kind: .empty(
+                symbol: "antenna.radiowaves.left.and.right.slash",
+                title: "Aucune source trouvée",
+                message: extensions.activeURLs.isEmpty
+                    ? "Aucune bande-annonce trouvée. Ajoutez une extension dans Réglages pour d'autres sources."
+                    : "Vos extensions n’ont renvoyé aucun flux pour ce contenu."
+            ))
+        case .loaded where model.rows.isEmpty:
+            StateView(kind: .empty(symbol: "play.slash", title: "Aucune source lisible", message: filteredEmptyMessage))
+        default:
+            ScrollView {
+                LazyVStack(spacing: Theme.Spacing.m) {
+                    ForEach(model.visibleRows) { row in
+                        Button {
+                            onSelect(row.stream)
+                            dismiss()
+                        } label: {
+                            SourceRow(
+                                row: row,
+                                isRecommended: row.id == model.recommendedID,
+                                sizeFraction: model.sizeFraction(row)
+                            )
+                        }
+                        .buttonStyle(CardFocusStyle(showsRing: true, focusScale: Theme.Motion.rowFocusScale, maxTiltDegrees: 0))
+                        .focused($focusedRowID, equals: row.id)
+                        .accessibilityLabel(row.accessibilityLabel)
+                    }
+                }
+                .padding(.vertical, Theme.Spacing.l)
+                .padding(.horizontal, Theme.Spacing.s)
+                .padding(.bottom, Theme.Spacing.xl)
+            }
+            .scrollClipDisabled()
+            .defaultFocus($focusedRowID, model.visibleRows.first?.id)
+        }
     }
 
     private var filteredEmptyMessage: String {
@@ -118,52 +185,153 @@ struct StreamsView: View {
     }
 }
 
-private struct StreamRow: View {
-    let stream: StreamItem
+// MARK: - Row
+
+private struct SourceRow: View {
+    let row: SourcePresentation
+    let isRecommended: Bool
+    let sizeFraction: Double
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.m) {
-            Tag(
-                text: stream.isNotice ? "INFO" : stream.quality.label,
-                color: stream.isNotice
-                    ? Theme.Palette.surfaceRaised
-                    : (stream.quality == .uhd ? Theme.Palette.accent : Theme.Palette.surfaceRaised)
-            )
-            .frame(width: 90)
+        HStack(spacing: Theme.Spacing.l) {
+            ResolutionTile(row: row)
 
-            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                Text(stream.isNotice ? stream.fullDescription : stream.parsedTitle)
-                    .font(Theme.Typography.cardTitle)
-                    .lineLimit(stream.isNotice ? 4 : 1)
-
-                if stream.isNotice {
-                    Text(stream.providerName)
-                        .font(Theme.Typography.caption)
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                } else {
-                    HStack(spacing: Theme.Spacing.s) {
-                        if stream.isInstant { Tag(text: "INSTANTANÉ", color: Theme.Palette.match.opacity(0.35)) }
-                        if let hdr = stream.hdrBadge { Tag(text: hdr) }
-                        if let audio = stream.audioBadge { Tag(text: audio) }
-                        Text([stream.providerName, stream.sizeInfo, stream.seedersInfo.map { "\($0) seeders" }]
-                            .compactMap { $0 }.joined(separator: " · "))
-                            .font(Theme.Typography.caption)
-                            .foregroundStyle(Theme.Palette.textSecondary)
-                        if stream.isHEVC { Tag(text: "HEVC") }
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                HStack(spacing: Theme.Spacing.s) {
+                    Text(row.headline)
+                        .font(Theme.Typography.cardTitle)
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                        .lineLimit(1)
+                    if isRecommended {
+                        Text("Recommandée")
+                            .font(Theme.Typography.caption.weight(.semibold))
+                            .foregroundStyle(Theme.Palette.match)
+                            .padding(.horizontal, Theme.Spacing.s)
+                            .padding(.vertical, Theme.Spacing.xxs)
+                            .background(Theme.Palette.match.opacity(0.16), in: Capsule())
                     }
                 }
-
-                if let reason = stream.unplayableReason {
-                    Text(reason)
+                if !row.specs.isEmpty {
+                    HStack(spacing: Theme.Spacing.l) {
+                        ForEach(row.specs, id: \.self) { spec in
+                            Label(spec.text, systemImage: spec.symbol)
+                        }
+                    }
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                    .lineLimit(1)
+                }
+                if !row.warnings.isEmpty {
+                    Label(row.warnings.joined(separator: " · "), systemImage: "exclamationmark.triangle.fill")
                         .font(Theme.Typography.caption)
-                        .foregroundStyle(stream.isNotice ? Theme.Palette.textTertiary : Theme.Palette.danger)
+                        .foregroundStyle(Theme.Palette.warning)
+                        .lineLimit(1)
                 }
             }
-            Spacer(minLength: 0)
+
+            Spacer(minLength: Theme.Spacing.m)
+
+            SizeColumn(row: row, fraction: sizeFraction)
         }
-        .padding(Theme.Spacing.m)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.m)
+        .frame(maxWidth: .infinity, minHeight: 124, alignment: .leading)
         .background(Theme.Palette.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .opacity(stream.isPlayable ? 1 : 0.55)
+    }
+}
+
+/// "4K / Dolby Vision": the two facts that decide a source first, tinted by dynamic range.
+private struct ResolutionTile: View {
+    let row: SourcePresentation
+
+    private var tint: Color? { row.tone.tint }
+
+    var body: some View {
+        VStack(spacing: Theme.Spacing.xxs) {
+            Text(row.resolutionLabel)
+                .font(Theme.Typography.rowTitle)
+                .monospacedDigit()
+            if let range = row.rangeLabel {
+                Text(range)
+                    .font(Theme.Typography.tileCaption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+        .foregroundStyle(tint ?? Theme.Palette.textPrimary)
+        .frame(width: 148, height: 92)
+        .background(
+            (tint ?? .white).opacity(tint == nil ? 0.08 : 0.14),
+            in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                .strokeBorder((tint ?? .white).opacity(tint == nil ? 0.12 : 0.35), lineWidth: 1)
+        }
+    }
+}
+
+/// Size as a number and as a bar (relative to the largest source), then how fast it starts.
+private struct SizeColumn: View {
+    let row: SourcePresentation
+    let fraction: Double
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: Theme.Spacing.xs) {
+            Text(row.sizeLabel ?? "—")
+                .font(Theme.Typography.meta)
+                .foregroundStyle(Theme.Palette.textPrimary)
+            Capsule()
+                .fill(Theme.Palette.surfaceRaised)
+                .frame(height: 6)
+                .overlay(alignment: .trailing) {
+                    GeometryReader { proxy in
+                        Capsule()
+                            .fill(Theme.Palette.textSecondary)
+                            .frame(width: max(6, proxy.size.width * fraction))
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
+                .opacity(row.sizeLabel == nil ? 0 : 1)
+            if row.isPackSize {
+                Text("taille du pack")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.textTertiary)
+            } else if let availability = row.availability {
+                Label(availability, systemImage: row.isInstant ? "bolt.fill" : "person.2.fill")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(row.isInstant ? Theme.Palette.match : Theme.Palette.textTertiary)
+            }
+        }
+        .frame(width: 210)
+    }
+}
+
+/// Everything the row leaves out, for the focused source: the raw release name and the technical leftovers.
+private struct SourceDetailsPanel: View {
+    let row: SourcePresentation
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text(row.release.releaseName)
+                .font(Theme.Typography.rawName)
+                .foregroundStyle(Theme.Palette.textSecondary)
+                .lineLimit(4)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(row.details, id: \.self) { detail in
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
+                    Text(detail.label)
+                        .foregroundStyle(Theme.Palette.textTertiary)
+                        .frame(width: 150, alignment: .leading)
+                    Text(detail.value)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                        .lineLimit(2)
+                }
+                .font(Theme.Typography.caption)
+            }
+        }
+        .padding(Theme.Spacing.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.Palette.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
     }
 }

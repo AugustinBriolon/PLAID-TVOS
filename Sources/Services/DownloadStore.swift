@@ -115,7 +115,7 @@ public final class DownloadStore: NSObject {
             id: id,
             item: item,
             video: video,
-            sourceTitle: stream.parsedTitle,
+            sourceTitle: stream.displayTitle,
             remoteURL: remote.absoluteString,
             localFileName: "media.\(ext)",
             preferredAudioLanguage: audioLanguage,

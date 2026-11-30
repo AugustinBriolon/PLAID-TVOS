@@ -216,6 +216,31 @@ struct StreamsViewModelTests {
 
         model.filter = .all
         #expect(model.displayedStreams.count == 3)
+        #expect(model.rows.map(\.id) == [playable.id])
+    }
+
+    @Test func offersFacetsThatSplitTheListAndRecommendsTheBest() async {
+        var service = StubService()
+        service.streams["tt1"] = [
+            stream("[RD+] T", "Movie 1080p BluRay\n👤 3 💾 2 GB ⚙️ X", url: "https://a"),
+            stream("[RD+] T", "Movie 2160p MULTi VFF HDR\n👤 3 💾 18 GB ⚙️ X", url: "https://b"),
+            stream("[RD+] T", "Movie 1080p WEB\n👤 3 💾 4.5 GB ⚙️ X", url: "https://c"),
+        ]
+        let model = StreamsViewModel(service: service)
+        await model.load(type: .movie, videoID: "tt1", extensions: ["https://extension.test"])
+
+        #expect(model.facets.map(\.facet) == [.all, .resolution(.uhd), .resolution(.fullHD), .french])
+        #expect(model.recommendedID == "https://b")
+        #expect(model.sizeFraction(model.rows[0]) == 1)
+        model.facet = .resolution(.fullHD)
+        #expect(model.visibleRows.map(\.id) == ["https://a", "https://c"])
+    }
+
+    @Test func prefetchedStreamsSkipTheNetwork() async {
+        let model = StreamsViewModel(service: StubService(), initialStreams: [stream("[RD+] T", "Movie 1080p", url: "https://a")])
+        await model.load(type: .movie, videoID: "tt1", extensions: [])
+        #expect(model.state == .loaded)
+        #expect(model.rows.count == 1)
     }
 }
 

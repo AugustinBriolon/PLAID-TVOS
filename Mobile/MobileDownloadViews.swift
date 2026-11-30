@@ -23,7 +23,7 @@ struct MobileDownloadConfirmView: View {
                     if let video {
                         LabeledContent("Épisode", value: "\(video.code) · \(video.cleanName ?? "")")
                     }
-                    LabeledContent("Source", value: stream.parsedTitle)
+                    LabeledContent("Source", value: stream.displayTitle)
                     if let size = stream.sizeInfo {
                         LabeledContent("Taille", value: size)
                     }

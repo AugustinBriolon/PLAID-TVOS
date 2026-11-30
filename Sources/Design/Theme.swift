@@ -27,6 +27,15 @@ enum Theme {
         /// Live status and current values (sync in progress, selected option, "Retour" hint).
         static let info = Color.cyan
         static let track = Color.white.opacity(0.3)
+        /// Dynamic range of a source (resolution tile tint): Dolby Vision violet, HDR amber, as on disc boxes and in
+        /// the Apple TV app. Ink and tint at once, both pass 4.5:1 on the dark surfaces.
+        static let dolbyVision = Color(red: 190 / 255, green: 160 / 255, blue: 1)
+        static let hdr = Color(red: 1, green: 196 / 255, blue: 110 / 255)
+        /// Caution ink (camera recording, unsupported codec): orange, kept apart from the red of errors.
+        static let warning = adaptive(
+            UIColor(red: 1, green: 170 / 255, blue: 90 / 255, alpha: 1),
+            increasedContrast: UIColor(red: 1, green: 205 / 255, blue: 150 / 255, alpha: 1)
+        )
 
         /// A colour that follows the system's Increase Contrast setting.
         private static func adaptive(_ normal: UIColor, increasedContrast: UIColor) -> Color {
@@ -108,6 +117,10 @@ enum Theme {
         /// 23 pt is the smallest size that stays readable from the couch.
         static let caption = Font.system(size: 23, weight: .medium)
         static let badge = Font.system(size: 23, weight: .heavy)
+        /// Second line of a source's resolution tile ("Dolby Vision").
+        static let tileCaption = Font.system(size: 19, weight: .semibold)
+        /// Raw release names, kept monospaced so scene tokens stay legible.
+        static let rawName = Font.system(size: 21, weight: .medium, design: .monospaced)
         /// 20 pt is the smallest glyph that still reads from the couch (ADR 0034).
         static let glyph = Font.system(size: 20, weight: .bold)
         static let button = Font.system(size: 24, weight: .bold)

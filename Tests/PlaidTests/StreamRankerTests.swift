@@ -53,4 +53,12 @@ struct StreamRankerTests {
         #expect(candidates.first?.url == "https://0")
     }
 
+    @Test func cinemaRecordingsAnd3DSinkBelowRealReleases() {
+        let ranked = StreamRanker.rank([
+            stream("[RD+] T", "Movie 2024 1080p HDTS x264", url: "https://cam"),
+            stream("[RD+] T", "Movie 2024 1080p 3D Half SBS BluRay", url: "https://3d"),
+            stream("[RD+] T", "Movie 2024 720p BluRay x264", url: "https://bluray"),
+        ])
+        #expect(ranked.map(\.url) == ["https://bluray", "https://cam", "https://3d"])
+    }
 }

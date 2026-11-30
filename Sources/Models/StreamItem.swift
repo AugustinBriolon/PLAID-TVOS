@@ -26,15 +26,19 @@ public struct StreamBehaviorHints: Codable, Hashable, Sendable {
     public let bingeGroup: String?
     public let filename: String?
     public let notWebReady: Bool?
+    /// File size in bytes (Stremio protocol); more precise than the torrent size printed in the title.
+    public let videoSize: Int64?
 
     public init(
         bingeGroup: String? = nil,
         filename: String? = nil,
-        notWebReady: Bool? = nil
+        notWebReady: Bool? = nil,
+        videoSize: Int64? = nil
     ) {
         self.bingeGroup = bingeGroup
         self.filename = filename
         self.notWebReady = notWebReady
+        self.videoSize = videoSize
     }
 }
 
@@ -112,49 +116,42 @@ public struct StreamItem: Codable, Identifiable, Hashable, Sendable {
         return "Information de l’extension (aucun flux vidéo)"
     }
 
-    /// HEVC needs a hardware decoder the Apple TV HD does not have.
-    public var isHEVC: Bool { matches(#"\b(HEVC|[xh]\.?265)\b"#) }
+    /// What the source contains (resolution, HDR, audio, languages, size…). Parses on every call: keep the result
+    /// when you need it more than once (`StreamRanker`, `SourcePresentation` do).
+    public var release: ReleaseInfo {
+        ReleaseInfo(
+            name: name, details: details, fileName: behaviorHints?.filename,
+            bingeGroup: behaviorHints?.bingeGroup, videoSize: behaviorHints?.videoSize
+        )
+    }
 
-    // MARK: Badges
+    /// HEVC needs a hardware decoder the Apple TV HD does not have.
+    public var isHEVC: Bool { release.videoCodec == .hevc }
 
     public var isInstant: Bool {
         matches(#"\[(RD|AD|PM|DL|TB|ED|OC|PKP)\+?\]|\bDebrid\b|⚡"#)
     }
 
-    public var quality: StreamQuality {
-        if matches(#"\b(4k|2160p|uhd)\b"#) { return .uhd }
-        if matches(#"\b1080p\b"#) { return .fullHD }
-        if matches(#"\b720p\b"#) { return .hd720 }
-        return .sd
-    }
-
-    public var hdrBadge: String? {
-        if matches(#"\b(DV|DoVi)\b|Dolby[ .]?Vision"#) { return "Dolby Vision" }
-        if matches(#"\bHDR10\+"#) { return "HDR10+" }
-        if matches(#"\bHDR(10)?\b"#) { return "HDR" }
-        return nil
-    }
-
-    public var audioBadge: String? {
-        if matches(#"\bAtmos\b"#) { return "Atmos" }
-        if matches(#"\b(TrueHD|DTS-HD)\b"#) { return "TrueHD" }
-        if matches(#"\b7\.1\b"#) { return "7.1" }
-        if matches(#"\b5\.1\b"#) { return "5.1" }
-        return nil
-    }
+    public var quality: StreamQuality { release.resolution ?? .sd }
 
     public var providerName: String {
-        guard let name, !name.isEmpty else { return "Extension" }
+        guard let name, !name.isEmpty else { return "Source" }
         let firstLine = name.components(separatedBy: .newlines).first ?? name
-        return firstLine
-            .replacingOccurrences(of: #"\[[A-Z]{2,3}\+?\]"#, with: "", options: .regularExpression)
+        let cleaned = firstLine
+            .replacingOccurrences(of: #"\[[^\]]*\]"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"⚡"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\binstant\b"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "Source" : cleaned
     }
 
-    public var sizeInfo: String? { firstCapture(#"([0-9]+(?:[.,][0-9]+)?\s*(?:GB|MB|GiB|MiB))"#) }
+    /// "4,4 Go", in the device's locale.
+    public var sizeInfo: String? {
+        release.sizeBytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
+    }
 
-    public var seedersInfo: String? { firstCapture(#"(?:👤|👥|seeds?:?)\s*([0-9]+)"#) }
-
+    /// Raw first line from the extension (release string + emoji meta stay on later lines).
     public var parsedTitle: String {
         let lines = details.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -162,17 +159,61 @@ public struct StreamItem: Codable, Identifiable, Hashable, Sendable {
         return lines.first ?? name ?? "Flux vidéo"
     }
 
+    /// Title with scene/P2P tech tokens removed so the row reads as a name, not a dump.
+    /// Falls back to `parsedTitle` when stripping would leave nothing meaningful.
+    public var displayTitle: String {
+        let raw = parsedTitle
+        var text = Self.preferLatinTitle(raw)
+
+        text = text.replacingOccurrences(of: #"\[[^\]]*\]"#, with: " ", options: .regularExpression)
+        text = text.replacingOccurrences(
+            of: #"\.(mkv|mp4|avi|m2ts|ts|mov)$"#,
+            with: "",
+            options: [.regularExpression, .caseInsensitive]
+        )
+        text = text.replacingOccurrences(of: #"-[A-Za-z0-9]+$"#, with: "", options: .regularExpression)
+
+        // Strip tech tokens while separators are still `.` / `_` so `5.1` and `DTS-HD.MA` stay intact.
+        let tech: [String] = [
+            #"(?i)(?:^|[._ ])(2160p|1080p|720p|480p|4k|uhd|sd)(?=[._ ]|$)"#,
+            #"(?i)(?:^|[._ ])(blu-?ray|bdremux|bdrip|brrip|web-?dl(?:rip)?|webrip|web|hdtv|remux|dvdrip|hdrip)(?=[._ ]|$)"#,
+            #"(?i)(?:^|[._ ])(hevc|[xh]\.?265|[xh]\.?264|avc|av1|xvid)(?=[._ ]|$)"#,
+            #"(?i)(?:^|[._ ])(dv|dovi|dolby[._ ]?vision|hdr10\+|hdr10|hdr)(?=[._ ]|$)"#,
+            #"(?i)(?:^|[._ ])(atmos|truehd|dts[-._ ]?hd(?:[-._ ]?ma)?|dts|e-?ac-?3|dd\+|ddp|ac-?3|dd|aac|flac|opus)(?=[._ ]|$)"#,
+            #"(?i)(?:^|[._ ])(7\.1|5\.1|2\.0)(?=[._ ]|$)"#,
+            #"(?i)(?:^|[._ ])(multi|truefrench|vff|vfq|vostfr|vost|vf|vo)(?=[._ ]|$)"#,
+            #"(?i)(?:^|[._ ])(yify|bokutox|rarbg|sparks|gears|ntb|flux|poke)(?=[._ ]|$)"#,
+            #"(?i)(?:^|[._ ])(open[._ ]?matte|dual[._ ]?audio|dub)(?=[._ ]|$)"#,
+        ]
+        for pattern in tech {
+            text = text.replacingOccurrences(of: pattern, with: ".", options: .regularExpression)
+        }
+        text = text
+            .replacingOccurrences(of: #"[._]+"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        text = text.replacingOccurrences(of: #"\((\d{4})\)$"#, with: "$1", options: .regularExpression)
+
+        return text.count >= 2 ? text : raw
+    }
+
+    /// "Local script / English Title" dumps → keep the Latin side.
+    private static func preferLatinTitle(_ raw: String) -> String {
+        guard raw.range(of: #"[\u0400-\u04FF]"#, options: .regularExpression) != nil else { return raw }
+        let parts = raw.components(separatedBy: CharacterSet(charactersIn: "/|"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        if let latin = parts.first(where: {
+            $0.range(of: #"^[\x20-\x7E]+$"#, options: .regularExpression) != nil && $0.count >= 4
+        }) {
+            return latin
+        }
+        return raw
+    }
+
     public var fullDescription: String {
         let trimmed = details.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { return trimmed }
         return (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private func firstCapture(_ pattern: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return nil }
-        let text = details
-        guard let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let range = Range(match.range(at: 1), in: text) else { return nil }
-        return String(text[range])
     }
 }

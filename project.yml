@@ -98,6 +98,7 @@ targets:
           - "**/*ViewModel.swift"
           - Home/HomeFailureRecovery.swift
           - Streams/StreamsViewModel.swift
+          - Streams/SourcePresentation.swift
           - Player/PlaybackCoordinator.swift
           - Player/PlayerController.swift
           - Player/VLCPlayerEngine.swift
