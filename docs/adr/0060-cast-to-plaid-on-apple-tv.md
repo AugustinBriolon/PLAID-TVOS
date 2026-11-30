@@ -68,6 +68,19 @@ Accepted.
   the first cast and never detached; `CastDiagnostics` drops libVLC lines outside a cast. « Lire sur… » also explains
   screen mirroring for TVs that only speak AirPlay (Samsung, LG).
 
+- Amended 2026-11-30 (owner's request, after two days of tests): AirPlay video. When the player's sound goes to an
+  AirPlay TV, the phone can send the picture too, in full quality, instead of mirroring: a hidden libVLC rewraps the
+  Matroska file as fragmented MP4 (picture untouched, sound as 5.1 AAC), the phone cuts it into a whole-film HLS
+  playlist from the file's keyframe index (a growing playlist showed as « live » from 0:00 and made a Samsung TV
+  unstable), converts on demand the segment the TV asks for, and serves it with byte ranges; an Apple player hands it
+  to the TV. Timing is rebuilt by the app: each conversion is anchored on a listed keyframe, the sound keeps libVLC's
+  clock, and each H.264 picture is placed by its own display order (libVLC mistimes reordered frames). Measured on a
+  2 h film: picture within 1 ms of the source, sound within 0.1 s. Yet both TVs (Apple TV HD, Samsung The Frame 2019)
+  play some films with the sound at least a second ahead, which the phone's own player does not do with the same
+  stream; the cause is not found. So it ships as Settings › Lecture › « Vidéo en AirPlay (expérimental) », off by
+  default; off, the AirPlay button sends the sound as before. For an Apple TV, « Lire sur… » and Plaid there stays the
+  way to play a film; a Samsung Plaid app receiving « Lire sur… » is the lasting route for that TV.
+
 ## Consequences
 
 - Apple TV: only while Plaid is open there. Chromecast: the phone does the conversion, so it must stay awake, in
