@@ -31,12 +31,30 @@ public struct FragmentedMP4Reader {
     private var video: (track: UInt32, timescale: Double)?
     private var timescales: [UInt32: Double] = [:]
     private var pending: PendingFragment?
-    private let timeOffset: Double
+    private let anchor: Anchor?
+    private var videoFragmentsSeen = 0
+    /// libVLC's clock where the anchor should be, once its second frame tells where it started.
+    private var expectedAnchor: Double?
+    /// Seconds added to every track, known once the anchor keyframe arrives.
+    private var commonOffset: Double?
 
-    /// - Parameter timeOffset: seconds added to every timestamp. A conversion started mid-film counts from zero;
-    ///   with where it started, its fragments carry the film's own clock, as a whole-film playlist needs.
-    public init(timeOffset: Double = 0) {
-        self.timeOffset = timeOffset
+    /// A keyframe whose film time is known (the file lists it): the stream is moved so that it lands there.
+    public struct Anchor: Equatable, Sendable {
+        public var time: Double
+        /// The listed keyframe libVLC was asked to start from, before `time`. After a seek libVLC writes the first
+        /// frame and the first sound at zero and the rest on its own clock (film time for a streamed film, time since
+        /// the seek for a local one): the conversion starts one listed keyframe early, the anchor is found by its
+        /// distance from there (files also hold keyframes their index does not list), and everything before it goes.
+        public var startedAt: Double?
+
+        public init(time: Double, startedAt: Double? = nil) {
+            (self.time, self.startedAt) = (time, startedAt)
+        }
+    }
+
+    /// - Parameter anchor: nil keeps libVLC's clock.
+    public init(anchor: Anchor? = nil) {
+        self.anchor = anchor
     }
 
     /// Takes the next bytes of the stream, cut anywhere, and returns what they complete.
@@ -118,35 +136,66 @@ public struct FragmentedMP4Reader {
         return timescales
     }
 
-    /// The `moof` with `timeOffset` added to each track's decode time (64-bit ones, the only kind libVLC writes).
+    /// Seconds added to the tracks other than the picture. A streamed film's sound already sits on the film's clock,
+    /// while libVLC's picture runs a little early (its reordered frames, about 0.1 s measured): moving the sound with
+    /// the picture made it that late. A clock counted from the seek moves everything.
+    private var otherOffset: Double? {
+        commonOffset.map { abs($0) < Self.filmClockSlack ? 0 : $0 }
+    }
+
+    /// Below this, the anchor's offset is libVLC's picture delay, not a clock counted from zero.
+    private static let filmClockSlack = 2.0
+
+    /// The `moof` with each track's offset added to its decode time (64-bit, the only kind libVLC writes).
     private func shifted(_ moof: MP4Box) -> Data {
-        guard timeOffset != 0 else { return moof.data }
+        guard let commonOffset, let otherOffset, commonOffset != 0 || otherOffset != 0 else { return moof.data }
         var data = moof.data
         for traf in MP4Box.ranges(in: data, moof.headerLength..<data.count) where traf.type == "traf" {
             let boxes = MP4Box.ranges(in: data, (traf.range.lowerBound + 8)..<traf.range.upperBound)
-            guard let trackHeader = boxes.first(where: { $0.type == "tfhd" }), let time = boxes.first(where: { $0.type == "tfdt" }),
-                  let track = Data(data[trackHeader.range]).uint32(at: 12), let timescale = timescales[track],
-                  data[time.range.lowerBound + 8] == 1, let old = Data(data[time.range]).uint64(at: 12) else { continue }
-            let new = old + UInt64((timeOffset * timescale).rounded())
-            data.replaceSubrange((time.range.lowerBound + 12)..<(time.range.lowerBound + 20), with: withUnsafeBytes(of: new.bigEndian) { Data($0) })
+            guard let header = boxes.first(where: { $0.type == "tfhd" }), let time = boxes.first(where: { $0.type == "tfdt" }),
+                  let track = Data(data[header.range]).uint32(at: 12), let timescale = timescales[track],
+                  data[time.range.lowerBound + 8] == 1, let raw = Data(data[time.range]).uint64(at: 12) else { continue }
+            let offset = track == video?.track ? commonOffset : otherOffset
+            let ticks = UInt64(max(Double(raw) + (offset * timescale).rounded(), 0))
+            data.replaceSubrange((time.range.lowerBound + 12)..<(time.range.lowerBound + 20), with: withUnsafeBytes(of: ticks.bigEndian) { Data($0) })
         }
         return data
     }
 
-    private func fragment(from moof: MP4Box) -> PendingFragment {
-        var fragment = PendingFragment(data: shifted(moof))
-        guard let video else { return fragment }
+    /// Nil for a fragment dropped before the anchor keyframe.
+    private mutating func fragment(from moof: MP4Box) -> PendingFragment? {
+        guard let video else { return PendingFragment(data: moof.data) }
+        var videoTime: Double?
+        var startsWithKeyframe = false
         for traf in moof.children where traf.type == "traf" {
             guard let trackHeader = traf.child("tfhd")?.payload, trackHeader.uint32(at: 4) == video.track,
                   let time = Self.decodeTime(traf.child("tfdt")?.payload) else { continue }
-            fragment.videoTime = Double(time) / video.timescale + timeOffset
-            let flags = Self.firstSampleFlags(run: traf.child("trun")?.payload, trackHeader: trackHeader)
-            fragment.startsWithKeyframe = flags & Self.nonSyncSample == 0
+            videoTime = Double(time) / video.timescale
+            startsWithKeyframe = Self.firstSampleFlags(run: traf.child("trun")?.payload, trackHeader: trackHeader) & Self.nonSyncSample == 0
         }
-        return fragment
+        if commonOffset == nil {
+            guard let anchor else { commonOffset = 0; return fragment(moof, videoTime, startsWithKeyframe) }
+            guard let raw = videoTime else { return nil }
+            videoFragmentsSeen += 1
+            if let startedAt = anchor.startedAt {
+                // The first frame is the one libVLC mistimes; the next one is a frame after where it started.
+                if videoFragmentsSeen == 2 { expectedAnchor = raw + anchor.time - startedAt }
+                guard startsWithKeyframe, let expectedAnchor, raw >= expectedAnchor - Self.anchorSlack else { return nil }
+            } else {
+                guard startsWithKeyframe else { return nil }
+            }
+            commonOffset = anchor.time - raw
+        }
+        return fragment(moof, videoTime, startsWithKeyframe)
+    }
+
+    private func fragment(_ moof: MP4Box, _ videoTime: Double?, _ startsWithKeyframe: Bool) -> PendingFragment {
+        PendingFragment(data: shifted(moof), videoTime: videoTime.map { $0 + (commonOffset ?? 0) }, startsWithKeyframe: startsWithKeyframe)
     }
 
     private static let nonSyncSample: UInt32 = 0x0001_0000
+    /// Frames between two listed keyframes are far shorter than this; the next listed one is seconds away.
+    private static let anchorSlack = 1.0
 
     private static func decodeTime(_ box: Data?) -> UInt64? {
         guard let box else { return nil }

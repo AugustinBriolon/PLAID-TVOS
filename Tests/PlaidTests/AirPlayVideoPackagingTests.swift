@@ -25,9 +25,11 @@ private enum MP4 {
     }
 
     /// One frame of `track`, as libVLC writes it: default sample flags in `tfhd`, a keyframe's own in `trun`.
-    static func fragment(track: UInt32 = 1, at milliseconds: UInt64, keyframe: Bool = false, payload: String = "frame") -> Data {
+    static func fragment(track: UInt32 = 1, at milliseconds: UInt64, keyframe: Bool = false, duration: UInt32 = 0,
+                         payload: String = "frame") -> Data {
         let nonSync = bytes(UInt32(0x0101_0000))
-        let trackHeader = box("tfhd", bytes(UInt32(0x02_0038)) + bytes(track) + Data(count: 8) + nonSync)
+        // Flags 0x38: default duration, size and sample flags, as libVLC writes them.
+        let trackHeader = box("tfhd", bytes(UInt32(0x02_0038)) + bytes(track) + bytes(duration) + Data(count: 4) + nonSync)
         let time = box("tfdt", bytes(UInt32(0x0100_0000)) + bytes(milliseconds))
         let run = keyframe
             ? box("trun", bytes(UInt32(0x5)) + bytes(UInt32(1)) + bytes(UInt32(0x70)) + bytes(UInt32(0x0200_0000)))
@@ -202,7 +204,7 @@ struct AirPlayVideoPackagingTests {
     }
 
     @Test func aConversionStartedMidFilmCarriesTheFilmClock() throws {
-        var reader = FragmentedMP4Reader(timeOffset: 300)
+        var reader = FragmentedMP4Reader(anchor: .init(time: 300))
         let pieces = try reader.append(MP4.header + MP4.fragment(at: 0, keyframe: true) + MP4.fragment(track: 2, at: 48_000))
         let read = fragments(pieces)
         #expect(read[0].videoTime == 300)
@@ -216,11 +218,11 @@ struct AirPlayVideoPackagingTests {
     @Test func aPlannedConversionCutsWhereThePlanSaysAndNumbersFromItsFirstSegment() throws {
         // Keyframes every 2 s; the plan cuts every 6 s: 0, 6, 12, 18 (20 s film).
         let plan = try #require(HLSPlan(keyframes: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18], duration: 20, targetDuration: 6))
-        var reader = FragmentedMP4Reader(timeOffset: 6)
+        var reader = FragmentedMP4Reader(anchor: .init(time: 6))
         var segmenter = HLSSegmenter(plan: plan, from: 1)
         var stream = MP4.header
         // libVLC counts from zero and its clock is a few milliseconds off the file's.
-        for second in stride(from: 0, to: 14, by: 2) { stream += MP4.fragment(at: UInt64(second) * 1000 + 7, keyframe: true) }
+        for second in stride(from: 0, to: 14, by: 2) { stream += MP4.fragment(at: UInt64(second) * 1000 + 7, keyframe: true, duration: 2000) }
         var segments: [HLSSegmenter.Segment] = []
         for fragment in fragments(try reader.append(stream)) {
             if let segment = segmenter.add(fragment) { segments.append(segment) }
@@ -229,4 +231,48 @@ struct AirPlayVideoPackagingTests {
         #expect(segments.map(\.index) == [1, 2, 3])
         #expect(segments.map { ($0.duration * 10).rounded() / 10 } == [6, 6, 2])
     }
+
+    @Test func aConversionThatKeepsTheFilmClockIsNotMovedTwice() throws {
+        // libVLC sometimes writes the film's own time after a seek: 300 s already.
+        var reader = FragmentedMP4Reader(anchor: .init(time: 300))
+        let read = fragments(try reader.append(MP4.header + MP4.fragment(at: 300_000, keyframe: true) + MP4.fragment(track: 2, at: 300_000)))
+        #expect(read[0].videoTime == 300)
+        #expect(read[0].data == MP4.fragment(at: 300_000, keyframe: true), "nothing to move")
+        #expect(read[1].data == MP4.fragment(track: 2, at: 300_000))
+    }
+
+    @Test func everythingBeforeTheAnchorKeyframeIsDroppedAndTheRestLandsOnTheFilmClock() throws {
+        // As libVLC wrote a streamed film asked to start at the listed keyframe 594 s for an anchor at 604 s: its
+        // first frame and first sound at zero, the rest on the film's clock, and a keyframe the index does not list.
+        var reader = FragmentedMP4Reader(anchor: .init(time: 604, startedAt: 594))
+        var stream = MP4.header + MP4.fragment(at: 0, keyframe: true, payload: "early keyframe") + MP4.fragment(track: 2, at: 0, payload: "early sound")
+        stream += MP4.fragment(at: 594_040, payload: "second frame") + MP4.fragment(at: 595_000, keyframe: true, payload: "unlisted keyframe")
+        stream += MP4.fragment(track: 2, at: 603_600, payload: "late sound")
+        stream += MP4.fragment(at: 604_000, keyframe: true, payload: "anchor") + MP4.fragment(track: 2, at: 604_010, payload: "sound")
+        let pieces = try reader.append(stream)
+        let read = fragments(pieces)
+        #expect(pieces.count == 3, "the header, then the anchor and what follows")
+        #expect(read.compactMap(\.videoTime) == [604])
+        #expect(read[0].data.range(of: Data("anchor".utf8)) != nil)
+        #expect(read[1].data.range(of: MP4.bytes(UInt64(604_010))) != nil)
+    }
+
+    @Test func aStreamedFilmKeepsItsSoundClockWhenOnlyThePictureRunsEarly() throws {
+        // libVLC's picture on a streamed film runs 0.1 s early; its sound is on the film's clock already.
+        var reader = FragmentedMP4Reader(anchor: .init(time: 604))
+        let read = fragments(try reader.append(MP4.header + MP4.fragment(at: 603_900, keyframe: true) + MP4.fragment(track: 2, at: 604_010)))
+        #expect(read[0].videoTime == 604)
+        #expect(read[1].data.range(of: MP4.bytes(UInt64(604_010))) != nil, "the sound is not moved")
+    }
+
+    @Test func aLocalFileCountingFromTheSeekLandsOnTheFilmClockToo() throws {
+        // A local file: libVLC counts from the keyframe it started at (594 s), so the anchor at 604 s reads 10 s.
+        var reader = FragmentedMP4Reader(anchor: .init(time: 604, startedAt: 594))
+        let stream = MP4.header + MP4.fragment(at: 0, keyframe: true) + MP4.fragment(at: 40)
+            + MP4.fragment(at: 10_000, keyframe: true) + MP4.fragment(track: 2, at: 10_020)
+        let read = fragments(try reader.append(stream))
+        #expect(read.compactMap(\.videoTime) == [604])
+        #expect(read[1].data.range(of: MP4.bytes(UInt64(604_020))) != nil)
+    }
 }
+

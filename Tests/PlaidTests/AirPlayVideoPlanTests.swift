@@ -69,6 +69,7 @@ struct AirPlayVideoPlanTests {
         #expect(plan.segments.map(\.start) == [0, 6, 14, 25])
         #expect(plan.segments.map(\.duration) == [6, 8, 11, 5])
         #expect(plan.index(at: 0) == 0 && plan.index(at: 13.9) == 1 && plan.index(at: 14) == 2 && plan.index(at: 99) == 3)
+        #expect(plan.keyframe(before: 14) == 11 && plan.keyframe(before: 0) == nil && plan.keyframe(before: 6.5) == 6)
         #expect(plan.playlist.contains("#EXT-X-PLAYLIST-TYPE:VOD") && plan.playlist.contains("#EXT-X-TARGETDURATION:11"))
         #expect(plan.playlist.contains("#EXTINF:8.00000,\nsegment1.m4s") && plan.playlist.hasSuffix("segment3.m4s\n#EXT-X-ENDLIST\n"))
     }

@@ -50,7 +50,11 @@ final class AirPlayVideoConverter: @unchecked Sendable {
     func start(_ job: Job, onFirstSegment: @escaping @Sendable () -> Void) throws {
         guard mkfifo(pipe.path, 0o600) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
         let start = job.firstSegment.flatMap { store.plan?.segments[$0].start } ?? job.startTime
-        Thread.detachNewThread { [self] in read(job, startingAt: start, onFirstSegment: onFirstSegment) }
+        // A planned conversion starts one keyframe early (see `FragmentedMP4Reader.Anchor`).
+        let earlier = job.firstSegment == nil ? nil : store.plan?.keyframe(before: start)
+        let anchor = job.firstSegment == nil ? nil : FragmentedMP4Reader.Anchor(time: start, startedAt: earlier)
+        let seek = earlier ?? start
+        Thread.detachNewThread { [self] in read(job, anchor: anchor, onFirstSegment: onFirstSegment) }
         let media = VLCMedia(url: job.source)
         // `avformat{mux=mp4}`: the only libVLC muxer whose output Apple's players take (its own `mp4frag` is refused,
         // `mux=hls` crashes). shortcut: always 5.1 AAC, the layout checked on a Samsung TV; follow the source's
@@ -58,8 +62,10 @@ final class AirPlayVideoConverter: @unchecked Sendable {
         media.addOption(":sout=#transcode{acodec=mp4a,ab=384,channels=6}:std{access=file,mux=avformat{mux=mp4,options={movflags=frag_keyframe+empty_moov+default_base_moof+frag_discont}},dst=\(pipe.path)}")
         // A planned start is a keyframe the file lists: libVLC opens exactly there (a hair later, or rounding picks
         // the keyframe before).
-        if start > 0 { media.addOption(":start-time=\(String(format: "%.3f", start + (job.firstSegment == nil ? 0 : 0.005)))") }
-        // The sound track chosen in the player (libVLC's id); without it libVLC sends the file's default one.
+        if seek > 0 { media.addOption(":start-time=\(String(format: "%.3f", seek + (job.firstSegment == nil ? 0 : 0.005)))") }
+        // One sound track: the one chosen in the player (libVLC's id), else the file's default. libVLC otherwise sent
+        // every language, and Apple players took the first one, which need not be the one chosen.
+        media.addOption(":no-sout-all")
         if let audioTrack = job.audioTrack { media.addOption(":audio-track-id=\(audioTrack)") }
         let player = VLCMediaPlayer(library: Self.library)
         player.media = media
@@ -75,10 +81,10 @@ final class AirPlayVideoConverter: @unchecked Sendable {
         DispatchQueue.global(qos: .utility).async { player?.stop() }
     }
 
-    private func read(_ job: Job, startingAt start: Double, onFirstSegment: @escaping @Sendable () -> Void) {
+    private func read(_ job: Job, anchor: FragmentedMP4Reader.Anchor?, onFirstSegment: @escaping @Sendable () -> Void) {
         guard let input = FileHandle(forReadingAtPath: pipe.path) else { return }
         // A planned conversion keeps the film's clock (libVLC counts from zero after a seek) and the plan's cuts.
-        var reader = FragmentedMP4Reader(timeOffset: job.firstSegment == nil ? 0 : start)
+        var reader = FragmentedMP4Reader(anchor: anchor)
         var segmenter = job.firstSegment.flatMap { first in store.plan.map { HLSSegmenter(plan: $0, from: first) } } ?? HLSSegmenter()
         var isOpen = true
         var hasSegment = false
