@@ -302,5 +302,13 @@ struct AirPlayVideoPackagingTests {
         #expect(MP4.timing(read[1].data)! == (960, 120))
         #expect(MP4.timing(read[2].data)! == (1000, 40))
     }
+
+    @Test func theSoundGetsBackWhatLibVLCTookOffForTheOutputLatency() throws {
+        // libVLC wrote the sound a second early while the phone's sound went to an AirPlay TV.
+        var reader = FragmentedMP4Reader(anchor: .init(time: 604), soundDelay: 1)
+        let read = fragments(try reader.append(MP4.header + MP4.fragment(at: 604_000, keyframe: true) + MP4.fragment(track: 2, at: 603_010)))
+        #expect(read[0].videoTime == 604)
+        #expect(read[1].data.range(of: MP4.bytes(UInt64(604_010))) != nil)
+    }
 }
 

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import MobileVLCKit
 
@@ -54,7 +55,10 @@ final class AirPlayVideoConverter: @unchecked Sendable {
         let earlier = job.firstSegment == nil ? nil : store.plan?.keyframe(before: start)
         let anchor = job.firstSegment == nil ? nil : FragmentedMP4Reader.Anchor(time: start, startedAt: earlier)
         let seek = earlier ?? start
-        Thread.detachNewThread { [self] in read(job, anchor: anchor, onFirstSegment: onFirstSegment) }
+        // libVLC takes the phone's sound output latency off the sound's timestamps, up to a second, even when it only
+        // converts: measured 1.00 s with the sound on an AirPlay TV (which reports 2 s), the sound a second early on it.
+        let soundDelay = min(max(AVAudioSession.sharedInstance().outputLatency, 0), Self.libVLCLatencyCap)
+        Thread.detachNewThread { [self] in read(job, anchor: anchor, soundDelay: soundDelay, onFirstSegment: onFirstSegment) }
         let media = VLCMedia(url: job.source)
         // `avformat{mux=mp4}`: the only libVLC muxer whose output Apple's players take (its own `mp4frag` is refused,
         // `mux=hls` crashes). shortcut: always 5.1 AAC, the layout checked on a Samsung TV; follow the source's
@@ -81,10 +85,15 @@ final class AirPlayVideoConverter: @unchecked Sendable {
         DispatchQueue.global(qos: .utility).async { player?.stop() }
     }
 
-    private func read(_ job: Job, anchor: FragmentedMP4Reader.Anchor?, onFirstSegment: @escaping @Sendable () -> Void) {
+    /// libVLC's iOS sound output: « VLC can't handle this device latency, lowering it to 1000000 ».
+    private static let libVLCLatencyCap: TimeInterval = 1
+
+    private func read(_ job: Job, anchor: FragmentedMP4Reader.Anchor?, soundDelay: TimeInterval,
+                      onFirstSegment: @escaping @Sendable () -> Void) {
         guard let input = FileHandle(forReadingAtPath: pipe.path) else { return }
         // A planned conversion keeps the film's clock (libVLC counts from zero after a seek) and the plan's cuts.
-        var reader = FragmentedMP4Reader(anchor: anchor, frameDuration: anchor == nil ? nil : store.plan?.frameDuration)
+        var reader = FragmentedMP4Reader(anchor: anchor, frameDuration: anchor == nil ? nil : store.plan?.frameDuration,
+                                         soundDelay: soundDelay)
         var segmenter = job.firstSegment.flatMap { first in store.plan.map { HLSSegmenter(plan: $0, from: first) } } ?? HLSSegmenter()
         var isOpen = true
         var hasSegment = false

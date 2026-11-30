@@ -71,10 +71,15 @@ public struct FragmentedMP4Reader {
     ///   - frameDuration: the film's frame duration. libVLC writes the picture's decode times unevenly, some twice
     ///     and some zero frames long, when the film has reordered frames; the presentation times stay, and the
     ///     decode times are rewritten one frame apart, as a decoder expects them.
-    public init(anchor: Anchor? = nil, frameDuration: Double? = nil) {
+    ///   - soundDelay: seconds libVLC moved the sound early to make up for the phone's sound output latency (an
+    ///     AirPlay route reports 2 s, libVLC takes 1 s of it), even when it only converts: they are added back.
+    public init(anchor: Anchor? = nil, frameDuration: Double? = nil, soundDelay: Double = 0) {
         self.anchor = anchor
         self.frameDuration = frameDuration
+        self.soundDelay = soundDelay
     }
+
+    private let soundDelay: Double
 
     /// Takes the next bytes of the stream, cut anywhere, and returns what they complete.
     public mutating func append(_ bytes: Data) throws -> [Piece] {
@@ -166,7 +171,7 @@ public struct FragmentedMP4Reader {
     /// while libVLC's picture runs a little early (its reordered frames, about 0.1 s measured): moving the sound with
     /// the picture made it that late. A clock counted from the seek moves everything.
     private var otherOffset: Double? {
-        commonOffset.map { abs($0) < Self.filmClockSlack ? 0 : $0 }
+        commonOffset.map { (abs($0) < Self.filmClockSlack ? 0 : $0) + soundDelay }
     }
 
     /// Below this, the anchor's offset is libVLC's picture delay, not a clock counted from zero.
