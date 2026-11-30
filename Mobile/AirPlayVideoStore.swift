@@ -147,8 +147,20 @@ final class AirPlayVideoStore: @unchecked Sendable {
             if let nextToConvert, index >= nextToConvert, index <= nextToConvert + Self.nearAhead { return nil }
             return beginRun(at: index)
         }
-        if let restart { onRestart?(index, restart) }
-        return wait(until: { ready.contains(index) })
+        if let restart {
+            Self.debugLog("segment \(index) is not coming: conversion \(restart) starts there")
+            onRestart?(index, restart)
+        }
+        let came = wait(until: { ready.contains(index) })
+        if !came { Self.debugLog("segment \(index) never came: 404") }
+        return came
+    }
+
+    /// Debug builds say why the TV waited or got nothing; never a link (they embed a key).
+    private static func debugLog(_ line: String) {
+        #if DEBUG
+        FileHandle.standardError.write(Data("AIRPLAYVIDEO store: \(line)\n".utf8))
+        #endif
     }
 
     /// Call with the lock held.

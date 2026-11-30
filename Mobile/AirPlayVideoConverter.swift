@@ -16,8 +16,12 @@ final class AirPlayVideoConverter: @unchecked Sendable {
     /// libVLC writes the stream's header once it has waited this long (in film time, milliseconds) for every track,
     /// and leaves out for good one that shows up later ("cannot add a new stream"). The converted sound always shows
     /// up after the picture: the default 1.5 s lost it whenever it started late. Only an instance option sets it.
+    ///
+    /// `reset-ts` with the muxer's `frag_discont` keeps sound and picture in sync: without them the MP4 muxer starts
+    /// each track at zero on its own, and a sound that begins 2 s after the picture played 2 s early (measured with
+    /// a beep film; with them, 5 to 20 ms off, at the start and after a mid-film start).
     private static let library: VLCLibrary = {
-        let library = VLCLibrary(options: ["--sout-mux-caching=5000"])
+        let library = VLCLibrary(options: ["--sout-mux-caching=5000", "--sout-avformat-reset-ts"])
         #if DEBUG
         // `PLAID_VLC_LOG=console`: libVLC's log of the conversions, as for the player's own instance.
         if ProcessInfo.processInfo.environment["PLAID_VLC_LOG"] == "console" {
@@ -51,7 +55,7 @@ final class AirPlayVideoConverter: @unchecked Sendable {
         // `avformat{mux=mp4}`: the only libVLC muxer whose output Apple's players take (its own `mp4frag` is refused,
         // `mux=hls` crashes). shortcut: always 5.1 AAC, the layout checked on a Samsung TV; follow the source's
         // channels once stereo and 7.1 films are tested.
-        media.addOption(":sout=#transcode{acodec=mp4a,ab=384,channels=6}:std{access=file,mux=avformat{mux=mp4,options={movflags=frag_keyframe+empty_moov+default_base_moof}},dst=\(pipe.path)}")
+        media.addOption(":sout=#transcode{acodec=mp4a,ab=384,channels=6}:std{access=file,mux=avformat{mux=mp4,options={movflags=frag_keyframe+empty_moov+default_base_moof+frag_discont}},dst=\(pipe.path)}")
         // A planned start is a keyframe the file lists: libVLC opens exactly there (a hair later, or rounding picks
         // the keyframe before).
         if start > 0 { media.addOption(":start-time=\(String(format: "%.3f", start + (job.firstSegment == nil ? 0 : 0.005)))") }

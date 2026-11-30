@@ -69,7 +69,13 @@ final class AirPlayVideoPlayback {
         session = nil
         Task {
             do {
-                if !hasLookedForPlan { (plan, hasLookedForPlan) = (await MatroskaIndexLoader.plan(for: source), true) }
+                if !hasLookedForPlan {
+                    (plan, hasLookedForPlan) = (await MatroskaIndexLoader.plan(for: source), true)
+                    #if DEBUG
+                    let longest = plan?.segments.map(\.duration).max() ?? 0
+                    FileHandle.standardError.write(Data("AIRPLAYVIDEO plan: \(plan?.segments.count ?? 0) segments, longest \(Int(longest)) s\n".utf8))
+                    #endif
+                }
                 guard mine == attempt else { return }
                 let started = try await AirPlayVideoSession.start(source: source, at: seconds, audioTrack: audioTrack, plan: plan)
                 guard mine == attempt else { return started.stop() }
