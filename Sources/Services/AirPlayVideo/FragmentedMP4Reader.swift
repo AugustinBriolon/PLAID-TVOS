@@ -23,6 +23,8 @@ public struct FragmentedMP4Reader {
         var data: Data
         var videoTime: Double?
         var startsWithKeyframe = false
+        /// The `moof` box's header length, to find its children when its `mdat` arrives.
+        var headerLength = 8
     }
 
     private var unread = Data()
@@ -56,6 +58,13 @@ public struct FragmentedMP4Reader {
     private let frameDuration: Double?
     /// The next picture's decode time, in its track's ticks.
     private var nextDecodeTime: Double?
+    /// Presentation times rebuilt from the pictures' own display order (H.264 only).
+    private var pictureOrder: H264PictureOrder?
+    /// A picture's presentation time (ticks) and display order that the next ones are placed from: the first
+    /// keyframe (its time is the anchor's), then each IDR picture, which restarts the count.
+    private var orderBase: (time: Double, order: Int)?
+    /// The latest presentation time placed, in ticks: an IDR picture comes one frame after it.
+    private var latestPresentation: Double?
 
     /// - Parameters:
     ///   - anchor: nil keeps libVLC's clock.
@@ -103,13 +112,20 @@ public struct FragmentedMP4Reader {
         case "mdat":
             guard var fragment = pending else { return nil }
             pending = nil
+            fragment.data = retimed(fragment.data, headerLength: fragment.headerLength, samples: box.payload)
             fragment.data.append(box.data)
             return .fragment(Fragment(data: fragment.data, videoTime: fragment.videoTime,
                                       startsWithKeyframe: fragment.startsWithKeyframe))
         default:
             guard !headerSent else { return nil }
             header.append(box.data)
-            if box.type == "moov" { (video, timescales) = (Self.videoTrack(in: box), Self.timescales(in: box)) }
+            if box.type == "moov" {
+                (video, timescales) = (Self.videoTrack(in: box), Self.timescales(in: box))
+                if let start = box.data.range(of: Data("avcC".utf8)), let size = box.data.uint32(at: start.lowerBound - box.data.startIndex - 4) {
+                    let payload = Data(box.data[start.upperBound..<min(start.lowerBound + Int(size) - 4, box.data.endIndex)])
+                    pictureOrder = H264PictureOrder(avcC: payload)
+                }
+            }
             return nil
         }
     }
@@ -200,13 +216,15 @@ public struct FragmentedMP4Reader {
     }
 
     private mutating func fragment(_ moof: MP4Box, _ videoTime: Double?, _ startsWithKeyframe: Bool) -> PendingFragment {
-        PendingFragment(data: retimed(shifted(moof), headerLength: moof.headerLength), videoTime: videoTime.map { $0 + (commonOffset ?? 0) },
-                        startsWithKeyframe: startsWithKeyframe)
+        PendingFragment(data: shifted(moof), videoTime: videoTime.map { $0 + (commonOffset ?? 0) },
+                        startsWithKeyframe: startsWithKeyframe, headerLength: moof.headerLength)
     }
 
-    /// The picture's samples moved onto an even decode beat, each keeping its presentation time (decode time plus
-    /// composition offset, written signed: version 1). A fragment without composition offsets is left as it is.
-    private mutating func retimed(_ moof: Data, headerLength: Int) -> Data {
+    /// The picture's samples moved onto an even decode beat, at the presentation time their display order gives
+    /// (H.264), else the one libVLC wrote; written as a signed composition offset (version 1). A fragment without
+    /// composition offsets is left as it is.
+    /// - Parameter samples: the `mdat` payload, the samples in order.
+    private mutating func retimed(_ moof: Data, headerLength: Int, samples: Data) -> Data {
         guard let frameDuration, let video else { return moof }
         let beat = frameDuration * video.timescale
         var data = moof
@@ -229,11 +247,28 @@ public struct FragmentedMP4Reader {
             let defaultDuration = Double(headerBox.uint32(at: defaultDurationAt) ?? 0)
             var decode = Double(decodeStart)
             var newStart: Double?
+            let sizeField = runFlags & 0x100 != 0 ? 4 : 0
+            let defaultSizeAt = defaultDurationAt + (headerFlags & 0x8 != 0 ? 4 : 0)
+            // The samples start where the run says, counted from the `moof` (default-base-is-moof); the `mdat` may
+            // hold another track's samples first.
+            let dataOffset = runFlags & 0x1 != 0 ? Int(Int32(bitPattern: runBox.uint32(at: 16) ?? 0)) : data.count + 8
+            var sampleStart = samples.startIndex + max(dataOffset - (data.count + 8), 0)
             for sample in 0..<Int(count) {
                 let at = first + sample * fields * 4
                 let duration = runFlags & 0x100 != 0 ? Double(runBox.uint32(at: at) ?? 0) : defaultDuration
                 let rawOffset = runBox.uint32(at: at + ctsField) ?? 0
-                let presentation = decode + (signed ? Double(Int32(bitPattern: rawOffset)) : Double(rawOffset))
+                var presentation = decode + (signed ? Double(Int32(bitPattern: rawOffset)) : Double(rawOffset))
+                let size = Int((runFlags & 0x200 != 0 ? runBox.uint32(at: at + sizeField) : headerBox.uint32(at: defaultSizeAt)) ?? 0)
+                let sampleEnd = min(sampleStart + size, samples.endIndex)
+                if let (order, isIDR) = pictureOrder?.order(of: samples[sampleStart..<sampleEnd]) {
+                    // libVLC's time is right for the first keyframe only (it is the anchor); keyframes later on,
+                    // those the index does not list, come a few frames off. An IDR picture closes what came before.
+                    if orderBase == nil { orderBase = (presentation, order) }
+                    else if isIDR, let latestPresentation { orderBase = (latestPresentation + beat, order) }
+                    if let orderBase { presentation = orderBase.time + Double(order - orderBase.order) / 2 * beat }
+                    latestPresentation = max(latestPresentation ?? presentation, presentation)
+                }
+                sampleStart = sampleEnd
                 decode += duration
                 // Two frames of room: the first presentation time comes after its decode time.
                 let newDecode = nextDecodeTime ?? (presentation - 2 * beat)
