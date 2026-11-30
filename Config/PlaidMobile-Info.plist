@@ -27,7 +27,7 @@
 		<string>_googlecast._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Plaid recherche les Chromecast de votre réseau pour y envoyer la lecture.</string>
+	<string>Plaid trouve vos Chromecast et envoie le film à votre TV AirPlay par votre réseau local.</string>
 	<key>TMDBApiKey</key>
 	<string>$(TMDB_API_KEY)</string>
 	<key>UIBackgroundModes</key>
