@@ -27,3 +27,14 @@ say what is converted, for whom and that nothing is kept; 5.1.1 asks the local n
 > saved: only the next two minutes and the last minute exist, in the app's temporary folder, and they are deleted when
 > playback stops. There is no download or export. It can be turned off in Réglages > Lecture > Vidéo en AirPlay; off,
 > AirPlay sends the sound only. The local network permission says so.
+
+## Source picker (builds from 2026-12-01, iPhone, iPad and Apple TV)
+
+Why (App Review gate): the manual source picker now describes each source in plain words instead of its raw name.
+Guideline 2.3.1 asks for product changes to be described. 5.2.3: the picker shows the viewer's own extension name,
+never the site a source came from, and adds no download or conversion.
+
+> Source picker (Lecture > Choisir une source): each source the viewer's own extensions return is now described in
+> plain words (resolution and HDR, origin such as Blu-ray or web, sound, languages, subtitles, size) with filters by
+> resolution and French audio. The reading happens on the device from the names the extensions already send; nothing
+> new is sent off the device and nothing is downloaded.
