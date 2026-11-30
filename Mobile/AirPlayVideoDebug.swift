@@ -26,6 +26,8 @@ enum AirPlayVideoDebug {
                 let session = try await AirPlayVideoSession.start(source: source, at: start, plan: plan)
                 self.session = session
                 log("ready in \(String(format: "%.1f", Date().timeIntervalSince(started))) s: \(session.playlist)")
+                // `PLAID_DEBUG_AIRPLAY_VIDEO_SERVE_ONLY=1`: no player here, the Mac alone asks for segments to measure them.
+                guard ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_SERVE_ONLY"] == nil else { return }
                 let player = AVPlayer(url: session.playlist)
                 present(player)
                 // `PLAID_DEBUG_AIRPLAY_VIDEO_STOP=40`: ends the session after that many seconds, to check it lets go.

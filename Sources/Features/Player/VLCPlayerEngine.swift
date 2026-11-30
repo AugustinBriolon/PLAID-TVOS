@@ -152,7 +152,12 @@ final class VLCPlayerEngine: NSObject {
         let library: VLCLibrary = VLCLibrary(options: options)
         #if DEBUG
         // `PLAID_VLC_LOG=console` or `=/path`: libVLC's own log, to read what audio and video do around a pause.
-        let logTarget = ProcessInfo.processInfo.environment["PLAID_VLC_LOG"]
+        // `documents:name.log`: a file in the app's Documents folder, which `devicectl device copy from` reads back
+        // when the console cannot be attached.
+        let logTarget = ProcessInfo.processInfo.environment["PLAID_VLC_LOG"].map { target in
+            guard target.hasPrefix("documents:"), let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return target }
+            return documents.appendingPathComponent(String(target.dropFirst("documents:".count))).path
+        }
         if logTarget == "console" {
             let logger = VLCConsoleLogger()
             logger.level = .debug
