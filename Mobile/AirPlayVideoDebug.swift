@@ -31,6 +31,8 @@ enum AirPlayVideoDebug {
                 // `PLAID_DEBUG_AIRPLAY_VIDEO_SERVE_ONLY=1`: no player here, the Mac alone asks for segments to measure them.
                 guard ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_SERVE_ONLY"] == nil else { return }
                 let player = AVPlayer(url: session.playlist)
+                // A whole-film playlist starts at the film's start: go where the conversion was asked to start.
+                if session.isWholeFilm { await player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
                 present(player)
                 // `PLAID_DEBUG_AIRPLAY_VIDEO_STOP=40`: ends the session after that many seconds, to check it lets go.
                 if let delay = Double(ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_STOP"] ?? "") {

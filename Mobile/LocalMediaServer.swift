@@ -21,6 +21,7 @@ final class LocalMediaServer: @unchecked Sendable {
         listener.newConnectionHandler = { [weak self] connection in
             guard let self else { return }
             connection.start(queue: self.queue)
+            Self.debugLog("connection from \(connection.endpoint)")
             self.read(from: connection, buffered: Data())
         }
         return try await withCheckedThrowingContinuation { continuation in
@@ -65,6 +66,7 @@ final class LocalMediaServer: @unchecked Sendable {
         guard let request = HTTPRequestHead(head), request.path.hasPrefix(root) else {
             return send(HTTPResponseHead.notFound, on: connection, done: done)
         }
+        Self.debugLog("\(connection.endpoint) asks \(request.path.dropFirst(root.count)) \(request.range ?? "")")
         // Off the server's queue: an answer may wait many seconds for a segment being converted.
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             respond(to: request, with: answer(String(request.path.dropFirst(root.count))), on: connection, done: done)
@@ -111,5 +113,19 @@ final class LocalMediaServer: @unchecked Sendable {
 
     private func send(_ data: Data, on connection: NWConnection, done: @escaping @Sendable (Bool) -> Void) {
         connection.send(content: data, completion: .contentProcessed { done($0 == nil) })
+    }
+
+    /// Debug builds note who downloads what (the TV itself for AirPlay video, or this phone) in Documents/server.log.
+    private static func debugLog(_ text: String) {
+        #if DEBUG
+        let line = "\(Date().formatted(.iso8601.time(includingFractionalSeconds: true))) \(text)\n"
+        guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let file = documents.appendingPathComponent("server.log")
+        if !FileManager.default.fileExists(atPath: file.path) { FileManager.default.createFile(atPath: file.path, contents: nil) }
+        let handle = try? FileHandle(forWritingTo: file)
+        _ = try? handle?.seekToEnd()
+        handle?.write(Data(line.utf8))
+        try? handle?.close()
+        #endif
     }
 }
