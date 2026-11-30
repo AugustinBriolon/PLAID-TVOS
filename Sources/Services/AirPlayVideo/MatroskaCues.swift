@@ -11,6 +11,8 @@ public struct MatroskaHead: Equatable, Sendable {
     /// In seconds.
     public var duration: Double?
     public var videoTrack: UInt64?
+    /// Seconds between two frames of the video track, when the file says.
+    public var frameDuration: Double?
     /// File offsets of the top-level elements the seek table lists, by element id.
     public var positions: [UInt32: Int] = [:]
 }
@@ -100,6 +102,9 @@ public enum Matroska {
             guard let type = fields.first(where: { $0.id == 0x83 }), EBML.unsigned(bytes, type.payload) == 1,
                   let number = fields.first(where: { $0.id == 0xD7 }) else { continue }
             head.videoTrack = EBML.unsigned(bytes, number.payload)
+            if let duration = fields.first(where: { $0.id == 0x23_E383 }) {
+                head.frameDuration = Double(EBML.unsigned(bytes, duration.payload)) / 1_000_000_000
+            }
             return
         }
     }

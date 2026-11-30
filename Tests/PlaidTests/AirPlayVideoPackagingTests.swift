@@ -11,6 +11,16 @@ private enum MP4 {
     static func bytes(_ value: UInt32) -> Data { withUnsafeBytes(of: value.bigEndian) { Data($0) } }
     static func bytes(_ value: UInt64) -> Data { withUnsafeBytes(of: value.bigEndian) { Data($0) } }
 
+    /// A one-sample video fragment's decode time and composition offset, as written.
+    static func timing(_ fragment: Data) -> (UInt64, Int32)? {
+        guard let tfdt = fragment.range(of: Data("tfdt".utf8)), let trun = fragment.range(of: Data("trun".utf8)) else { return nil }
+        let time = fragment[(tfdt.upperBound + 4)..<(tfdt.upperBound + 12)].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+        let flags = fragment[(trun.upperBound + 1)..<(trun.upperBound + 4)].reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+        let at = trun.upperBound + 12 + (flags & 0x4 != 0 ? 4 : 0)
+        let offset = fragment[at..<(at + 4)].reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+        return (time, Int32(bitPattern: offset))
+    }
+
     /// `ftyp` and a `moov` with a video track (id 1, 1 000 ticks a second, `hev1`) and a sound track (id 2).
     static var header: Data {
         box("ftyp", Data("iso5".utf8)) + box("moov", track(1, handler: "vide", entry: "hev1") + track(2, handler: "soun", entry: "mp4a"))
@@ -26,14 +36,17 @@ private enum MP4 {
 
     /// One frame of `track`, as libVLC writes it: default sample flags in `tfhd`, a keyframe's own in `trun`.
     static func fragment(track: UInt32 = 1, at milliseconds: UInt64, keyframe: Bool = false, duration: UInt32 = 0,
-                         payload: String = "frame") -> Data {
+                         compositionOffset: UInt32? = nil, payload: String = "frame") -> Data {
         let nonSync = bytes(UInt32(0x0101_0000))
         // Flags 0x38: default duration, size and sample flags, as libVLC writes them.
         let trackHeader = box("tfhd", bytes(UInt32(0x02_0038)) + bytes(track) + bytes(duration) + Data(count: 4) + nonSync)
         let time = box("tfdt", bytes(UInt32(0x0100_0000)) + bytes(milliseconds))
+        // With a composition offset: one per sample (flag 0x800), as libVLC writes them for reordered frames.
+        let offsetFlag: UInt32 = compositionOffset == nil ? 0 : 0x800
+        let offset = compositionOffset.map(bytes) ?? Data()
         let run = keyframe
-            ? box("trun", bytes(UInt32(0x5)) + bytes(UInt32(1)) + bytes(UInt32(0x70)) + bytes(UInt32(0x0200_0000)))
-            : box("trun", bytes(UInt32(0x1)) + bytes(UInt32(1)) + bytes(UInt32(0x6c)))
+            ? box("trun", bytes(0x5 | offsetFlag) + bytes(UInt32(1)) + bytes(UInt32(0x70)) + bytes(UInt32(0x0200_0000)) + offset)
+            : box("trun", bytes(0x1 | offsetFlag) + bytes(UInt32(1)) + bytes(UInt32(0x6c)) + offset)
         return box("moof", box("mfhd", Data(count: 8)) + box("traf", trackHeader + time + run)) + box("mdat", Data(payload.utf8))
     }
 }
@@ -273,6 +286,21 @@ struct AirPlayVideoPackagingTests {
         let read = fragments(try reader.append(stream))
         #expect(read.compactMap(\.videoTime) == [604])
         #expect(read[1].data.range(of: MP4.bytes(UInt64(604_020))) != nil)
+    }
+
+    @Test func pictureDecodeTimesAreRewrittenOnAnEvenBeatKeepingPresentation() throws {
+        // libVLC's uneven decode times: two frames at the same time, one of zero length. Presentation times (decode
+        // plus composition offset) are 1.000, 1.080 and 1.040 s; at 1 000 ticks a second, 40 ticks a frame.
+        var reader = FragmentedMP4Reader(frameDuration: 0.04)
+        let stream = MP4.header
+            + MP4.fragment(at: 1000, keyframe: true, duration: 0, compositionOffset: 0)
+            + MP4.fragment(at: 1000, duration: 40, compositionOffset: 80)
+            + MP4.fragment(at: 1040, duration: 40, compositionOffset: 0)
+        let read = fragments(try reader.append(stream))
+        // Decode times now 920, 960, 1000 (two frames of room); offsets keep the presentation times.
+        #expect(MP4.timing(read[0].data)! == (920, 80))
+        #expect(MP4.timing(read[1].data)! == (960, 120))
+        #expect(MP4.timing(read[2].data)! == (1000, 40))
     }
 }
 

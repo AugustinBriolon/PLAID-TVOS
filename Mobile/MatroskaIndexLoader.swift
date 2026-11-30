@@ -15,7 +15,7 @@ enum MatroskaIndexLoader {
                   let length = Matroska.elementLength(try await bytes(of: source, from: position, count: 16)),
                   length < 64_000_000 else { return nil }
             let cues = try await bytes(of: source, from: position, count: length)
-            return HLSPlan(keyframes: Matroska.keyframes(cues: cues, head: head), duration: duration)
+            return HLSPlan(keyframes: Matroska.keyframes(cues: cues, head: head), duration: duration, frameDuration: head.frameDuration)
         } catch {
             return nil
         }

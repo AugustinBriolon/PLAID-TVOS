@@ -52,9 +52,19 @@ public struct FragmentedMP4Reader {
         }
     }
 
-    /// - Parameter anchor: nil keeps libVLC's clock.
-    public init(anchor: Anchor? = nil) {
+    /// Seconds between two frames, when known: the picture's decode times are rewritten on this beat.
+    private let frameDuration: Double?
+    /// The next picture's decode time, in its track's ticks.
+    private var nextDecodeTime: Double?
+
+    /// - Parameters:
+    ///   - anchor: nil keeps libVLC's clock.
+    ///   - frameDuration: the film's frame duration. libVLC writes the picture's decode times unevenly, some twice
+    ///     and some zero frames long, when the film has reordered frames; the presentation times stay, and the
+    ///     decode times are rewritten one frame apart, as a decoder expects them.
+    public init(anchor: Anchor? = nil, frameDuration: Double? = nil) {
         self.anchor = anchor
+        self.frameDuration = frameDuration
     }
 
     /// Takes the next bytes of the stream, cut anywhere, and returns what they complete.
@@ -189,8 +199,60 @@ public struct FragmentedMP4Reader {
         return fragment(moof, videoTime, startsWithKeyframe)
     }
 
-    private func fragment(_ moof: MP4Box, _ videoTime: Double?, _ startsWithKeyframe: Bool) -> PendingFragment {
-        PendingFragment(data: shifted(moof), videoTime: videoTime.map { $0 + (commonOffset ?? 0) }, startsWithKeyframe: startsWithKeyframe)
+    private mutating func fragment(_ moof: MP4Box, _ videoTime: Double?, _ startsWithKeyframe: Bool) -> PendingFragment {
+        PendingFragment(data: retimed(shifted(moof), headerLength: moof.headerLength), videoTime: videoTime.map { $0 + (commonOffset ?? 0) },
+                        startsWithKeyframe: startsWithKeyframe)
+    }
+
+    /// The picture's samples moved onto an even decode beat, each keeping its presentation time (decode time plus
+    /// composition offset, written signed: version 1). A fragment without composition offsets is left as it is.
+    private mutating func retimed(_ moof: Data, headerLength: Int) -> Data {
+        guard let frameDuration, let video else { return moof }
+        let beat = frameDuration * video.timescale
+        var data = moof
+        for traf in MP4Box.ranges(in: data, headerLength..<data.count) where traf.type == "traf" {
+            let boxes = MP4Box.ranges(in: data, (traf.range.lowerBound + 8)..<traf.range.upperBound)
+            guard let header = boxes.first(where: { $0.type == "tfhd" }), let time = boxes.first(where: { $0.type == "tfdt" }),
+                  let run = boxes.first(where: { $0.type == "trun" }),
+                  Data(data[header.range]).uint32(at: 12) == video.track, data[time.range.lowerBound + 8] == 1,
+                  let decodeStart = Data(data[time.range]).uint64(at: 12) else { continue }
+            let headerBox = Data(data[header.range]), runBox = Data(data[run.range])
+            guard let headerFlags = headerBox.uint32(at: 8).map({ $0 & 0xFF_FFFF }), let runFlags = runBox.uint32(at: 8).map({ $0 & 0xFF_FFFF }),
+                  let count = runBox.uint32(at: 12), runFlags & 0x800 != 0,
+                  runFlags & 0x100 != 0 || headerFlags & 0x8 != 0 else { continue }
+            let signed = runBox[runBox.startIndex + 8] == 1
+            let fields = [0x100, 0x200, 0x400, 0x800].filter { runFlags & UInt32($0) != 0 }.count
+            let first = 16 + (runFlags & 0x1 != 0 ? 4 : 0) + (runFlags & 0x4 != 0 ? 4 : 0)
+            let ctsField = 4 * [0x100, 0x200, 0x400].filter { runFlags & UInt32($0) != 0 }.count
+            // libVLC's default duration sits after the track id when no base offset or description index is written.
+            let defaultDurationAt = 16 + (headerFlags & 0x1 != 0 ? 8 : 0) + (headerFlags & 0x2 != 0 ? 4 : 0)
+            let defaultDuration = Double(headerBox.uint32(at: defaultDurationAt) ?? 0)
+            var decode = Double(decodeStart)
+            var newStart: Double?
+            for sample in 0..<Int(count) {
+                let at = first + sample * fields * 4
+                let duration = runFlags & 0x100 != 0 ? Double(runBox.uint32(at: at) ?? 0) : defaultDuration
+                let rawOffset = runBox.uint32(at: at + ctsField) ?? 0
+                let presentation = decode + (signed ? Double(Int32(bitPattern: rawOffset)) : Double(rawOffset))
+                decode += duration
+                // Two frames of room: the first presentation time comes after its decode time.
+                let newDecode = nextDecodeTime ?? (presentation - 2 * beat)
+                nextDecodeTime = newDecode + beat
+                newStart = newStart ?? newDecode
+                let offset = Int32(clamping: Int64((presentation - newDecode).rounded()))
+                Self.write(UInt32(bitPattern: offset), into: &data, at: run.range.lowerBound + at + ctsField)
+                if runFlags & 0x100 != 0 { Self.write(UInt32(beat.rounded()), into: &data, at: run.range.lowerBound + at) }
+            }
+            if runFlags & 0x100 == 0 { Self.write(UInt32(beat.rounded()), into: &data, at: header.range.lowerBound + defaultDurationAt) }
+            data[run.range.lowerBound + 8] = 1
+            let ticks = UInt64(max(newStart ?? 0, 0).rounded())
+            data.replaceSubrange((time.range.lowerBound + 12)..<(time.range.lowerBound + 20), with: withUnsafeBytes(of: ticks.bigEndian) { Data($0) })
+        }
+        return data
+    }
+
+    private static func write(_ value: UInt32, into data: inout Data, at offset: Int) {
+        data.replaceSubrange(offset..<(offset + 4), with: withUnsafeBytes(of: value.bigEndian) { Data($0) })
     }
 
     private static let nonSyncSample: UInt32 = 0x0001_0000

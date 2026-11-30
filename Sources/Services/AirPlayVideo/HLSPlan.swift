@@ -12,12 +12,15 @@ public struct HLSPlan: Equatable, Sendable {
     public let segments: [Segment]
     /// Every keyframe the file lists, in order.
     public let keyframes: [Double]
+    /// Seconds between two frames, when the file says.
+    public let frameDuration: Double?
 
     /// Nil when the file lists too few keyframes to cut on.
-    public init?(keyframes: [Double], duration: Double, targetDuration: Double = 6) {
+    public init?(keyframes: [Double], duration: Double, targetDuration: Double = 6, frameDuration: Double? = nil) {
         let keyframes = Set(keyframes.filter { $0 >= 0 && $0 < duration }).sorted()
         guard keyframes.count > 1 else { return nil }
         self.keyframes = keyframes
+        self.frameDuration = frameDuration
         var starts = [keyframes[0]]
         for keyframe in keyframes.dropFirst() where keyframe - (starts.last ?? 0) >= targetDuration - 0.001 { starts.append(keyframe) }
         segments = starts.indices.map { index in

@@ -84,7 +84,7 @@ final class AirPlayVideoConverter: @unchecked Sendable {
     private func read(_ job: Job, anchor: FragmentedMP4Reader.Anchor?, onFirstSegment: @escaping @Sendable () -> Void) {
         guard let input = FileHandle(forReadingAtPath: pipe.path) else { return }
         // A planned conversion keeps the film's clock (libVLC counts from zero after a seek) and the plan's cuts.
-        var reader = FragmentedMP4Reader(anchor: anchor)
+        var reader = FragmentedMP4Reader(anchor: anchor, frameDuration: anchor == nil ? nil : store.plan?.frameDuration)
         var segmenter = job.firstSegment.flatMap { first in store.plan.map { HLSSegmenter(plan: $0, from: first) } } ?? HLSSegmenter()
         var isOpen = true
         var hasSegment = false
