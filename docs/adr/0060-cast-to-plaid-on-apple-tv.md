@@ -80,9 +80,10 @@ Accepted.
   filming the TV with the Mac's camera and microphone: with the phone's sound session on an AirPlay route, iOS
   reports 2 s of output latency and libVLC moves the sound up to 1 s early to make up for it, even in a conversion
   that plays nothing; every earlier measurement ran with the sound on the phone's speaker. The conversion adds that
-  delay back (`FragmentedMP4Reader` `soundDelay`); the owner then saw his film in sync on the Apple TV. It still ships
-  as Settings › Lecture › « Vidéo en AirPlay (expérimental) », off by default, until more films and the Samsung are
-  checked; off, the AirPlay button sends the sound as before. HEVC pictures keep libVLC's presentation times (only
+  delay back (`FragmentedMP4Reader` `soundDelay`); the owner then saw his film in sync on the Apple TV. The owner then
+  checked 1080p and 4K films on the Samsung and both Apple TVs: in sync. Settings › Lecture › « Vidéo en AirPlay »,
+  on by default (an earlier choice to turn it off is kept); off, the AirPlay button sends the sound alone. A 4K HEVC
+  film stutters on the Apple TV HD, which has no HEVC decoder: not a network matter. HEVC pictures keep libVLC's presentation times (only
   H.264 display order is read). For an Apple TV, « Lire sur… » and Plaid there remains the best way to play a film.
 
 ## Consequences
