@@ -76,10 +76,14 @@ Accepted.
   to the TV. Timing is rebuilt by the app: each conversion is anchored on a listed keyframe, the sound keeps libVLC's
   clock, and each H.264 picture is placed by its own display order (libVLC mistimes reordered frames). Measured on a
   2 h film: picture within 1 ms of the source, sound within 0.1 s. Yet both TVs (Apple TV HD, Samsung The Frame 2019)
-  play some films with the sound at least a second ahead, which the phone's own player does not do with the same
-  stream; the cause is not found. So it ships as Settings › Lecture › « Vidéo en AirPlay (expérimental) », off by
-  default; off, the AirPlay button sends the sound as before. For an Apple TV, « Lire sur… » and Plaid there stays the
-  way to play a film; a Samsung Plaid app receiving « Lire sur… » is the lasting route for that TV.
+  played the sound at least a second ahead, while every measurement said the stream was right. The cause, found by
+  filming the TV with the Mac's camera and microphone: with the phone's sound session on an AirPlay route, iOS
+  reports 2 s of output latency and libVLC moves the sound up to 1 s early to make up for it, even in a conversion
+  that plays nothing; every earlier measurement ran with the sound on the phone's speaker. The conversion adds that
+  delay back (`FragmentedMP4Reader` `soundDelay`); the owner then saw his film in sync on the Apple TV. It still ships
+  as Settings › Lecture › « Vidéo en AirPlay (expérimental) », off by default, until more films and the Samsung are
+  checked; off, the AirPlay button sends the sound as before. HEVC pictures keep libVLC's presentation times (only
+  H.264 display order is read). For an Apple TV, « Lire sur… » and Plaid there remains the best way to play a film.
 
 ## Consequences
 
