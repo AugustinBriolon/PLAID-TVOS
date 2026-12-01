@@ -32,15 +32,18 @@ struct StreamsView: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: Theme.Spacing.xxl) {
-            sidebar
-                .frame(width: 520, alignment: .leading)
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // The cover is the screen inside its safe margins, whatever the content holds: both columns are cut to
+        // that area, so no title or list length can push the box off the television.
+        GeometryReader { area in
+            let layout = SourcePickerLayout(available: area.size.width)
+            HStack(alignment: .top, spacing: layout.gap) {
+                sidebar
+                    .frame(width: layout.sidebarWidth, height: area.size.height, alignment: .topLeading)
+                content
+                    .frame(width: layout.listWidth, height: area.size.height, alignment: .top)
+            }
+            .frame(width: area.size.width, height: area.size.height, alignment: .topLeading)
         }
-        .padding(.leading, Theme.Spacing.xxl + Theme.Spacing.m)
-        .padding(.trailing, Theme.Spacing.gutter)
-        .padding(.top, Theme.Spacing.xxl)
         .background { background }
         .task { await model.load(type: type, videoID: videoID, extensions: extensions.activeURLs) }
     }
@@ -74,8 +77,8 @@ struct StreamsView: View {
                 Text(title)
                     .font(Theme.Typography.pageTitle)
                     .tracking(Theme.Typography.displayTracking)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.7)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
                 if model.state == .loaded, !model.rows.isEmpty {
                     Text(summary)
                         .font(Theme.Typography.caption)
@@ -94,7 +97,7 @@ struct StreamsView: View {
                                 Spacer(minLength: Theme.Spacing.m)
                                 Text("\(entry.count)").monospacedDigit()
                             }
-                            .frame(width: 300)
+                            .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(ChipButtonStyle(isSelected: model.facet == entry.facet))
                     }
@@ -119,7 +122,7 @@ struct StreamsView: View {
                 .buttonStyle(PillButtonStyle())
             }
         }
-        .padding(.bottom, Theme.Spacing.xl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .animation(Theme.Motion.fade, value: focusedRowID)
     }
 
@@ -168,9 +171,8 @@ struct StreamsView: View {
                         .accessibilityLabel(row.accessibilityLabel)
                     }
                 }
-                .padding(.vertical, Theme.Spacing.l)
+                .padding(.vertical, Theme.Spacing.m)
                 .padding(.horizontal, Theme.Spacing.s)
-                .padding(.bottom, Theme.Spacing.xl)
             }
             .scrollClipDisabled()
             .defaultFocus($focusedRowID, model.visibleRows.first?.id)
@@ -192,6 +194,12 @@ private struct SourceRow: View {
     let isRecommended: Bool
     let sizeFraction: Double
 
+    private var specLabels: some View {
+        ForEach(row.specs, id: \.self) { spec in
+            Label(spec.text, systemImage: spec.symbol).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+        }
+    }
+
     var body: some View {
         HStack(spacing: Theme.Spacing.l) {
             ResolutionTile(row: row)
@@ -212,14 +220,13 @@ private struct SourceRow: View {
                     }
                 }
                 if !row.specs.isEmpty {
-                    HStack(spacing: Theme.Spacing.l) {
-                        ForEach(row.specs, id: \.self) { spec in
-                            Label(spec.text, systemImage: spec.symbol)
-                        }
+                    // One line when the three facts fit; otherwise two, never a cut word (« Anglai… »).
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Theme.Spacing.l) { specLabels }
+                        VStack(alignment: .leading, spacing: Theme.Spacing.xxs) { specLabels }
                     }
                     .font(Theme.Typography.caption)
                     .foregroundStyle(Theme.Palette.textSecondary)
-                    .lineLimit(1)
                 }
                 if !row.warnings.isEmpty {
                     Label(row.warnings.joined(separator: " · "), systemImage: "exclamationmark.triangle.fill")
@@ -236,6 +243,7 @@ private struct SourceRow: View {
         .padding(.horizontal, Theme.Spacing.l)
         .padding(.vertical, Theme.Spacing.m)
         .frame(maxWidth: .infinity, minHeight: 124, alignment: .leading)
+        .accessibilityElement(children: .combine)
         .background(Theme.Palette.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 }

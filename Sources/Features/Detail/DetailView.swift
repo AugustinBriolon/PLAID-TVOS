@@ -70,6 +70,14 @@ struct DetailView: View {
         }
         .task { await model.loadIfNeeded(resumeSeason: resume?.video?.season) }
         #if DEBUG
+        // `-plaidDebugSources worst|few|one` opens the source picker over test sources.
+        .onChange(of: model.state == .loaded) { _, loaded in
+            if loaded, SourceFixtures.requested != nil {
+                sourcePicker = SourcePickerTarget(video: nil, videoID: model.summary.id, title: model.summary.name)
+            }
+        }
+        #endif
+        #if DEBUG
         // Store-screenshot automation: `-plaidDebugHideSpoilers YES` turns the spoiler blur on.
         .onAppear { if UserDefaults.standard.bool(forKey: "plaidDebugHideSpoilers") { preferences.hideSpoilers = true } }
         #endif
@@ -85,13 +93,13 @@ struct DetailView: View {
         } message: {
             Text("Installez l’app YouTube depuis l’App Store pour voir la bande-annonce.")
         }
-        .sheet(item: $sourcePicker, onDismiss: playPickedStream) { target in
+        .fullScreenCover(item: $sourcePicker, onDismiss: playPickedStream) { target in
             StreamsView(
                 type: model.item.type,
                 videoID: target.videoID,
-                title: target.title,
+                title: debugSourceTitle ?? target.title,
                 backdropURL: model.backdropURL,
-                initialStreams: model.prefetchedStreams(for: target.videoID)
+                initialStreams: debugSourceStreams ?? model.prefetchedStreams(for: target.videoID)
             ) { stream in
                 pickedStream = (target, stream)
             }
@@ -361,6 +369,22 @@ struct DetailView: View {
                     .frame(width: Theme.Card.episodeSize.width, alignment: .leading)
             }
         }
+    }
+
+    private var debugSourceTitle: String? {
+        #if DEBUG
+        SourceFixtures.requested == "long" ? SourceFixtures.longTitle : nil
+        #else
+        nil
+        #endif
+    }
+
+    private var debugSourceStreams: [StreamItem]? {
+        #if DEBUG
+        SourceFixtures.requested.map(SourceFixtures.streams)
+        #else
+        nil
+        #endif
     }
 
     private func playPickedStream() {
