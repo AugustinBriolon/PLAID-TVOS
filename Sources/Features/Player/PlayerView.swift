@@ -131,6 +131,7 @@ struct PlayerView: View {
             // Must stop libVLC here: dismissing the cover (or covering it with Welcome) otherwise
             // leaves the media player alive, so a later play stacks a second audio stream.
             ring?.stop()
+            DisplayMatch.reset(engine.videoView.window)
             controller.close()
             RemoteTiltModel.shared.start()
         }
@@ -151,6 +152,10 @@ struct PlayerView: View {
             }
         }
         .onChange(of: engine.currentURL) { thumbnails.reset(url: engine.currentURL) }
+        // « Adapter au contenu »: the TV switches to the film's rate once libVLC reports it.
+        .onChange(of: engine.videoFrameRate) { _, rate in
+            if AppPreferences.shared.matchFrameRate { DisplayMatch.apply(frameRate: rate, to: engine.videoView.window) }
+        }
         // Build the preview grid once playback is stable, so it never competes with startup buffering.
         .onChange(of: engine.playedSeconds >= 20) { _, stable in
             if stable { thumbnails.startPrefetch(duration: engine.duration, around: engine.currentTime) }

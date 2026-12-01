@@ -28,6 +28,8 @@ final class VLCPlayerEngine: NSObject {
     private(set) var subtitleTracks: [MediaTrack] = []
     private(set) var selectedAudioID: Int32 = -1
     private(set) var selectedSubtitleID: Int32 = -1
+    /// Frames per second of the video track, once libVLC knows it.
+    private(set) var videoFrameRate: Double?
     /// Seconds the subtitles are shifted by, for this film only; positive shows them later.
     private(set) var subtitleDelay: Double = 0
     /// Seconds of actual playback since the media opened; used to detect "sound but no picture".
@@ -362,6 +364,7 @@ final class VLCPlayerEngine: NSObject {
         subtitleTracks = []
         chapters = []
         subtitleDelay = 0
+        videoFrameRate = nil
         phase = .opening
         player.media = media
         player.play()
@@ -519,6 +522,17 @@ final class VLCPlayerEngine: NSObject {
         if subtitles != subtitleTracks { subtitleTracks = subtitles }
         if selectedAudioID != player.currentAudioTrackIndex { selectedAudioID = player.currentAudioTrackIndex }
         if selectedSubtitleID != player.currentVideoSubTitleIndex { selectedSubtitleID = player.currentVideoSubTitleIndex }
+        let rate = Self.frameRate(from: player.media?.tracksInformation)
+        if rate != videoFrameRate { videoFrameRate = rate }
+    }
+
+    /// The video track's rate, from libVLC's numerator and denominator (24000/1001 = 23.976).
+    nonisolated static func frameRate(from info: [Any]?) -> Double? {
+        let video = (info as? [[String: Any]])?.first { $0[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeVideo }
+        guard let numerator = (video?[VLCMediaTracksInformationFrameRate] as? NSNumber)?.doubleValue,
+              let denominator = (video?[VLCMediaTracksInformationFrameRateDenominator] as? NSNumber)?.doubleValue,
+              numerator > 0, denominator > 0 else { return nil }
+        return numerator / denominator
     }
 
     private static func trackMetadataMap(from info: [Any]?) -> [Int32: (language: String?, description: String?)] {

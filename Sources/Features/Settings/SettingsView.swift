@@ -193,6 +193,7 @@ struct SettingsView: View {
                 }
                 SubtitlePreview(style: SystemCaptionStyle.resolved(preferences), screen: .television)
                 upNextCountdownMenuRow
+                frameRateMenuRow
                     .padding(.top, Theme.Spacing.xs)
             }
         case .extensions:
@@ -381,6 +382,14 @@ struct SettingsView: View {
             subtitle: "Système : couleurs et taille choisies dans Réglages > Accessibilité > Sous-titres et sous-titrage",
             options: [false, true], isSelected: { $0 == preferences.useSystemCaptions }, label: \.captionStyleTitle
         ) { preferences.useSystemCaptions = $0 }
+    }
+
+    private var frameRateMenuRow: some View {
+        optionMenuRow(
+            title: "Adapter la fréquence d'image",
+            subtitle: "Passe la TV au rythme du film (24 i/s…) pour un mouvement sans saccade. Nécessite « Adapter au contenu » dans Réglages > Vidéo et audio",
+            options: [true, false], isSelected: { $0 == preferences.matchFrameRate }, label: \.onOffTitle
+        ) { preferences.matchFrameRate = $0 }
     }
 
     private var upNextCountdownMenuRow: some View {
@@ -648,6 +657,8 @@ private struct SettingsRowButtonStyle: ButtonStyle {
 }
 
 private extension Bool {
+    var onOffTitle: String { self ? "Activé" : "Désactivé" }
+
     /// Label of the subtitle style source choice.
     var captionStyleTitle: String { self ? "Système" : "Plaid" }
 
