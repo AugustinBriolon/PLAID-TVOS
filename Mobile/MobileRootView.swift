@@ -206,9 +206,32 @@ struct MobilePosterGrid: View {
 
 struct MobileMyListView: View {
     @Environment(LibraryStore.self) private var library
+    @State private var upcoming = UpcomingViewModel()
+
+    private var followedSeries: [MediaItem] {
+        UpcomingViewModel.followed(myList: library.myList, inProgress: library.continueWatching(type: .series).map(\.item))
+    }
 
     var body: some View {
-        ScrollView { MobilePosterGrid(items: library.myList, context: "myList") }
+        ScrollView {
+            if !upcoming.episodes.isEmpty {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    Text("Prochains épisodes").font(.title3.weight(.bold)).padding(.horizontal, Theme.Spacing.m)
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: Theme.Spacing.s) {
+                            ForEach(upcoming.episodes) { episode in
+                                PosterLink(item: episode.series, context: "upcoming") { MobileUpcomingCard(episode: episode) }
+                            }
+                        }
+                        .padding(.horizontal, Theme.Spacing.m)
+                    }
+                    .scrollIndicators(.hidden)
+                }
+                .padding(.vertical, Theme.Spacing.s)
+            }
+            MobilePosterGrid(items: library.myList, context: "myList")
+        }
+        .task(id: followedSeries.map(\.id)) { await upcoming.load(series: followedSeries) }
             .overlay {
                 if library.myList.isEmpty {
                     ContentUnavailableView(
@@ -218,6 +241,23 @@ struct MobileMyListView: View {
                 }
             }
             .navigationTitle(AppTab.myList.title)
+    }
+}
+
+private struct MobileUpcomingCard: View {
+    let episode: UpcomingEpisode
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+            RemoteImage(url: episode.series.backgroundURL, maxPixel: 480, placeholderSymbol: "tv")
+                .frame(width: 220, height: 124)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
+            Text(episode.series.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.Palette.textPrimary).lineLimit(1)
+            Text("\(UpcomingEpisode.dayLabel(episode.airDate, today: Date())) · \(episode.code)")
+                .font(.caption).foregroundStyle(Theme.Palette.textSecondary)
+        }
+        .frame(width: 220, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 

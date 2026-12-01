@@ -6,6 +6,7 @@ struct MyListView: View {
     /// Hidden pages are kept alive but disabled (RootView): only the shown one may move the focus.
     @Environment(\.isEnabled) private var isShown
     @State private var backdrop = BackdropModel()
+    @State private var upcoming = UpcomingViewModel()
     @FocusState private var focusedItemID: String?
     @State private var lastFocusedItemID: String?
     @State private var pendingNeighborID: String?
@@ -37,6 +38,7 @@ struct MyListView: View {
             guard !Task.isCancelled, focusedItemID == nil else { return }
             opener.open()
         }
+        .task(id: followedSeries.map(\.id)) { await upcoming.load(series: followedSeries) }
         .onChange(of: focusedItemID) { _, newValue in
             if let newValue {
                 lastFocusedItemID = newValue
@@ -84,6 +86,12 @@ struct MyListView: View {
                         Text("Ma liste")
                             .font(Theme.Typography.pageTitle).tracking(Theme.Typography.displayTracking)
                             .padding(.horizontal, Theme.Spacing.gutter)
+                        if !upcoming.episodes.isEmpty {
+                            ShelfRow("Prochains épisodes", items: upcoming.episodes) { episode in
+                                NavigationLink(value: episode.series) { UpcomingEpisodeCard(episode: episode) }
+                                    .buttonStyle(CardFocusStyle(onFocus: { backdrop.focus(episode.series) }))
+                            }
+                        }
                         LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Spacing.xl) {
                             ForEach(library.myList) { item in
                                 NavigationLink(value: item) { PosterCard(item: item) }
@@ -112,6 +120,16 @@ struct MyListView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Series in Ma liste or in progress: the ones whose next episode the viewer wants to know about.
+    private var followedSeries: [MediaItem] {
+        var inProgress = library.continueWatching(type: .series).map(\.item)
+        #if DEBUG
+        // Store-screenshot automation: `-plaidDebugFollow tmdb:81723` follows one more series.
+        if let id = UserDefaults.standard.string(forKey: "plaidDebugFollow") { inProgress.insert(MediaItem(id: id, name: "", type: .series), at: 0) }
+        #endif
+        return UpcomingViewModel.followed(myList: library.myList, inProgress: inProgress)
     }
 
     private func removeFromMyList(_ item: MediaItem) {

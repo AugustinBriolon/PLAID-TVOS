@@ -59,6 +59,8 @@ public protocol MediaProviding: Sendable {
     func fetchStreams(type: MediaType, id: String, extensionBaseURLs: [String]) async -> [StreamItem]
     /// Same lookup, keeping why each failing extension failed.
     func lookUpStreams(type: MediaType, id: String, extensionBaseURLs: [String]) async -> StreamLookup
+    /// The next announced episode of each series, soonest first; series without one are left out.
+    func fetchUpcomingEpisodes(series: [MediaItem]) async -> [UpcomingEpisode]
     /// Subtitle files the extensions with a `subtitles` resource offer for this file, in extension order.
     func fetchSubtitles(type: MediaType, id: String, stream: StreamItem, extensionBaseURLs: [String]) async -> [AddonSubtitle]
     /// YouTube video id of the title's trailer; opened in the YouTube app, never played in-app.
@@ -81,6 +83,7 @@ public protocol MediaProviding: Sendable {
 public extension MediaProviding {
     func fetchTrailerKey(type: MediaType, id: String) async -> String? { nil }
     func fetchSubtitles(type: MediaType, id: String, stream: StreamItem, extensionBaseURLs: [String]) async -> [AddonSubtitle] { [] }
+    func fetchUpcomingEpisodes(series: [MediaItem]) async -> [UpcomingEpisode] { [] }
     func fetchDetails(type: MediaType, id: String, language: String, tmdbApiKey: String?) async throws -> MediaDetail {
         try await fetchDetails(type: type, id: id)
     }
@@ -237,6 +240,16 @@ public struct MediaService: MediaProviding {
                 }
             }
             return lookup
+        }
+    }
+
+    public func fetchUpcomingEpisodes(series: [MediaItem]) async -> [UpcomingEpisode] {
+        let (apiKey, language) = await MainActor.run { (AppPreferences.shared.effectiveTMDBKey, AppPreferences.shared.metadataLanguage) }
+        return await withTaskGroup(of: UpcomingEpisode?.self) { group in
+            for item in series { group.addTask { await tmdbService.fetchNextEpisode(series: item, language: language, apiKey: apiKey) } }
+            var found: [UpcomingEpisode] = []
+            for await episode in group { if let episode { found.append(episode) } }
+            return found
         }
     }
 
