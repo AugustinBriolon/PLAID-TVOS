@@ -30,6 +30,8 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Card: View, Accessor
                 accessory
             }
             .padding(.horizontal, Theme.Spacing.gutter)
+            // Full width: « up » from any card reaches the accessory at the far right, not only from the card under it.
+            .focusSection()
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .bottom, spacing: Theme.Spacing.cardGap) {
                     ForEach(items, id: id) { card($0) }

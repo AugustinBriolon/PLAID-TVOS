@@ -324,6 +324,48 @@ final class FocusAuditRoutes: XCTestCase {
         log("RESULT", app.state == .runningForeground ? "still in the app after \(presses) Menu presses" : "left the app after \(presses) Menu presses")
     }
 
+    /// Ma liste (owner report, 2026-12-01): « up » from any card of « Prochains épisodes » reaches the calendar button
+    /// at the far right; « left » from the first card opens the rail; a long run « down » in the rail stays in it;
+    /// then the calendar: its days, and « right » into the agenda of the focused day.
+    func testRoute15MyListRailAndCalendar() {
+        launch("myList", route: "ma-liste", extra: ["-plaidDebugFollow", Self.airingSeries])
+        sleep(6)
+        let calendar = "Calendrier des sorties"
+        var presses = 0
+        while !(focus()?.frame.height ?? 999 < 400), presses < 4 { press(.up); presses += 1 }
+        guard focus()?.label != calendar else { return XCTFail("no « Prochains épisodes » row under the button") }
+        for card in 0..<3 {
+            press(.up)
+            XCTAssertEqual(focus()?.label, calendar, "up from upcoming card \(card + 1) did not reach the calendar button")
+            press(.down)
+            press(.right)
+        }
+        shot("ma-liste-bouton")
+        // Back to the first card, then left: the rail.
+        sweep(.left, 8)
+        XCTAssertLessThan(focus()?.frame.minX ?? 999, Self.railWidth, "left from the first card did not open the rail")
+        sweep(.down, 10)
+        XCTAssertLessThan(focus()?.frame.minX ?? 999, Self.railWidth, "a run down the rail left it")
+        sweep(.up, 10)
+        XCTAssertLessThan(focus()?.frame.minX ?? 999, Self.railWidth, "a run up the rail left it")
+        press(.right)
+        XCTAssertGreaterThan(focus()?.frame.minX ?? 0, Self.railWidth, "right from the rail left the focus in it")
+        // The calendar.
+        while focus()?.label != calendar, presses < 12 { press(.up); presses += 1 }
+        guard select(whenFocusIs: calendar) else { return }
+        sleep(4)
+        shot("calendrier")
+        sweep(.right, 3)
+        shot("calendrier-agenda")
+        log("AGENDA", focus()?.text ?? "-")
+        sweep(.left, 8)
+        sweep(.down, 3)
+        sweep(.up, 6)
+        shot("calendrier-haut")
+        remote.press(.menu)
+        sleep(1)
+    }
+
     // MARK: - Editor (never saved)
 
     private func openEditorIfSafe() {
@@ -397,6 +439,8 @@ final class FocusAuditRoutes: XCTestCase {
 
     /// Played as a bare link: played by title, it was written into the profile's history.
     private static let demoFilm = "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4"
+    /// Long-running series with episodes announced most weeks: they fill « Prochains épisodes » and the calendar.
+    private static let airingSeries = "tmdb:1416,tmdb:4614,tmdb:2734,tmdb:456,tmdb:1434,tmdb:60625,tmdb:37854,tmdb:95479,tmdb:2190,tmdb:1622"
     private static let sidebarTitles = ["Compte", "Métadonnées", "Lecture", "Extensions", "À propos"]
 
     /// Right edge of the navigation rail: its icons are never the target of a move inside a page.

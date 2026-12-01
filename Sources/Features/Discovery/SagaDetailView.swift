@@ -8,6 +8,7 @@ struct SagaDetailView: View {
     /// The film with the focus; the page opens on the first one, not on whichever lies under the hero.
     @FocusState private var focusedFilm: String?
     @State private var order: SagaOrder = .release
+    @State private var orderFocusTask: Task<Void, Never>?
     /// Set for a saga seen as a universe: its titles in both orders replace the collection's films.
     @State private var story: SagaTimelineViewModel?
     private let service: MediaProviding
@@ -56,7 +57,12 @@ struct SagaDetailView: View {
             focusedFilm = entries.first?.id
         }
         // Picking an order takes the viewer to its first title: going down from the right pill landed on the second.
-        .onChange(of: order) { focusedFilm = entries.first?.id }
+        // The row is rebuilt for the new order (`.id(order)`): its first title is focused once it exists, retried.
+        .onChange(of: order) {
+            guard let first = entries.first?.id else { return }
+            FocusRestorer.schedule(target: first, focus: $focusedFilm, currentTask: &orderFocusTask,
+                                   isStillPending: { focusedFilm != first }, onExhausted: {})
+        }
         .navigationDestination(for: MediaItem.self) { DetailView(item: $0) }
         .navigationDestination(for: SagaSeasonRoute.self) { DetailView(item: $0.item, season: $0.season) }
     }

@@ -66,14 +66,15 @@ struct RootView: View {
     @State private var railReady = false
     @State private var railSuppressed = false
     @State private var railBlocker = RailBlocker()
-    @State private var lastRailTab: AppTab?
+    /// The icon the focus just left the rail from, until the move that left it is known.
+    @State private var railLeftFrom: AppTab?
+    /// The icon a long swipe left through the rail's top or bottom: given back as is, not snapped to `selected`.
+    @State private var restoringRailTab: AppTab?
     /// The rail was opened with Menu (from a page's root), not reached with an arrow.
     @State private var railOpenedByMenu = false
     /// The viewer asked for the rail: « left » with nothing left of the focus on the page, or Menu. Without it the rail
     /// stays off, so « up » or « down » with nothing above or below can no longer land on it (focus audit, 2026-11-27).
     @State private var railRequested = false
-    /// When a page element last took the focus: a « left » press that moved nothing on the page asks for the rail.
-    @State private var lastPageFocusChange = Date.distantPast
     private var railEnabled: Bool {
         railReady && !railSuppressed && !railBlocker.isBlocked && (railRequested || railFocus != nil)
     }
@@ -84,10 +85,6 @@ struct RootView: View {
         ZStack(alignment: .leading) {
             Theme.Palette.canvas.ignoresSafeArea()
             pages.focusScope(contentScope)
-                .onMoveCommand { direction in
-                    guard direction == .left, railFocus == nil else { return }
-                    requestRailIfFocusStayed()
-                }
                 .fullScreenCover(isPresented: Binding(
                     get: { auth.showsWelcome },
                     // Menu on the welcome screen means "not now", like "Continuer sans compte".
@@ -105,8 +102,7 @@ struct RootView: View {
                 profileAvatar: profiles.active.avatar,
                 isAtRoot: { router.isAtRoot(for: $0) },
                 focus: $railFocus,
-                onSelect: select,
-                onExitToPage: returnFocusToPage
+                onSelect: select
             )
                 .padding(.leading, Theme.Rail.leading)
                 .ignoresSafeArea(edges: .leading)
@@ -216,25 +212,52 @@ struct RootView: View {
         .onChange(of: railFocus) { old, new in
             railBlocker.railFocused = (new != nil)
             if new == nil {
+                railLeftFrom = old
                 railOpenedByMenu = false
                 railRequested = false
             }
             if new != nil { railBlocker.detailBlocksRail = false }
-            if let new { lastRailTab = new }
+            if new == restoringRailTab { restoringRailTab = nil; return }
             guard old == nil, let new, new != selected else { return }
             railFocus = selected
-            lastRailTab = selected
+        }
+        // The focus engine found nothing that way. Swipes and clicks both end here (`onMoveCommand` only sees clicks
+        // on the edge of the touch surface, so a swipe to the left edge of a page used to leave the rail unreachable).
+        .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.movementDidFailNotification)) { note in
+            guard let context = note.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext,
+                  !Self.coverIsShown else { return }
+            if railFocus == nil, context.focusHeading.contains(.left) {
+                openRailFromPage()
+            } else if railFocus != nil, context.focusHeading.contains(.right) {
+                // Nothing on the page at that height (top of Accueil, a title page): « right » still leaves the rail.
+                returnFocusToPage()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { note in
             let context = note.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
             guard let context else { return }
 
+            // « Up » or « down » past the rail's first or last icon (a long swipe) found a card of the page below or
+            // above it: only « right » leaves the rail, so the focus goes back to the icon it left. Read once the focus
+            // state has settled: the notification and the `railFocus` change come in either order.
+            let heading = context.focusHeading
+            let vertical = heading.intersection([.left, .right]).isEmpty && !heading.intersection([.up, .down]).isEmpty
+            Task { @MainActor in
+                await Task.yield()
+                guard railFocus == nil else { return }
+                let tab = railLeftFrom
+                railLeftFrom = nil
+                guard vertical, let tab else { return }
+                restoringRailTab = tab
+                railRequested = true
+                await Task.yield()
+                railFocus = tab
+            }
+
             // A page element took the focus: the rail may now be reached by moving left.
             guard railFocus == nil, context.nextFocusedItem != nil else { return }
-            lastPageFocusChange = .now
             railReady = true
             railSuppressed = false
-            lastRailTab = nil
         }
         .overlay {
             if let item = playback.resolvingItem {
@@ -383,13 +406,15 @@ struct RootView: View {
         returnFocusToPage()
     }
 
-    /// « Left » reached the page's edge when no page element took the focus around the press (the move command and
-    /// the focus update come in either order): then the rail opens on the current destination.
-    private func requestRailIfFocusStayed() {
-        let pressed = Date.now
+    /// A full-screen cover (player, calendar, welcome, pricing) owns the remote: its edges never open the rail.
+    private static var coverIsShown: Bool {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?
+            .rootViewController?.presentedViewController != nil
+    }
+
+    /// « Left » found nothing left of the focus on the page: the rail opens on the current destination.
+    private func openRailFromPage() {
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(80))
-            guard railFocus == nil, abs(lastPageFocusChange.timeIntervalSince(pressed)) > 0.3 else { return }
             railRequested = true
             railReady = true
             railSuppressed = false

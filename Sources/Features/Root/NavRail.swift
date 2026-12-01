@@ -10,7 +10,6 @@ struct NavRail: View {
     let isAtRoot: (AppTab) -> Bool
     let focus: FocusState<AppTab?>.Binding
     let onSelect: (AppTab) -> Void
-    var onExitToPage: (() -> Void)? = nil
 
     private var expanded: Bool { focus.wrappedValue != nil }
     @State private var bounceOffset: CGFloat = 0
@@ -23,8 +22,7 @@ struct NavRail: View {
         profileAvatar: ProfileAvatar? = nil,
         isAtRoot: @escaping (AppTab) -> Bool = { _ in true },
         focus: FocusState<AppTab?>.Binding,
-        onSelect: @escaping (AppTab) -> Void,
-        onExitToPage: (() -> Void)? = nil
+        onSelect: @escaping (AppTab) -> Void
     ) {
         self.selected = selected
         self.profileName = profileName
@@ -32,7 +30,6 @@ struct NavRail: View {
         self.isAtRoot = isAtRoot
         self.focus = focus
         self.onSelect = onSelect
-        self.onExitToPage = onExitToPage
     }
 
     var body: some View {
@@ -98,9 +95,7 @@ struct NavRail: View {
         .focused(focus, equals: tab)
         // Local Apple HIG boundary handling: clamp terminal items without global side-effects
         .onMoveCommand { direction in
-            if direction == .right {
-                leaveIfStillInRail()
-            } else if direction == .down && tab == .profiles {
+            if direction == .down && tab == .profiles {
                 triggerBounce(offset: 4)
             } else if direction == .up && tab == .home {
                 triggerBounce(offset: -4)
@@ -108,15 +103,6 @@ struct NavRail: View {
         }
         .accessibilityLabel(tab == .profiles ? profileName : (isSubpageActive ? "Retour à \(tab.title)" : tab.title))
         .accessibilityAddTraits(isRootActive ? .isSelected : [])
-    }
-
-    /// "Right" must always leave the rail. The focus engine refuses the move when nothing on the page lies at that
-    /// height (the top of Accueil, a title page), and Menu in the rail leaves the app: hand focus back to the page.
-    private func leaveIfStillInRail() {
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(150))
-            if focus.wrappedValue != nil { onExitToPage?() }
-        }
     }
 
     private func triggerBounce(offset: CGFloat) {
