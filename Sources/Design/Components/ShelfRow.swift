@@ -1,16 +1,20 @@
 import SwiftUI
 
 /// Titled horizontal row of focusable cards with leading overflow clipping and a smooth left fade.
-struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Card: View>: View {
+struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Card: View, Accessory: View>: View {
     let title: String
     let items: Data
     let id: KeyPath<Data.Element, ID>
+    /// Trailing end of the title line, such as a button for the whole row.
+    let accessory: Accessory
     @ViewBuilder let card: (Data.Element) -> Card
 
-    init(_ title: String, items: Data, id: KeyPath<Data.Element, ID>, @ViewBuilder card: @escaping (Data.Element) -> Card) {
+    init(_ title: String, items: Data, id: KeyPath<Data.Element, ID>, @ViewBuilder accessory: () -> Accessory,
+         @ViewBuilder card: @escaping (Data.Element) -> Card) {
         self.title = title
         self.items = items
         self.id = id
+        self.accessory = accessory()
         self.card = card
     }
 
@@ -18,10 +22,14 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Card: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            Text(title)
-                .font(Theme.Typography.rowTitle)
-                .foregroundStyle(Theme.Palette.textPrimary)
-                .padding(.horizontal, Theme.Spacing.gutter)
+            HStack(alignment: .center) {
+                Text(title)
+                    .font(Theme.Typography.rowTitle)
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                Spacer(minLength: Theme.Spacing.l)
+                accessory
+            }
+            .padding(.horizontal, Theme.Spacing.gutter)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .bottom, spacing: Theme.Spacing.cardGap) {
                     ForEach(items, id: id) { card($0) }
@@ -67,8 +75,20 @@ extension View {
     }
 }
 
+extension ShelfRow where Accessory == EmptyView {
+    init(_ title: String, items: Data, id: KeyPath<Data.Element, ID>, @ViewBuilder card: @escaping (Data.Element) -> Card) {
+        self.init(title, items: items, id: id, accessory: { EmptyView() }, card: card)
+    }
+}
+
 extension ShelfRow where Data.Element: Identifiable, ID == Data.Element.ID {
+    init(_ title: String, items: Data, @ViewBuilder accessory: () -> Accessory, @ViewBuilder card: @escaping (Data.Element) -> Card) {
+        self.init(title, items: items, id: \.id, accessory: accessory, card: card)
+    }
+}
+
+extension ShelfRow where Data.Element: Identifiable, ID == Data.Element.ID, Accessory == EmptyView {
     init(_ title: String, items: Data, @ViewBuilder card: @escaping (Data.Element) -> Card) {
-        self.init(title, items: items, id: \.id, card: card)
+        self.init(title, items: items, id: \.id, accessory: { EmptyView() }, card: card)
     }
 }

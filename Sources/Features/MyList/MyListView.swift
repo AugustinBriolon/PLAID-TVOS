@@ -7,6 +7,7 @@ struct MyListView: View {
     @Environment(\.isEnabled) private var isShown
     @State private var backdrop = BackdropModel()
     @State private var upcoming = UpcomingViewModel()
+    @State private var showsCalendar = false
     @FocusState private var focusedItemID: String?
     @State private var lastFocusedItemID: String?
     @State private var pendingNeighborID: String?
@@ -30,6 +31,12 @@ struct MyListView: View {
             .navigationDestination(for: MediaItem.self) { DetailView(item: $0) }
             .navigationDestination(for: CastMember.self) { PersonDetailView(member: $0) }
         }
+        .fullScreenCover(isPresented: $showsCalendar) {
+            UpcomingCalendarView(episodes: upcoming.episodes) { series in
+                showsCalendar = false
+                path.append(series)
+            }
+        }
         // An empty list has nothing to focus: opened first (or emptied elsewhere), the page left the remote dead until
         // Menu. The rail takes the focus instead (focus audit, 2026-11-27).
         .task(id: [library.myList.isEmpty, isShown]) {
@@ -39,6 +46,11 @@ struct MyListView: View {
             opener.open()
         }
         .task(id: followedSeries.map(\.id)) { await upcoming.load(series: followedSeries) }
+        #if DEBUG
+        .onChange(of: upcoming.episodes.isEmpty) { _, empty in
+            if !empty, UserDefaults.standard.bool(forKey: "plaidDebugCalendar") { showsCalendar = true }
+        }
+        #endif
         .onChange(of: focusedItemID) { _, newValue in
             if let newValue {
                 lastFocusedItemID = newValue
@@ -87,7 +99,9 @@ struct MyListView: View {
                             .font(Theme.Typography.pageTitle).tracking(Theme.Typography.displayTracking)
                             .padding(.horizontal, Theme.Spacing.gutter)
                         if !upcoming.episodes.isEmpty {
-                            ShelfRow("Prochains épisodes", items: upcoming.episodes) { episode in
+                            ShelfRow("Prochains épisodes", items: upcoming.episodes, accessory: {
+                                CalendarButton { showsCalendar = true }
+                            }) { episode in
                                 NavigationLink(value: episode.series) { UpcomingEpisodeCard(episode: episode) }
                                     .buttonStyle(CardFocusStyle(onFocus: { backdrop.focus(episode.series) }))
                             }
@@ -127,7 +141,9 @@ struct MyListView: View {
         var inProgress = library.continueWatching(type: .series).map(\.item)
         #if DEBUG
         // Store-screenshot automation: `-plaidDebugFollow tmdb:81723` follows one more series.
-        if let id = UserDefaults.standard.string(forKey: "plaidDebugFollow") { inProgress.insert(MediaItem(id: id, name: "", type: .series), at: 0) }
+        for id in (UserDefaults.standard.string(forKey: "plaidDebugFollow") ?? "").split(separator: ",") {
+            inProgress.insert(MediaItem(id: String(id), name: "", type: .series), at: 0)
+        }
         #endif
         return UpcomingViewModel.followed(myList: library.myList, inProgress: inProgress)
     }

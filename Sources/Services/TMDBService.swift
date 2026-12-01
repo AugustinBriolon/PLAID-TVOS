@@ -1105,8 +1105,9 @@ extension TMDBService {
         return trimmed?.isEmpty == false ? trimmed : nil
     }
 
-    /// The next episode TMDB lists for this series, one request (`next_episode_to_air`); nil when none is announced.
-    public func fetchNextEpisode(series: MediaItem, language: String, apiKey: String) async -> UpcomingEpisode? {
+    /// The episodes still to air of this series: TMDB's `next_episode_to_air`, then the rest of that season (one more
+    /// request) so a weekly show fills the calendar. Empty when nothing is announced.
+    public func fetchUpcomingEpisodes(series: MediaItem, from today: Date, language: String, apiKey: String) async -> [UpcomingEpisode] {
         struct Detail: Decodable {
             struct Next: Decodable { let air_date: String?; let season_number: Int; let episode_number: Int; let name: String? }
             let next_episode_to_air: Next?
@@ -1116,7 +1117,7 @@ extension TMDBService {
         }
         guard let tmdbID = await resolveTMDBID(id: series.id, type: .series, apiKey: apiKey),
               let detail: Detail = try? await getJSON("tv/\(tmdbID)", query: [:], language: language, apiKey: apiKey),
-              let next = detail.next_episode_to_air, let day = UpcomingEpisode.parseDay(next.air_date) else { return nil }
+              let next = detail.next_episode_to_air, let firstDay = UpcomingEpisode.parseDay(next.air_date) else { return [] }
         // Library entries can lack artwork or a name: TMDB's fill them in, the id stays the library's.
         let shown = MediaItem(
             id: series.id, name: series.name.isEmpty ? detail.name ?? "" : series.name, type: .series,
@@ -1125,7 +1126,15 @@ extension TMDBService {
             logo: series.logo, description: series.description, releaseInfo: series.releaseInfo,
             runtime: series.runtime, imdbRating: series.imdbRating, genres: series.genres
         )
-        return UpcomingEpisode(series: shown, season: next.season_number, episode: next.episode_number, name: next.name, airDate: day)
+        let first = UpcomingEpisode(series: shown, season: next.season_number, episode: next.episode_number, name: next.name, airDate: firstDay)
+        guard let season: TMDBSeasonDetail = try? await getJSON("tv/\(tmdbID)/season/\(next.season_number)", query: [:], language: language, apiKey: apiKey) else {
+            return [first]
+        }
+        let later = (season.episodes ?? []).compactMap { item -> UpcomingEpisode? in
+            guard item.episode_number > next.episode_number, let day = UpcomingEpisode.parseDay(item.air_date) else { return nil }
+            return UpcomingEpisode(series: shown, season: next.season_number, episode: item.episode_number, name: item.name, airDate: day)
+        }
+        return [first] + later
     }
 
     private func resolveTMDBID(id: String, type: MediaType, apiKey: String) async -> Int? {

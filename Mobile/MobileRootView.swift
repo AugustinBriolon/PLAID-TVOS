@@ -207,6 +207,7 @@ struct MobilePosterGrid: View {
 struct MobileMyListView: View {
     @Environment(LibraryStore.self) private var library
     @State private var upcoming = UpcomingViewModel()
+    @State private var showsCalendar = false
 
     private var followedSeries: [MediaItem] {
         UpcomingViewModel.followed(myList: library.myList, inProgress: library.continueWatching(type: .series).map(\.item))
@@ -216,7 +217,12 @@ struct MobileMyListView: View {
         ScrollView {
             if !upcoming.episodes.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                    Text("Prochains épisodes").font(.title3.weight(.bold)).padding(.horizontal, Theme.Spacing.m)
+                    HStack {
+                        Text("Prochains épisodes").font(.title3.weight(.bold))
+                        Spacer(minLength: Theme.Spacing.s)
+                        MobileCalendarButton { showsCalendar = true }
+                    }
+                    .padding(.horizontal, Theme.Spacing.m)
                     ScrollView(.horizontal) {
                         LazyHStack(spacing: Theme.Spacing.s) {
                             ForEach(upcoming.episodes) { episode in
@@ -232,6 +238,7 @@ struct MobileMyListView: View {
             MobilePosterGrid(items: library.myList, context: "myList")
         }
         .task(id: followedSeries.map(\.id)) { await upcoming.load(series: followedSeries) }
+        .sheet(isPresented: $showsCalendar) { MobileUpcomingCalendar(episodes: upcoming.episodes) }
             .overlay {
                 if library.myList.isEmpty {
                     ContentUnavailableView(
