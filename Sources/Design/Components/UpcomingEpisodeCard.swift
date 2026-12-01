@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// One announced episode: the series' backdrop, its name, the episode and the day it airs.
+/// One announced episode: the series' backdrop, its name, the day it airs and the episode.
 struct UpcomingEpisodeCard: View {
-    let episode: UpcomingEpisode
-    var today = Date()
+    let entry: CalendarEntry
+    var today = ReleaseCalendar.day(of: Date())
 
     var body: some View {
         LandscapeCard(
-            imageURL: episode.series.backgroundURL ?? episode.series.posterURL,
-            title: episode.series.name,
-            subtitle: "\(UpcomingEpisode.dayLabel(episode.airDate, today: today)) · \(episode.code)"
+            imageURL: entry.title.backgroundURL ?? entry.title.posterURL,
+            title: entry.title.name,
+            subtitle: "\(ReleaseCalendar.dayLabel(entry.date, today: today)) · \(entry.code ?? "")"
         )
-        .accessibilityLabel("\(episode.series.name), épisode \(episode.episode) de la saison \(episode.season), \(UpcomingEpisode.dayLabel(episode.airDate, today: today))")
+        .accessibilityLabel("\(entry.title.name), \(entry.detail), \(ReleaseCalendar.dayLabel(entry.date, today: today))")
     }
 }

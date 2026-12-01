@@ -2,9 +2,9 @@ import SwiftUI
 
 /// « Calendrier des sorties »: a month grid of the followed series' announced episodes and, beside it, what airs on the
 /// focused day. Days with an episode are the only ones that take focus, so a few clicks cross the whole month.
-struct UpcomingCalendarView: View {
-    let episodes: [UpcomingEpisode]
-    /// The viewer chose an episode's series: the page closes and the title opens.
+struct ReleaseCalendarView: View {
+    let entries: [CalendarEntry]
+    /// The viewer chose an entry's title: the page closes and the title opens.
     let onOpen: (MediaItem) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -13,20 +13,15 @@ struct UpcomingCalendarView: View {
     @State private var today = Date()
     @FocusState private var focusedDay: Date?
 
-    init(episodes: [UpcomingEpisode], today: Date = Date(), onOpen: @escaping (MediaItem) -> Void) {
-        self.episodes = episodes
+    init(entries: [CalendarEntry], today: Date = ReleaseCalendar.day(of: Date()), onOpen: @escaping (MediaItem) -> Void) {
+        self.entries = entries
         self.onOpen = onOpen
         _today = State(initialValue: today)
-        _month = State(initialValue: UpcomingEpisode.days(episodes).first(where: { $0.date >= Calendar.utc.startOfDay(for: today) })?.date ?? today)
+        _month = State(initialValue: ReleaseCalendar.monthStart(of: today))
     }
 
-    private var days: [UpcomingEpisode.Day] { UpcomingEpisode.days(episodes) }
-    private var airing: [Date: [UpcomingEpisode]] { Dictionary(uniqueKeysWithValues: days.map { ($0.date, $0.episodes) }) }
-    private var months: [Date] {
-        let starts = Set(days.compactMap { Calendar.utc.dateInterval(of: .month, for: $0.date)?.start })
-        return starts.sorted()
-    }
-    private var selected: UpcomingEpisode.Day? { days.first { $0.date == focusedDay } }
+    private var airing: [Date: [CalendarEntry]] { ReleaseCalendar.byDay(entries) }
+    private var selected: [CalendarEntry]? { focusedDay.flatMap { airing[$0] } }
 
     var body: some View {
         // The cover is the safe area (1760 × 960 pt): the month takes the left, the day the right, both its full height.
@@ -53,29 +48,32 @@ struct UpcomingCalendarView: View {
 
     private var header: some View {
         HStack(spacing: Theme.Spacing.m) {
-            Text(UpcomingEpisode.monthTitle(month))
+            Text(ReleaseCalendar.monthTitle(month))
                 .font(Theme.Typography.pageTitle).tracking(Theme.Typography.displayTracking)
                 .contentTransition(.opacity)
             Spacer(minLength: 0)
-            monthButton("chevron.left", label: "Mois précédent", target: previousMonth)
-            monthButton("chevron.right", label: "Mois suivant", target: nextMonth)
+            monthButton("chevron.left", label: "Mois précédent", step: -1)
+            monthButton("chevron.right", label: "Mois suivant", step: 1)
+            Button("Aujourd'hui") { month = ReleaseCalendar.monthStart(of: today) }
+                .buttonStyle(ChipButtonStyle(isSelected: false))
         }
         .animation(reduceMotion ? nil : Theme.Motion.fade, value: month)
     }
 
-    private func monthButton(_ symbol: String, label: String, target: Date?) -> some View {
-        Button { if let target { month = target } } label: {
+    /// Always live: months with nothing in them are still months, as in Apple's Calendar.
+    private func monthButton(_ symbol: String, label: String, step: Int) -> some View {
+        Button { month = ReleaseCalendar.month(step, from: month) } label: {
             Image(systemName: symbol).font(.system(size: 26, weight: .semibold)).frame(width: 52, height: 52)
         }
         .buttonStyle(ChipButtonStyle(isSelected: false))
-        .disabled(target == nil)
         .accessibilityLabel(label)
     }
 
-    private var previousMonth: Date? { months.last { $0 < monthStart } }
-    private var nextMonth: Date? { months.first { $0 > monthStart } }
-    private var monthStart: Date { Calendar.utc.dateInterval(of: .month, for: month)?.start ?? month }
-    private var firstDayOfMonth: Date? { days.first { $0.date >= monthStart && Calendar.utc.isDate($0.date, equalTo: monthStart, toGranularity: .month) }?.date }
+    /// Focus lands on the first day with something, else the first day of the month.
+    private var firstDayOfMonth: Date? {
+        let start = ReleaseCalendar.monthStart(of: month)
+        return airing.keys.filter { Calendar.utc.isDate($0, equalTo: start, toGranularity: .month) }.min() ?? nil
+    }
 
     private var weekdays: some View {
         HStack(spacing: 0) {
@@ -87,7 +85,7 @@ struct UpcomingCalendarView: View {
     }
 
     private var grid: some View {
-        let cells = UpcomingEpisode.monthCells(containing: month)
+        let cells = ReleaseCalendar.monthCells(containing: month)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: 7), spacing: Theme.Spacing.xs) {
             ForEach(Array(cells.enumerated()), id: \.offset) { _, date in
                 if let date { dayCell(date) } else { Color.clear.frame(height: 104) }
@@ -100,12 +98,12 @@ struct UpcomingCalendarView: View {
     private func dayCell(_ date: Date) -> some View {
         let number = Calendar.utc.component(.day, from: date)
         if let items = airing[date] {
-            Button { if let first = items.first { onOpen(first.series) } } label: {
+            Button { if let first = items.first { onOpen(first.title) } } label: {
                 DayCell(number: number, count: items.count, isToday: Calendar.utc.isDate(date, inSameDayAs: today))
             }
             .buttonStyle(DayCellStyle())
             .focused($focusedDay, equals: date)
-            .accessibilityLabel("\(UpcomingEpisode.dayLabel(date, today: today)), \(items.count) épisode\(items.count > 1 ? "s" : "")")
+            .accessibilityLabel("\(ReleaseCalendar.dayLabel(date, today: today)), \(items.map { "\($0.title.name) \($0.detail)" }.joined(separator: ", "))")
         } else {
             DayCell(number: number, count: 0, isToday: Calendar.utc.isDate(date, inSameDayAs: today))
                 .accessibilityHidden(true)
@@ -119,14 +117,14 @@ struct UpcomingCalendarView: View {
             Text("Calendrier des sorties")
                 .font(Theme.Typography.caption.weight(.semibold)).textCase(.uppercase).tracking(2)
                 .foregroundStyle(Theme.Palette.textTertiary)
-            if let selected {
-                Text(UpcomingEpisode.dayLabel(selected.date, today: today))
+            if let selected, let focusedDay {
+                Text(ReleaseCalendar.dayLabel(focusedDay, today: today))
                     .font(Theme.Typography.rowTitle)
-                ForEach(selected.episodes) { episode in
-                    AgendaEpisode(episode: episode)
+                ForEach(selected) { entry in
+                    AgendaEntry(entry: entry)
                 }
             } else {
-                Text("Aucun épisode annoncé ce mois-ci.").font(Theme.Typography.body).foregroundStyle(Theme.Palette.textSecondary)
+                Text("Rien ne sort ce mois-ci.").font(Theme.Typography.body).foregroundStyle(Theme.Palette.textSecondary)
             }
             Spacer(minLength: 0)
         }
@@ -173,18 +171,17 @@ private struct DayCellBody: View {
     }
 }
 
-private struct AgendaEpisode: View {
-    let episode: UpcomingEpisode
+private struct AgendaEntry: View {
+    let entry: CalendarEntry
 
     var body: some View {
         HStack(spacing: Theme.Spacing.m) {
-            RemoteImage(url: episode.series.posterURL, maxPixel: 300)
+            RemoteImage(url: entry.title.posterURL, maxPixel: 300)
                 .frame(width: 88, height: 132)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge, style: .continuous))
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                Text(episode.series.name).font(Theme.Typography.cardTitle).lineLimit(2)
-                Text([episode.code, episode.displayName].compactMap { $0 }.joined(separator: " · "))
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textSecondary).lineLimit(2)
+                Text(entry.title.name).font(Theme.Typography.cardTitle).lineLimit(2)
+                Text(entry.detail).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textSecondary).lineLimit(2)
             }
         }
         .accessibilityElement(children: .combine)

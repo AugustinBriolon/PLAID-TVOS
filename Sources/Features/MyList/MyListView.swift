@@ -6,7 +6,8 @@ struct MyListView: View {
     /// Hidden pages are kept alive but disabled (RootView): only the shown one may move the focus.
     @Environment(\.isEnabled) private var isShown
     @State private var backdrop = BackdropModel()
-    @State private var upcoming = UpcomingViewModel()
+    @State private var calendar = ReleaseCalendarModel()
+    @Environment(ProfileStore.self) private var profiles
     @State private var showsCalendar = false
     @FocusState private var focusedItemID: String?
     @State private var lastFocusedItemID: String?
@@ -32,9 +33,9 @@ struct MyListView: View {
             .navigationDestination(for: CastMember.self) { PersonDetailView(member: $0) }
         }
         .fullScreenCover(isPresented: $showsCalendar) {
-            UpcomingCalendarView(episodes: upcoming.episodes) { series in
+            ReleaseCalendarView(entries: calendar.entries) { title in
                 showsCalendar = false
-                path.append(series)
+                path.append(title)
             }
         }
         // An empty list has nothing to focus: opened first (or emptied elsewhere), the page left the remote dead until
@@ -45,9 +46,9 @@ struct MyListView: View {
             guard !Task.isCancelled, focusedItemID == nil else { return }
             opener.open()
         }
-        .task(id: followedSeries.map(\.id)) { await upcoming.load(series: followedSeries) }
+        .task(id: followedTitles.map(\.id)) { await calendar.load(items: followedTitles, profileID: profiles.activeID) }
         #if DEBUG
-        .onChange(of: upcoming.episodes.isEmpty) { _, empty in
+        .onChange(of: calendar.entries.isEmpty) { _, empty in
             if !empty, UserDefaults.standard.bool(forKey: "plaidDebugCalendar") { showsCalendar = true }
         }
         #endif
@@ -98,12 +99,12 @@ struct MyListView: View {
                         Text("Ma liste")
                             .font(Theme.Typography.pageTitle).tracking(Theme.Typography.displayTracking)
                             .padding(.horizontal, Theme.Spacing.gutter)
-                        if !upcoming.episodes.isEmpty {
-                            ShelfRow("Prochains épisodes", items: upcoming.episodes, accessory: {
+                        if !upcomingEpisodes.isEmpty {
+                            ShelfRow("Prochains épisodes", items: upcomingEpisodes, accessory: {
                                 CalendarButton { showsCalendar = true }
-                            }) { episode in
-                                NavigationLink(value: episode.series) { UpcomingEpisodeCard(episode: episode) }
-                                    .buttonStyle(CardFocusStyle(onFocus: { backdrop.focus(episode.series) }))
+                            }) { entry in
+                                NavigationLink(value: entry.title) { UpcomingEpisodeCard(entry: entry) }
+                                    .buttonStyle(CardFocusStyle(onFocus: { backdrop.focus(entry.title) }))
                             }
                         }
                         LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Spacing.xl) {
@@ -136,16 +137,20 @@ struct MyListView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Series in Ma liste or in progress: the ones whose next episode the viewer wants to know about.
-    private var followedSeries: [MediaItem] {
+    /// Everything in Ma liste, and the series in progress: what the calendar follows.
+    private var followedTitles: [MediaItem] {
         var inProgress = library.continueWatching(type: .series).map(\.item)
         #if DEBUG
-        // Store-screenshot automation: `-plaidDebugFollow tmdb:81723` follows one more series.
+        // Store-screenshot automation: `-plaidDebugFollow tmdb:81723,tmdb:1399` follows more series.
         for id in (UserDefaults.standard.string(forKey: "plaidDebugFollow") ?? "").split(separator: ",") {
             inProgress.insert(MediaItem(id: String(id), name: "", type: .series), at: 0)
         }
         #endif
-        return UpcomingViewModel.followed(myList: library.myList, inProgress: inProgress)
+        return ReleaseCalendarModel.followed(myList: library.myList, inProgress: inProgress)
+    }
+
+    private var upcomingEpisodes: [CalendarEntry] {
+        calendar.upcoming(today: ReleaseCalendar.day(of: Date()))
     }
 
     private func removeFromMyList(_ item: MediaItem) {

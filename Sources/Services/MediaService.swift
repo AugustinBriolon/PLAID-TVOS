@@ -59,8 +59,10 @@ public protocol MediaProviding: Sendable {
     func fetchStreams(type: MediaType, id: String, extensionBaseURLs: [String]) async -> [StreamItem]
     /// Same lookup, keeping why each failing extension failed.
     func lookUpStreams(type: MediaType, id: String, extensionBaseURLs: [String]) async -> StreamLookup
-    /// Every announced episode still to air of each series (the rest of the current season); series without any are left out.
-    func fetchUpcomingEpisodes(series: [MediaItem]) async -> [UpcomingEpisode]
+    /// When each of these titles comes out. A title TMDB cannot answer for is left out, not guessed.
+    func fetchReleases(of items: [MediaItem]) async -> [String: TitleReleases]
+    /// Same, for one title, so the caller can use the answer as it arrives.
+    func fetchReleases(of item: MediaItem) async -> TitleReleases?
     /// Subtitle files the extensions with a `subtitles` resource offer for this file, in extension order.
     func fetchSubtitles(type: MediaType, id: String, stream: StreamItem, extensionBaseURLs: [String]) async -> [AddonSubtitle]
     /// YouTube video id of the title's trailer; opened in the YouTube app, never played in-app.
@@ -83,7 +85,8 @@ public protocol MediaProviding: Sendable {
 public extension MediaProviding {
     func fetchTrailerKey(type: MediaType, id: String) async -> String? { nil }
     func fetchSubtitles(type: MediaType, id: String, stream: StreamItem, extensionBaseURLs: [String]) async -> [AddonSubtitle] { [] }
-    func fetchUpcomingEpisodes(series: [MediaItem]) async -> [UpcomingEpisode] { [] }
+    func fetchReleases(of items: [MediaItem]) async -> [String: TitleReleases] { [:] }
+    func fetchReleases(of item: MediaItem) async -> TitleReleases? { nil }
     func fetchDetails(type: MediaType, id: String, language: String, tmdbApiKey: String?) async throws -> MediaDetail {
         try await fetchDetails(type: type, id: id)
     }
@@ -243,13 +246,26 @@ public struct MediaService: MediaProviding {
         }
     }
 
-    public func fetchUpcomingEpisodes(series: [MediaItem]) async -> [UpcomingEpisode] {
+    public func fetchReleases(of item: MediaItem) async -> TitleReleases? {
         let (apiKey, language) = await MainActor.run { (AppPreferences.shared.effectiveTMDBKey, AppPreferences.shared.metadataLanguage) }
-        return await withTaskGroup(of: [UpcomingEpisode].self) { group in
-            let today = Date()
-            for item in series { group.addTask { await tmdbService.fetchUpcomingEpisodes(series: item, from: today, language: language, apiKey: apiKey) } }
-            var found: [UpcomingEpisode] = []
-            for await episodes in group { found += episodes }
+        return await tmdbService.fetchReleases(of: item, region: TMDBService.watchRegion(for: language), language: language, apiKey: apiKey)
+    }
+
+    public func fetchReleases(of items: [MediaItem]) async -> [String: TitleReleases] {
+        // A few requests at a time: a long library must not open eighty connections at once.
+        await withTaskGroup(of: (String, TitleReleases?).self) { group in
+            var pending = items.makeIterator()
+            var found: [String: TitleReleases] = [:]
+            func addNext() -> Bool {
+                guard let item = pending.next() else { return false }
+                group.addTask { (item.id, await self.fetchReleases(of: item)) }
+                return true
+            }
+            for _ in 0..<6 where addNext() {}
+            for await (id, releases) in group {
+                if let releases { found[id] = releases }
+                _ = addNext()
+            }
             return found
         }
     }

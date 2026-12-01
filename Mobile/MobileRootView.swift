@@ -38,6 +38,8 @@ struct MobileRootView: View {
         }
         #if DEBUG
         .onAppear {
+            // `PLAID_DEBUG_CALENDAR`: skip the sign-in page, so the calendar can be reached on a fresh simulator.
+            if ProcessInfo.processInfo.environment["PLAID_DEBUG_CALENDAR"] != nil { auth.dismissWelcome() }
             AirPlayVideoDebug.runIfAsked()
             // A bare link played at launch (`PLAID_DEBUG_PLAY_URL`), like `-plaidDebugPlayURL` on the Apple TV.
             guard var link = ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAY_URL"] else { return }
@@ -49,6 +51,9 @@ struct MobileRootView: View {
             let item = MediaItem(id: PlaybackCoordinator.testLinkItemID, name: "Film de test", type: .movie)
             Task { await playback.play(item: item, preferred: StreamItem(name: "Test", url: link)) }
         }
+        #endif
+        #if DEBUG
+        .modifier(DebugCalendar())
         #endif
         .alert("Profil supprimé", isPresented: Binding(
             get: { !profiles.removedElsewhere.isEmpty },
@@ -206,16 +211,25 @@ struct MobilePosterGrid: View {
 
 struct MobileMyListView: View {
     @Environment(LibraryStore.self) private var library
-    @State private var upcoming = UpcomingViewModel()
+    @Environment(ProfileStore.self) private var profiles
+    @State private var calendar = ReleaseCalendarModel()
     @State private var showsCalendar = false
 
-    private var followedSeries: [MediaItem] {
-        UpcomingViewModel.followed(myList: library.myList, inProgress: library.continueWatching(type: .series).map(\.item))
+    private var followedTitles: [MediaItem] {
+        var inProgress = library.continueWatching(type: .series).map(\.item)
+        #if DEBUG
+        // `PLAID_DEBUG_FOLLOW=tmdb:81723,tmdb:1399` follows more series, as `-plaidDebugFollow` on the Apple TV.
+        for id in (ProcessInfo.processInfo.environment["PLAID_DEBUG_FOLLOW"] ?? "").split(separator: ",") {
+            inProgress.insert(MediaItem(id: String(id), name: "", type: .series), at: 0)
+        }
+        #endif
+        return ReleaseCalendarModel.followed(myList: library.myList, inProgress: inProgress)
     }
 
     var body: some View {
+        let upcoming = calendar.upcoming(today: ReleaseCalendar.day(of: Date()))
         ScrollView {
-            if !upcoming.episodes.isEmpty {
+            if !upcoming.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     HStack {
                         Text("Prochains épisodes").font(.title3.weight(.bold))
@@ -225,8 +239,8 @@ struct MobileMyListView: View {
                     .padding(.horizontal, Theme.Spacing.m)
                     ScrollView(.horizontal) {
                         LazyHStack(spacing: Theme.Spacing.s) {
-                            ForEach(upcoming.episodes) { episode in
-                                PosterLink(item: episode.series, context: "upcoming") { MobileUpcomingCard(episode: episode) }
+                            ForEach(upcoming) { entry in
+                                PosterLink(item: entry.title, context: "upcoming") { MobileUpcomingCard(entry: entry) }
                             }
                         }
                         .padding(.horizontal, Theme.Spacing.m)
@@ -237,30 +251,38 @@ struct MobileMyListView: View {
             }
             MobilePosterGrid(items: library.myList, context: "myList")
         }
-        .task(id: followedSeries.map(\.id)) { await upcoming.load(series: followedSeries) }
-        .sheet(isPresented: $showsCalendar) { MobileUpcomingCalendar(episodes: upcoming.episodes) }
-            .overlay {
-                if library.myList.isEmpty {
-                    ContentUnavailableView(
-                        "Votre liste est vide", systemImage: AppTab.myList.symbol,
-                        description: Text("Ajoutez des films et des séries avec le bouton « Ma liste » pour les retrouver ici.")
-                    )
-                }
+        .task(id: followedTitles.map(\.id)) { await calendar.load(items: followedTitles, profileID: profiles.activeID) }
+        .sheet(isPresented: $showsCalendar) {
+            MobileReleaseCalendar(entries: calendar.entries, isLoading: calendar.isLoading, missingCount: calendar.missingCount)
+        }
+        #if DEBUG
+        // `PLAID_DEBUG_CALENDAR=1` opens the calendar once the dates are in, for screenshots.
+        .onChange(of: calendar.entries.isEmpty) { _, empty in
+            if !empty, ProcessInfo.processInfo.environment["PLAID_DEBUG_CALENDAR"] != nil { showsCalendar = true }
+        }
+        #endif
+        .overlay {
+            if library.myList.isEmpty {
+                ContentUnavailableView(
+                    "Votre liste est vide", systemImage: AppTab.myList.symbol,
+                    description: Text("Ajoutez des films et des séries avec le bouton « Ma liste » pour les retrouver ici.")
+                )
             }
-            .navigationTitle(AppTab.myList.title)
+        }
+        .navigationTitle(AppTab.myList.title)
     }
 }
 
 private struct MobileUpcomingCard: View {
-    let episode: UpcomingEpisode
+    let entry: CalendarEntry
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-            RemoteImage(url: episode.series.backgroundURL, maxPixel: 480, placeholderSymbol: "tv")
+            RemoteImage(url: entry.title.backgroundURL, maxPixel: 480, placeholderSymbol: "tv")
                 .frame(width: 220, height: 124)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
-            Text(episode.series.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.Palette.textPrimary).lineLimit(1)
-            Text("\(UpcomingEpisode.dayLabel(episode.airDate, today: Date())) · \(episode.code)")
+            Text(entry.title.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.Palette.textPrimary).lineLimit(1)
+            Text("\(ReleaseCalendar.dayLabel(entry.date, today: ReleaseCalendar.day(of: Date()))) · \(entry.code ?? "")")
                 .font(.caption).foregroundStyle(Theme.Palette.textSecondary)
         }
         .frame(width: 220, alignment: .leading)
@@ -355,3 +377,27 @@ struct MobileSearchView: View {
         }
     }
 }
+
+#if DEBUG
+/// `PLAID_DEBUG_CALENDAR=1` (with `PLAID_DEBUG_FOLLOW`): opens the calendar over whatever tab is showing, to look at it
+/// on a fresh simulator that has no tap tool. Debug builds only.
+private struct DebugCalendar: ViewModifier {
+    @Environment(ProfileStore.self) private var profiles
+    @State private var calendar = ReleaseCalendarModel()
+    @State private var shows = false
+
+    func body(content: Content) -> some View {
+        content
+            .task {
+                guard ProcessInfo.processInfo.environment["PLAID_DEBUG_CALENDAR"] != nil else { return }
+                let ids = (ProcessInfo.processInfo.environment["PLAID_DEBUG_FOLLOW"] ?? "").split(separator: ",")
+                let items = ids.map { MediaItem(id: String($0), name: "", type: $0.hasPrefix("tmdb:157") || $0.hasPrefix("tmdb:2") ? .movie : .series) }
+                await calendar.load(items: items, profileID: profiles.activeID)
+                shows = true
+            }
+            .sheet(isPresented: $shows) {
+                MobileReleaseCalendar(entries: calendar.entries, isLoading: calendar.isLoading, missingCount: calendar.missingCount)
+            }
+    }
+}
+#endif

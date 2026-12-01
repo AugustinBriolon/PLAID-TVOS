@@ -1105,36 +1105,80 @@ extension TMDBService {
         return trimmed?.isEmpty == false ? trimmed : nil
     }
 
-    /// The episodes still to air of this series: TMDB's `next_episode_to_air`, then the rest of that season (one more
-    /// request) so a weekly show fills the calendar. Empty when nothing is announced.
-    public func fetchUpcomingEpisodes(series: MediaItem, from today: Date, language: String, apiKey: String) async -> [UpcomingEpisode] {
+    /// When a title comes out, for the release calendar. A series costs one request whatever its length: TMDB returns
+    /// every season in the same answer when asked with `append_to_response=season/1,season/2,…`. A film costs one too.
+    /// `nil` when TMDB does not know the title or the network failed: the caller keeps what it had.
+    public func fetchReleases(of item: MediaItem, region: String, language: String, apiKey: String, now: Date = Date()) async -> TitleReleases? {
+        guard let tmdbID = await resolveTMDBID(id: item.id, type: item.type, apiKey: apiKey) else { return nil }
+        switch item.type {
+        case .movie: return await fetchMovieReleases(tmdbID: tmdbID, region: region, language: language, apiKey: apiKey, now: now)
+        case .series: return await fetchSeriesReleases(tmdbID: tmdbID, language: language, apiKey: apiKey, now: now)
+        }
+    }
+
+    private func fetchMovieReleases(tmdbID: Int, region: String, language: String, apiKey: String, now: Date) async -> TitleReleases? {
         struct Detail: Decodable {
-            struct Next: Decodable { let air_date: String?; let season_number: Int; let episode_number: Int; let name: String? }
-            let next_episode_to_air: Next?
-            let name: String?
+            struct Dates: Decodable {
+                struct Country: Decodable {
+                    struct Release: Decodable { let type: Int?; let release_date: String? }
+                    let iso_3166_1: String
+                    let release_dates: [Release]
+                }
+                let results: [Country]
+            }
+            let title: String?
+            let release_date: String?
+            let status: String?
             let poster_path: String?
             let backdrop_path: String?
+            let release_dates: Dates?
         }
-        guard let tmdbID = await resolveTMDBID(id: series.id, type: .series, apiKey: apiKey),
-              let detail: Detail = try? await getJSON("tv/\(tmdbID)", query: [:], language: language, apiKey: apiKey),
-              let next = detail.next_episode_to_air, let firstDay = UpcomingEpisode.parseDay(next.air_date) else { return [] }
-        // Library entries can lack artwork or a name: TMDB's fill them in, the id stays the library's.
-        let shown = MediaItem(
-            id: series.id, name: series.name.isEmpty ? detail.name ?? "" : series.name, type: .series,
-            poster: series.poster ?? detail.poster_path.map { "https://image.tmdb.org/t/p/w500\($0)" },
-            background: series.background ?? detail.backdrop_path.map { "https://image.tmdb.org/t/p/w1280\($0)" },
-            logo: series.logo, description: series.description, releaseInfo: series.releaseInfo,
-            runtime: series.runtime, imdbRating: series.imdbRating, genres: series.genres
+        guard let detail: Detail = try? await getJSON("movie/\(tmdbID)", query: ["append_to_response": "release_dates"], language: language, apiKey: apiKey)
+        else { return nil }
+        // Theatrical (3) or premiere (2) in the viewer's country first, else TMDB's own date.
+        let local = detail.release_dates?.results.first { $0.iso_3166_1 == region }?.release_dates
+            .filter { [2, 3].contains($0.type ?? 0) }.compactMap { ReleaseCalendar.parseDay($0.release_date) }.min()
+        let date = local ?? ReleaseCalendar.parseDay(detail.release_date)
+        let today = ReleaseCalendar.day(of: now)
+        return TitleReleases(
+            tmdbID: tmdbID, name: detail.title, poster: detail.poster_path, backdrop: detail.backdrop_path,
+            isFinished: detail.status == "Released" && (date.map { $0 < today } ?? false),
+            movieDate: date, fetchedAt: now
         )
-        let first = UpcomingEpisode(series: shown, season: next.season_number, episode: next.episode_number, name: next.name, airDate: firstDay)
-        guard let season: TMDBSeasonDetail = try? await getJSON("tv/\(tmdbID)/season/\(next.season_number)", query: [:], language: language, apiKey: apiKey) else {
-            return [first]
+    }
+
+    private func fetchSeriesReleases(tmdbID: Int, language: String, apiKey: String, now: Date) async -> TitleReleases? {
+        struct Head: Decodable {
+            struct Season: Decodable { let season_number: Int }
+            let name: String?
+            let status: String?
+            let poster_path: String?
+            let backdrop_path: String?
+            let seasons: [Season]?
         }
-        let later = (season.episodes ?? []).compactMap { item -> UpcomingEpisode? in
-            guard item.episode_number > next.episode_number, let day = UpcomingEpisode.parseDay(item.air_date) else { return nil }
-            return UpcomingEpisode(series: shown, season: next.season_number, episode: item.episode_number, name: item.name, airDate: day)
+        guard let head: Head = try? await getJSON("tv/\(tmdbID)", query: [:], language: language, apiKey: apiKey) else { return nil }
+        // Specials (season 0) are not releases anyone waits for. TMDB takes 20 appended requests at most.
+        let numbers = (head.seasons ?? []).map(\.season_number).filter { $0 > 0 }.sorted()
+        var episodes: [TitleReleases.Episode] = []
+        for chunk in stride(from: 0, to: numbers.count, by: 20).map({ Array(numbers[$0..<min($0 + 20, numbers.count)]) }) {
+            let appended = chunk.map { "season/\($0)" }.joined(separator: ",")
+            guard let data = try? await getData("tv/\(tmdbID)", query: ["append_to_response": appended], language: language, apiKey: apiKey),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+            for number in chunk {
+                guard let season = object["season/\(number)"] as? [String: Any],
+                      let list = season["episodes"] as? [[String: Any]] else { continue }
+                for item in list {
+                    guard let episode = item["episode_number"] as? Int,
+                          let day = ReleaseCalendar.parseDay(item["air_date"] as? String) else { continue }
+                    episodes.append(TitleReleases.Episode(season: number, number: episode, name: item["name"] as? String, date: day))
+                }
+            }
         }
-        return [first] + later
+        let ended = ["Ended", "Canceled"].contains(head.status ?? "")
+        return TitleReleases(
+            tmdbID: tmdbID, name: head.name, poster: head.poster_path, backdrop: head.backdrop_path,
+            isFinished: ended, episodes: episodes, fetchedAt: now
+        )
     }
 
     private func resolveTMDBID(id: String, type: MediaType, apiKey: String) async -> Int? {
@@ -1181,6 +1225,19 @@ extension TMDBService {
             let page: TMDBPageResponse<TMDBTVItem> = try await getJSON(path, query: query, language: language, apiKey: apiKey)
             return page.results.map { $0.toMediaItem() }
         }
+    }
+
+    private func getData(_ path: String, query: [String: String], language: String, apiKey: String) async throws -> Data {
+        guard !apiKey.isEmpty, var components = URLComponents(string: "https://api.themoviedb.org/3/\(path)") else {
+            throw URLError(.userAuthenticationRequired)
+        }
+        components.queryItems = [URLQueryItem(name: "api_key", value: apiKey), URLQueryItem(name: "language", value: Self.tmdbLanguageCode(language))]
+            + query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        guard let url = components.url else { throw URLError(.badURL) }
+        let (data, response) = try await request(url)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard status == 200 else { throw HTTPError(status: status) }
+        return data
     }
 
     private func getJSON<T: Decodable>(_ path: String, query: [String: String], language: String, apiKey: String) async throws -> T {
