@@ -117,6 +117,13 @@ struct PlayerView: View {
             ring = RemoteRingInput { radians in jog(radians) }
             #if DEBUG
             // Store-screenshot automation: `-plaidDebugPanel subtitles` opens the track panel once tracks are known.
+            // `-plaidDebugAddSubtitle <url>`: adds a subtitle file the way an extension's would be.
+            if let link = UserDefaults.standard.string(forKey: "plaidDebugAddSubtitle"), let url = URL(string: link) {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(3))
+                    engine.addSubtitle(url)
+                }
+            }
             if UserDefaults.standard.string(forKey: "plaidDebugPanel") == "subtitles" {
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(4))

@@ -101,7 +101,7 @@ xcrun devicectl device process launch --device <APPLE_TV_UDID> com.h6245.plaid
 
 ### Configure extensions
 
-Pair the Apple TV with an account (Réglages → Compte), then add extension manifest URLs on the account portal at `https://plaid-tv.pages.dev`. The TV reads the list on every sync; each profile can turn an extension on or off in Réglages → Extensions. URLs are stored in the Keychain and only their host is ever displayed. Stream lookups skip an extension whose `manifest.json` declares no `stream` resource for the title's type or id prefix (read once per launch; an unreadable manifest means the extension is asked anyway), and the next episode prefers a source with the same `bingeGroup` as the one playing.
+Pair the Apple TV with an account (Réglages → Compte), then add extension manifest URLs on the account portal at `https://plaid-tv.pages.dev`. The TV reads the list on every sync; each profile can turn an extension on or off in Réglages → Extensions. URLs are stored in the Keychain and only their host is ever displayed. Stream lookups skip an extension whose `manifest.json` declares no `stream` resource for the title's type or id prefix (read once per launch; an unreadable manifest means the extension is asked anyway), and the next episode prefers a source with the same `bingeGroup` as the one playing. When the file has no subtitle in the viewer's language and the mode wants full subtitles, the player adds one from an extension that declares a `subtitles` resource (asked with `videoSize` and `filename`).
 
 ### Backend and public domain
 

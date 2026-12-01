@@ -16,6 +16,8 @@ final class PlayerController {
     @ObservationIgnored private var appliedDefaultTracks = false
     @ObservationIgnored private var appliedTrackCounts: [Int] = []
     @ObservationIgnored private var appliedSelection: [Int32]?
+    /// The source an extension subtitle was looked up for: once per source, not on every track announcement.
+    @ObservationIgnored private var externalSubtitleSource: String?
     @ObservationIgnored private var lastSavedAt: Double = 0
     /// The last save counted the episode as finished (credits reached): a change either way saves at once.
     @ObservationIgnored private var savedAsFinished = false
@@ -306,6 +308,27 @@ final class PlayerController {
         }
         engine.selectSubtitle(subtitleID)
         appliedSelection = [audio?.id ?? engine.selectedAudioID, subtitleID]
+        if subtitleID < 0, remembered?.subtitlesOff != true {
+            addExternalSubtitleIfNeeded(audio: audio, mode: subMode, language: subLang, audioLanguage: audioLang)
+        }
+    }
+
+    /// No embedded subtitle in the viewer's language: one from an extension, once per source.
+    private func addExternalSubtitleIfNeeded(audio: MediaTrack?, mode: SubtitlePreferenceMode, language: String, audioLanguage: String) {
+        guard let session, candidateIndex < session.candidates.count else { return }
+        let stream = session.candidates[candidateIndex]
+        guard externalSubtitleSource != stream.id else { return }
+        externalSubtitleSource = stream.id
+        let embedded = engine.subtitleTracks
+        Task { [weak self] in
+            guard let self else { return }
+            let offered = await self.playback.externalSubtitles(for: stream)
+            guard self.session?.id == session.id, self.engine.selectedSubtitleID < 0,
+                  let pick = TrackSelector.externalSubtitle(offered, embedded: embedded, audio: audio, mode: mode,
+                                                            language: language, audioLanguage: audioLanguage),
+                  let url = URL(string: pick.url) else { return }
+            self.engine.addSubtitle(url)
+        }
     }
 
     private func saveProgress(force: Bool) {

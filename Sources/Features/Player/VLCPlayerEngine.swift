@@ -481,6 +481,11 @@ final class VLCPlayerEngine: NSObject {
         if id >= 0, resyncsAfterTrackChange { resyncAtCurrentPosition() }
     }
 
+    /// An extension's subtitle file, added as one more track and shown at once.
+    func addSubtitle(_ url: URL) {
+        player.addPlaybackSlave(url, type: .subtitle, enforce: true)
+    }
+
     /// No resync: libVLC applies the offset to the next line it shows.
     func setSubtitleDelay(_ seconds: Double) {
         subtitleDelay = seconds

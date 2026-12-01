@@ -59,6 +59,8 @@ public protocol MediaProviding: Sendable {
     func fetchStreams(type: MediaType, id: String, extensionBaseURLs: [String]) async -> [StreamItem]
     /// Same lookup, keeping why each failing extension failed.
     func lookUpStreams(type: MediaType, id: String, extensionBaseURLs: [String]) async -> StreamLookup
+    /// Subtitle files the extensions with a `subtitles` resource offer for this file, in extension order.
+    func fetchSubtitles(type: MediaType, id: String, stream: StreamItem, extensionBaseURLs: [String]) async -> [AddonSubtitle]
     /// YouTube video id of the title's trailer; opened in the YouTube app, never played in-app.
     func fetchTrailerKey(type: MediaType, id: String) async -> String?
     /// Récupère la fiche détaillée d'un acteur / réalisateur avec sa filmographie.
@@ -78,6 +80,7 @@ public protocol MediaProviding: Sendable {
 
 public extension MediaProviding {
     func fetchTrailerKey(type: MediaType, id: String) async -> String? { nil }
+    func fetchSubtitles(type: MediaType, id: String, stream: StreamItem, extensionBaseURLs: [String]) async -> [AddonSubtitle] { [] }
     func fetchDetails(type: MediaType, id: String, language: String, tmdbApiKey: String?) async throws -> MediaDetail {
         try await fetchDetails(type: type, id: id)
     }
@@ -190,16 +193,15 @@ public struct MediaService: MediaProviding {
         await lookUpStreams(type: type, id: id, extensionBaseURLs: extensionBaseURLs).streams
     }
 
+    /// Extensions know titles by IMDb id: a `tmdb:` id is resolved first.
+    private func canonicalID(_ id: String, type: MediaType) async -> String {
+        guard id.hasPrefix("tmdb:"), let tmdbInt = Int(id.dropFirst(5)) else { return id }
+        let apiKey = await AppPreferences.shared.effectiveTMDBKey
+        return await tmdbService.fetchExternalIMDbID(tmdbID: tmdbInt, type: type, apiKey: apiKey) ?? id
+    }
+
     public func lookUpStreams(type: MediaType, id: String, extensionBaseURLs: [String]) async -> StreamLookup {
-        var canonicalID = id
-        if id.hasPrefix("tmdb:") {
-            let tmdbRaw = String(id.dropFirst(5))
-            let apiKey = await AppPreferences.shared.effectiveTMDBKey
-            if let tmdbInt = Int(tmdbRaw),
-               let resolved = await tmdbService.fetchExternalIMDbID(tmdbID: tmdbInt, type: type, apiKey: apiKey) {
-                canonicalID = resolved
-            }
-        }
+        let canonicalID = await canonicalID(id, type: type)
 
         return await withTaskGroup(of: (Int, Result<[StreamItem], Error>).self) { group in
             for (index, base) in extensionBaseURLs.enumerated() {
@@ -235,6 +237,26 @@ public struct MediaService: MediaProviding {
                 }
             }
             return lookup
+        }
+    }
+
+    public func fetchSubtitles(type: MediaType, id: String, stream: StreamItem, extensionBaseURLs: [String]) async -> [AddonSubtitle] {
+        // Only extensions that declare the resource: asking the others returns 404s.
+        let extra = AddonSubtitle.extra(filename: stream.behaviorHints?.filename, videoSize: stream.behaviorHints?.videoSize)
+        let id = await canonicalID(id, type: type)
+        let path = extra.map { "\(id)/\($0)" } ?? id
+        return await withTaskGroup(of: (Int, [AddonSubtitle]).self) { group in
+            for (index, base) in extensionBaseURLs.enumerated() {
+                group.addTask {
+                    guard let manifest = await ManifestCache.shared.manifest(for: base, session: session),
+                          manifest.serves("subtitles", type: type.rawValue, id: id) else { return (index, []) }
+                    let response: SubtitlesResponse? = try? await get("\(base)/subtitles/\(type.rawValue)/\(path).json", timeout: 8)
+                    return (index, response?.subtitles ?? [])
+                }
+            }
+            var byExtension: [(Int, [AddonSubtitle])] = []
+            for await result in group { byExtension.append(result) }
+            return byExtension.sorted { $0.0 < $1.0 }.flatMap(\.1)
         }
     }
 

@@ -213,6 +213,13 @@ final class PlaybackCoordinator {
         library.rememberPlayback(for: session.videoID) { $0.sourceKey = stream.sourceKey }
     }
 
+    /// Subtitle files the extensions offer for the source playing now.
+    func externalSubtitles(for stream: StreamItem) async -> [AddonSubtitle] {
+        guard let session, session.item.id != Self.testLinkItemID else { return [] }
+        return await service.fetchSubtitles(type: session.item.type, id: session.videoID, stream: stream,
+                                            extensionBaseURLs: extensions.activeURLs)
+    }
+
     /// The viewer picked a track in the player: the next resume of this title uses it again.
     func rememberTracks(audioTitle: String? = nil, subtitleTitle: String? = nil, subtitlesOff: Bool? = nil) {
         guard let session, session.item.id != Self.testLinkItemID else { return }

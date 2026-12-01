@@ -84,6 +84,18 @@ enum TrackSelector {
         "ja": #"\bja(p)?\b|japanese|japonais"#,
     ]
 
+    /// An extension's subtitle to add: only when the file has none in the viewer's language and the mode wants
+    /// full subtitles (never for « Désactivé », nor in « Automatique » when the audio is already in that language).
+    static func externalSubtitle(
+        _ offered: [AddonSubtitle], embedded: [MediaTrack], audio: MediaTrack?,
+        mode: SubtitlePreferenceMode, language: String, audioLanguage: String
+    ) -> AddonSubtitle? {
+        guard mode != .off,
+              !embedded.contains(where: { $0.id >= 0 && matchesLanguage($0.name, language) }) else { return nil }
+        if mode == .auto, audio.map({ matchesLanguage($0.name, audioLanguage) }) ?? false, audioLanguage == language { return nil }
+        return offered.first { $0.isLanguage(language) && URL(string: $0.url)?.scheme?.hasPrefix("http") == true }
+    }
+
     static func matchesLanguage(_ name: String, _ language: String) -> Bool {
         contains(name, languageKeywords[language] ?? "\\b\(language)\\b")
     }
