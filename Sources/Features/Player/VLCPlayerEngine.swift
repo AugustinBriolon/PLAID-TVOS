@@ -28,6 +28,8 @@ final class VLCPlayerEngine: NSObject {
     private(set) var subtitleTracks: [MediaTrack] = []
     private(set) var selectedAudioID: Int32 = -1
     private(set) var selectedSubtitleID: Int32 = -1
+    /// Seconds the subtitles are shifted by, for this film only; positive shows them later.
+    private(set) var subtitleDelay: Double = 0
     /// Seconds of actual playback since the media opened; used to detect "sound but no picture".
     private(set) var playedSeconds: Double = 0
     /// The file's chapters, when it has any: an « Ending » one tells where the credits start (ADR 0054).
@@ -359,6 +361,7 @@ final class VLCPlayerEngine: NSObject {
         audioTracks = []
         subtitleTracks = []
         chapters = []
+        subtitleDelay = 0
         phase = .opening
         player.media = media
         player.play()
@@ -473,6 +476,12 @@ final class VLCPlayerEngine: NSObject {
         selectedSubtitleID = id
         // Turning subtitles off needs no resync.
         if id >= 0, resyncsAfterTrackChange { resyncAtCurrentPosition() }
+    }
+
+    /// No resync: libVLC applies the offset to the next line it shows.
+    func setSubtitleDelay(_ seconds: Double) {
+        subtitleDelay = seconds
+        player.currentVideoSubTitleDelay = SubtitleDelay.microseconds(seconds)
     }
 
     private var resyncPending = false

@@ -268,6 +268,11 @@ final class PlayerController {
         playback.rememberTracks(subtitleTitle: TrackDisplay.titles(for: shown)[id], subtitlesOff: id < 0)
     }
 
+    /// « Plus tôt » / « Plus tard »: one step of the subtitle offset.
+    func moveSubtitleDelay(by steps: Int) {
+        engine.setSubtitleDelay(SubtitleDelay.moved(engine.subtitleDelay, by: steps))
+    }
+
     private func applyDefaultTracksIfNeeded() {
         guard !engine.audioTracks.isEmpty else { return }
         let known = [engine.audioTracks.count, engine.subtitleTracks.count]

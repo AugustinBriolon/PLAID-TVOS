@@ -99,7 +99,8 @@ struct PlayerView: View {
             }
 
             if panel != nil {
-                TrackPanelView(engine: engine, focus: $focus, selectAudio: controller.chooseAudio, selectSubtitle: controller.chooseSubtitle) { interact() }
+                TrackPanelView(engine: engine, focus: $focus, selectAudio: controller.chooseAudio, selectSubtitle: controller.chooseSubtitle,
+                               moveSubtitleDelay: controller.moveSubtitleDelay) { interact() }
                     .padding(.leading, Theme.Spacing.gutter)
                     .padding(.bottom, Self.controlsBandHeight + Theme.Spacing.m)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -114,6 +115,17 @@ struct PlayerView: View {
             controller.load(session)
             focus = .surface
             ring = RemoteRingInput { radians in jog(radians) }
+            #if DEBUG
+            // Store-screenshot automation: `-plaidDebugPanel subtitles` opens the track panel once tracks are known.
+            if UserDefaults.standard.string(forKey: "plaidDebugPanel") == "subtitles" {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(4))
+                    if let track = engine.subtitleTracks.first(where: { $0.id >= 0 }) { controller.chooseSubtitle(track.id) }
+                    controller.moveSubtitleDelay(by: 2)
+                    openPanel(.subtitles)
+                }
+            }
+            #endif
         }
         .onDisappear {
             // Must stop libVLC here: dismissing the cover (or covering it with Welcome) otherwise

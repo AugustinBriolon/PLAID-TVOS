@@ -9,6 +9,9 @@ struct MobileTrackSheet: View {
     let selectedSubtitle: Int32
     let chooseAudio: (Int32) -> Void
     let chooseSubtitle: (Int32) -> Void
+    /// Seconds the subtitles are shifted by, and one step of it: -1 earlier, +1 later. Nil hides the control.
+    var subtitleDelay: Double = 0
+    var moveSubtitleDelay: ((Int) -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -26,6 +29,25 @@ struct MobileTrackSheet: View {
                         // VLC lists "Disable" as id -1: first, as « Désactivés » like on Apple TV.
                         row("Désactivés", flag: nil, isSelected: selectedSubtitle < 0) { chooseSubtitle(-1) }
                         rows(subtitleChoices, selected: selectedSubtitle, choose: chooseSubtitle)
+                    }
+                    if selectedSubtitle >= 0, let moveSubtitleDelay {
+                        Section {
+                            HStack {
+                                Text("Décalage")
+                                Spacer()
+                                Text(SubtitleDelay.title(subtitleDelay))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Theme.Palette.textSecondary)
+                                    .contentTransition(.numericText())
+                                Stepper("Décalage") { moveSubtitleDelay(1) } onDecrement: { moveSubtitleDelay(-1) }
+                                    .labelsHidden()
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityValue(SubtitleDelay.spokenValue(subtitleDelay))
+                            .accessibilityAdjustableAction { $0 == .increment ? moveSubtitleDelay(1) : moveSubtitleDelay(-1) }
+                        } footer: {
+                            Text("« − » si les sous-titres arrivent après les voix, « + » s’ils arrivent avant. Pour ce film uniquement.")
+                        }
                     }
                 }
             }

@@ -7,6 +7,7 @@ enum PlayerFocus: Hashable {
     /// The two choices over the end credits (ADR 0064).
     case watchCredits, nextEpisodeCard
     case audioTrack(Int32), subtitleTrack(Int32)
+    case subtitleEarlier, subtitleLater
 }
 
 enum TrackColumn: Equatable {
@@ -22,6 +23,8 @@ struct TrackPanelView: View {
     /// The viewer's pick: the controller applies it and remembers it for the next resume.
     let selectAudio: (Int32) -> Void
     let selectSubtitle: (Int32) -> Void
+    /// One step of the subtitle offset: -1 earlier, +1 later.
+    let moveSubtitleDelay: (Int) -> Void
     /// Keeps the shared player idle timer alive while browsing or picking tracks.
     var onInteract: () -> Void = {}
 
@@ -32,10 +35,13 @@ struct TrackPanelView: View {
                 selectAudio($0)
                 onInteract()
             }
-            column("Sous-titres", symbol: "captions.bubble", tracks: engine.subtitleTracks, selected: engine.selectedSubtitleID,
-                   allowsOff: true, focusValue: { .subtitleTrack($0) }) {
-                selectSubtitle($0)
-                onInteract()
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                column("Sous-titres", symbol: "captions.bubble", tracks: engine.subtitleTracks, selected: engine.selectedSubtitleID,
+                       allowsOff: true, focusValue: { .subtitleTrack($0) }) {
+                    selectSubtitle($0)
+                    onInteract()
+                }
+                if engine.selectedSubtitleID >= 0 { delayRow }
             }
         }
         .padding(Theme.Spacing.l)
@@ -74,6 +80,41 @@ struct TrackPanelView: View {
         .frame(width: 540)
         .frame(maxHeight: 420)
         .focusSection()
+    }
+
+    /// « Décalage »: shifts the lines when they come before or after the voices.
+    private var delayRow: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            delayButton("Plus tôt", systemImage: "minus", steps: -1, focusValue: .subtitleEarlier)
+            VStack(spacing: Theme.Spacing.xxs) {
+                Text("Décalage").font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textSecondary)
+                Text(SubtitleDelay.title(engine.subtitleDelay))
+                    .font(Theme.Typography.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .contentTransition(.numericText())
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Décalage des sous-titres")
+            .accessibilityValue(SubtitleDelay.spokenValue(engine.subtitleDelay))
+            delayButton("Plus tard", systemImage: "plus", steps: 1, focusValue: .subtitleLater)
+        }
+        .padding(.horizontal, Theme.Spacing.s)
+        .frame(width: 540)
+        .focusSection()
+    }
+
+    private func delayButton(_ title: String, systemImage: String, steps: Int, focusValue: PlayerFocus) -> some View {
+        Button {
+            moveSubtitleDelay(steps)
+            onInteract()
+        } label: {
+            Image(systemName: systemImage).font(.system(size: 24, weight: .bold)).frame(width: 64, height: 32)
+        }
+        .buttonStyle(TrackRowStyle())
+        .frame(width: 120)
+        .focused(focus, equals: focusValue)
+        .accessibilityLabel(title)
     }
 
     private func row(_ title: String, flag: String?, isSelected: Bool, focusValue: PlayerFocus, action: @escaping () -> Void) -> some View {

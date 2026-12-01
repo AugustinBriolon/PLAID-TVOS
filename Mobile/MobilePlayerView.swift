@@ -82,7 +82,9 @@ struct MobilePlayerView: View {
                 MobileTrackSheet(audio: controller.engine.audioTracks, subtitles: controller.engine.subtitleTracks,
                                  selectedAudio: controller.engine.selectedAudioID,
                                  selectedSubtitle: controller.engine.selectedSubtitleID,
-                                 chooseAudio: controller.chooseAudio, chooseSubtitle: controller.chooseSubtitle)
+                                 chooseAudio: controller.chooseAudio, chooseSubtitle: controller.chooseSubtitle,
+                                 subtitleDelay: controller.engine.subtitleDelay,
+                                 moveSubtitleDelay: controller.moveSubtitleDelay)
             }
         }
         .task(id: playback.session?.id) {
