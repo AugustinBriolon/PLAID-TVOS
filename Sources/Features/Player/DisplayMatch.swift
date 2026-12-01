@@ -13,7 +13,7 @@ enum DisplayMatch {
 
     static func apply(frameRate: Double?, width: Int32 = 1920, height: Int32 = 1080, to window: UIWindow?) {
         #if os(tvOS)
-        guard let manager = window?.avDisplayManager, manager.isDisplayCriteriaMatchingEnabled,
+        guard let manager = displayManager(window), manager.isDisplayCriteriaMatchingEnabled,
               let rate = refreshRate(for: frameRate) else { return }
         var format: CMVideoFormatDescription?
         CMVideoFormatDescriptionCreate(allocator: nil, codecType: kCMVideoCodecType_H264, width: width, height: height,
@@ -26,7 +26,15 @@ enum DisplayMatch {
     /// Back to the TV's own mode when the player closes.
     static func reset(_ window: UIWindow?) {
         #if os(tvOS)
-        window?.avDisplayManager.preferredDisplayCriteria = nil
+        displayManager(window)?.preferredDisplayCriteria = nil
         #endif
     }
+
+    #if os(tvOS)
+    /// The simulator's UIWindow lacks the AVKit category: calling it there threw « unrecognized selector ».
+    private static func displayManager(_ window: UIWindow?) -> AVDisplayManager? {
+        guard let window, window.responds(to: NSSelectorFromString("avDisplayManager")) else { return nil }
+        return window.avDisplayManager
+    }
+    #endif
 }
