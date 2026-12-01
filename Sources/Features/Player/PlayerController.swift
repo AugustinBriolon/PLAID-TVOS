@@ -46,13 +46,21 @@ final class PlayerController {
     var nextEpisode: VideoItem? { session?.nextEpisode }
 
     private var creditsStart: Double { UpNext.creditsStart(duration: engine.duration, chapters: engine.chapters) }
-    private var upNextPlan: UpNext.Plan { UpNext.plan(duration: engine.duration, chapters: engine.chapters) }
+    private var countdown: Double { Double(preferences.upNextCountdown) }
+    private var upNextPlan: UpNext.Plan {
+        UpNext.plan(duration: engine.duration, chapters: engine.chapters, countdown: countdown)
+    }
 
     /// How full the « Épisode suivant » card is, or nil while it is hidden.
     var upNextProgress: Double? {
         guard nextEpisode != nil, !upNextDismissed, !isAdvancing, let shownAt = upNextShownAt else { return nil }
         return UpNext.progress(plan: upNextPlan, playedSinceShown: engine.playedSeconds - shownAt,
-                               currentTime: engine.currentTime, duration: engine.duration)
+                               currentTime: engine.currentTime, duration: engine.duration, countdown: countdown)
+    }
+
+    /// What VoiceOver reads on « Épisode suivant ».
+    var upNextCountdownValue: String {
+        upNextProgress.map { UpNext.countdownValue($0, countdown: countdown) } ?? ""
     }
 
     var showsNextEpisode: Bool { upNextProgress != nil }

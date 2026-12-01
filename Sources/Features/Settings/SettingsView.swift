@@ -188,6 +188,7 @@ struct SettingsView: View {
                 subtitleSizeMenuRow
                 subtitleBackgroundMenuRow
                 SubtitlePreview(style: preferences.subtitleStyle, screen: .television)
+                upNextCountdownMenuRow
                     .padding(.top, Theme.Spacing.xs)
             }
         case .extensions:
@@ -368,6 +369,14 @@ struct SettingsView: View {
             title: "Taille des sous-titres", subtitle: "Pour les sous-titres en texte, dès la prochaine lecture",
             options: SubtitleSize.allCases, isSelected: { $0 == preferences.subtitleSize }, label: \.title
         ) { preferences.subtitleSize = $0 }
+    }
+
+    private var upNextCountdownMenuRow: some View {
+        optionMenuRow(
+            title: "Épisode suivant automatique",
+            subtitle: "Délai avant le lancement de l'épisode suivant pendant le générique. Désactivé, il ne part qu'à votre demande",
+            options: UpNext.countdownChoices, isSelected: { $0 == preferences.upNextCountdown }, label: \.countdownTitle
+        ) { preferences.upNextCountdown = $0 }
     }
 
     private var subtitleBackgroundMenuRow: some View {

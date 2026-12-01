@@ -8,12 +8,14 @@ enum UpNext {
         let start: Double
     }
 
-    /// Seconds the card takes to fill; the next episode starts when it is full.
-    static let countdown: Double = 10
+    /// Seconds the card takes to fill by default; the next episode starts when it is full.
+    static let defaultCountdown = 10
+    /// What the viewer can pick in the settings; 0 shows the card but never starts the next episode alone.
+    static let countdownChoices = [0, 5, 10, 15, 20, 30]
     /// Without a credits chapter, the episode counts as seen this long before the end.
     static let fallbackLead: Double = 60
     /// Without credits known to run to the end, the card appears this long before the end and only fills over the
-    /// last `countdown` seconds: a guess must never cut the story (ADR 0064).
+    /// last `countdown` seconds: a guess must never cut the story (ADR 0064). A longer countdown brings it earlier.
     static let guessedCardLead: Double = 30
 
     /// Where the card appears, and whether what follows it is only credits (then it may start the next episode early).
@@ -75,12 +77,12 @@ enum UpNext {
 
     /// A credits chapter followed by nothing but a preview: the card comes with the credits and fills over ten
     /// seconds. Otherwise (no such chapter, or a scene after the credits) it comes `guessedCardLead` before the end.
-    static func plan(duration: Double, chapters: [Chapter]) -> Plan {
+    static func plan(duration: Double, chapters: [Chapter], countdown: Double = Double(defaultCountdown)) -> Plan {
         if let index = creditsIndex(duration: duration, chapters: chapters),
            chapters[(index + 1)...].allSatisfy({ matches(previewName, $0.name) }) {
             return Plan(cardAt: chapters[index].start, creditsRunToEnd: true)
         }
-        return Plan(cardAt: max(duration - guessedCardLead, 0), creditsRunToEnd: false)
+        return Plan(cardAt: max(duration - max(guessedCardLead, countdown), 0), creditsRunToEnd: false)
     }
 
     /// The position to save: the credits count as the end, so the episode is seen and « Reprendre » moves on, even
@@ -91,9 +93,23 @@ enum UpNext {
 
     /// 0…1. Credits running to the end: the seconds actually played since the card appeared, so a viewer who jumps
     /// into the credits still sees it fill for ten seconds, and a pause holds it. Otherwise the last ten seconds of
-    /// the file: the next episode never starts before this one is over.
-    static func progress(plan: Plan, playedSinceShown: Double, currentTime: Double, duration: Double) -> Double {
+    /// the file: the next episode never starts before this one is over. A countdown of 0 never fills.
+    static func progress(plan: Plan, playedSinceShown: Double, currentTime: Double, duration: Double,
+                         countdown: Double = Double(defaultCountdown)) -> Double {
+        guard countdown > 0 else { return 0 }
         let elapsed = plan.creditsRunToEnd ? playedSinceShown : currentTime - (duration - countdown)
         return min(max(elapsed / countdown, 0), 1)
     }
+
+    /// What VoiceOver reads on « Épisode suivant » while it fills; nothing when it never starts alone.
+    static func countdownValue(_ progress: Double, countdown: Double) -> String {
+        guard countdown > 0 else { return "" }
+        return "Lancement automatique dans \(Int(((1 - progress) * countdown).rounded(.up))) secondes"
+    }
+
+}
+
+extension Int {
+    /// The settings label of an « Épisode suivant » countdown choice, in seconds.
+    var countdownTitle: String { self == 0 ? "Désactivé" : "\(self) s" }
 }

@@ -61,3 +61,23 @@ struct UpNextTests {
         #expect(UpNext.opening(duration: 1420, chapters: []) == nil)
     }
 }
+
+struct UpNextCountdownTests {
+    @Test func aLongerCountdownFillsSlowerAndBringsAGuessedCardEarlier() {
+        let guess = UpNext.plan(duration: 1420, chapters: [], countdown: 30)
+        #expect(guess == UpNext.Plan(cardAt: 1390, creditsRunToEnd: false))
+        #expect(UpNext.plan(duration: 1420, chapters: [], countdown: 45).cardAt == 1375)
+        #expect(UpNext.progress(plan: guess, playedSinceShown: 0, currentTime: 1405, duration: 1420, countdown: 30) == 0.5)
+        let anime = [UpNext.Chapter(name: "Ending", start: 1290)]
+        let credits = UpNext.plan(duration: 1420, chapters: anime, countdown: 20)
+        #expect(UpNext.progress(plan: credits, playedSinceShown: 5, currentTime: 1295, duration: 1420, countdown: 20) == 0.25)
+    }
+
+    @Test func aCountdownOfZeroNeverStartsTheNextEpisode() {
+        let plan = UpNext.plan(duration: 1420, chapters: [UpNext.Chapter(name: "Ending", start: 1290)], countdown: 0)
+        #expect(UpNext.progress(plan: plan, playedSinceShown: 500, currentTime: 1420, duration: 1420, countdown: 0) == 0)
+        #expect(UpNext.countdownValue(0, countdown: 0).isEmpty)
+        #expect(UpNext.countdownValue(0.5, countdown: 20) == "Lancement automatique dans 10 secondes")
+        #expect(0.countdownTitle == "Désactivé" && 15.countdownTitle == "15 s")
+    }
+}

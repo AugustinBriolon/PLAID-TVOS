@@ -302,7 +302,7 @@ struct MobilePlayerView: View {
                     .buttonStyle(CreditsChoiceStyle())
                 Button("Épisode suivant", systemImage: "forward.end.fill") { controller.playNextEpisode() }
                     .buttonStyle(CreditsChoiceStyle(progress: progress))
-                    .accessibilityValue(CreditsChoiceStyle.countdownValue(progress))
+                    .accessibilityValue(controller.upNextCountdownValue)
             }
             .padding(.horizontal, Theme.Spacing.m)
             // Above the time bar and its buttons when the controls are up.

@@ -265,6 +265,13 @@ private struct MobilePlaybackSettings: View {
                 Text("S’applique aux sous-titres en texte, à la prochaine lecture. Les sous-titres en image gardent leur taille d’origine. Aperçu à taille réelle en paysage.")
             }
             Section {
+                Picker("Épisode suivant automatique", selection: $preferences.upNextCountdown) {
+                    ForEach(UpNext.countdownChoices, id: \.self) { Text($0.countdownTitle).tag($0) }
+                }
+            } footer: {
+                Text("Délai avant le lancement de l’épisode suivant pendant le générique. Désactivé, il ne part qu’à votre demande.")
+            }
+            Section {
                 Toggle("Vidéo en AirPlay", isOn: $preferences.airPlayVideo)
                     .tint(Theme.Palette.match)
             } footer: {

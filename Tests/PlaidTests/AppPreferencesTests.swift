@@ -15,6 +15,7 @@ struct AppPreferencesTests {
         #expect(prefs.showWatchProviders == true)
         #expect(prefs.effectiveTMDBKey == AppPreferences.tmdbApiKey)
         #expect(prefs.airPlayVideo, "AirPlay video is on until the viewer turns it off")
+        #expect(prefs.upNextCountdown == 10)
     }
 
     @Test func airPlayVideoIsKeptOffOnceTurnedOff() {

@@ -198,7 +198,7 @@ struct PlayerView: View {
             Button("Épisode suivant", systemImage: "forward.end.fill") { controller.playNextEpisode() }
                 .buttonStyle(CreditsChoiceStyle(progress: progress))
                 .focused($focus, equals: .nextEpisodeCard)
-                .accessibilityValue(CreditsChoiceStyle.countdownValue(progress))
+                .accessibilityValue(controller.upNextCountdownValue)
         }
         .focusSection()
     }

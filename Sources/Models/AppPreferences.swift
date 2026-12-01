@@ -58,6 +58,7 @@ public final class AppPreferences {
         static let subtitleSize = "app.preferences.subtitleSize"
         static let subtitleBackground = "app.preferences.subtitleBackground"
         static let airPlayVideo = "app.preferences.airPlayVideo"
+        static let upNextCountdown = "app.preferences.upNextCountdown"
     }
 
     /// Clé API TMDB (v3) injectée au build via `Config/Secrets.xcconfig` → Info.plist (`TMDBApiKey`).
@@ -105,6 +106,11 @@ public final class AppPreferences {
         didSet { defaults.set(airPlayVideo, forKey: Keys.airPlayVideo) }
     }
 
+    /// Seconds « Épisode suivant » fills before the next episode starts; 0 never starts it alone.
+    public var upNextCountdown: Int {
+        didSet { defaults.set(upNextCountdown, forKey: Keys.upNextCountdown) }
+    }
+
     public var subtitleStyle: SubtitleStyle { SubtitleStyle(size: subtitleSize, hasBackground: subtitleBackground) }
 
     public var effectiveTMDBKey: String {
@@ -125,6 +131,7 @@ public final class AppPreferences {
         self.subtitleSize = defaults.string(forKey: Keys.subtitleSize).flatMap(SubtitleSize.init(rawValue:)) ?? .medium
         self.subtitleBackground = defaults.bool(forKey: Keys.subtitleBackground)
         self.airPlayVideo = defaults.object(forKey: Keys.airPlayVideo) as? Bool ?? true
+        self.upNextCountdown = defaults.object(forKey: Keys.upNextCountdown) as? Int ?? 10
         if defaults.object(forKey: Keys.showWatchProviders) == nil {
             self.showWatchProviders = true
         } else {

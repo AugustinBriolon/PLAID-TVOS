@@ -5,8 +5,6 @@ import SwiftUI
 struct PlayerPill: View {
     let title: String
     let systemImage: String
-    /// 0…1 for a countdown; nil for a plain button.
-    var progress: Double?
 
     var body: some View {
         Label(title, systemImage: systemImage)
@@ -14,24 +12,11 @@ struct PlayerPill: View {
             .foregroundStyle(.white)
             .padding(.horizontal, Theme.Spacing.m)
             .padding(.vertical, Theme.Spacing.xs)
-            .background {
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Color.black.opacity(0.55)
-                        if let progress {
-                            // Red only as a fill under white text (ADR 0034). Linear: it is a clock, not a gesture.
-                            Theme.Palette.accent.opacity(0.85)
-                                .frame(width: proxy.size.width * progress)
-                                .animation(.linear(duration: 0.3), value: progress)
-                        }
-                    }
-                }
-            }
+            .background(Color.black.opacity(0.55))
             .clipShape(Capsule())
             .overlay { Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 1) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
-            .accessibilityValue(progress.map { "Lancement automatique dans \(Int(((1 - $0) * UpNext.countdown).rounded(.up))) secondes" } ?? "")
     }
 }
 
@@ -90,9 +75,3 @@ private struct CreditsChoiceBody: View {
     }
 }
 
-extension CreditsChoiceStyle {
-    /// What VoiceOver reads on « Épisode suivant » while it fills.
-    static func countdownValue(_ progress: Double) -> String {
-        "Lancement automatique dans \(Int(((1 - progress) * UpNext.countdown).rounded(.up))) secondes"
-    }
-}
