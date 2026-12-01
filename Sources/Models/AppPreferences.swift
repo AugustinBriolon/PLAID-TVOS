@@ -61,6 +61,7 @@ public final class AppPreferences {
         static let upNextCountdown = "app.preferences.upNextCountdown"
         static let useSystemCaptions = "app.preferences.useSystemCaptions"
         static let matchFrameRate = "app.preferences.matchFrameRate"
+        static let hideSpoilers = "app.preferences.hideSpoilers"
     }
 
     /// Clé API TMDB (v3) injectée au build via `Config/Secrets.xcconfig` → Info.plist (`TMDBApiKey`).
@@ -119,6 +120,16 @@ public final class AppPreferences {
         didSet { defaults.set(matchFrameRate, forKey: Keys.matchFrameRate) }
     }
 
+    /// Blurs the picture of episodes not started yet: it often gives the plot away.
+    public var hideSpoilers: Bool {
+        didSet { defaults.set(hideSpoilers, forKey: Keys.hideSpoilers) }
+    }
+
+    /// Whether this episode's picture is hidden: on, and not started nor watched.
+    public func hidesSpoiler(progress: PlaybackProgress?) -> Bool {
+        hideSpoilers && (progress?.position ?? 0) <= 0 && progress?.isFinished != true
+    }
+
     /// Seconds « Épisode suivant » fills before the next episode starts; 0 never starts it alone.
     public var upNextCountdown: Int {
         didSet { defaults.set(upNextCountdown, forKey: Keys.upNextCountdown) }
@@ -147,6 +158,7 @@ public final class AppPreferences {
         self.subtitleBackground = defaults.bool(forKey: Keys.subtitleBackground)
         self.airPlayVideo = defaults.object(forKey: Keys.airPlayVideo) as? Bool ?? true
         self.useSystemCaptions = defaults.bool(forKey: Keys.useSystemCaptions)
+        self.hideSpoilers = defaults.bool(forKey: Keys.hideSpoilers)
         self.matchFrameRate = defaults.object(forKey: Keys.matchFrameRate) as? Bool ?? true
         self.upNextCountdown = defaults.object(forKey: Keys.upNextCountdown) as? Int ?? 10
         if defaults.object(forKey: Keys.showWatchProviders) == nil {

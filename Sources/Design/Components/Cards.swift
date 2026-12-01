@@ -28,10 +28,13 @@ struct LandscapeCard: View {
     let subtitle: String?
     var progress: Double?
     var size = Theme.Card.landscapeSize
+    /// An episode not seen yet, with spoilers hidden: the picture is blurred, the title stays readable.
+    var blursImage = false
 
     var body: some View {
         RemoteImage(url: imageURL, maxPixel: size.width * Theme.pixelScale)
             .frame(width: size.width, height: size.height)
+            .blur(radius: blursImage ? size.width / 24 : 0, opaque: true)
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                     Text(title).font(Theme.Typography.cardTitle).lineLimit(1)

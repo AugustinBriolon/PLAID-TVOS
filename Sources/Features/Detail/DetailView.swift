@@ -69,6 +69,10 @@ struct DetailView: View {
             PersonDetailView(member: member)
         }
         .task { await model.loadIfNeeded(resumeSeason: resume?.video?.season) }
+        #if DEBUG
+        // Store-screenshot automation: `-plaidDebugHideSpoilers YES` turns the spoiler blur on.
+        .onAppear { if UserDefaults.standard.bool(forKey: "plaidDebugHideSpoilers") { preferences.hideSpoilers = true } }
+        #endif
         // Progress saved under TMDB's numbering follows the add-ons' (ADR 0048).
         .task(id: model.state == .loaded) { library.adoptRenamedEpisodes(model.detail?.videos ?? []) }
         .task(id: "\(model.state == .loaded)-\(extensions.activeURLs.joined(separator: ","))") {
@@ -329,7 +333,8 @@ struct DetailView: View {
                     title: "\(episode.episodeNumber). \(episode.cleanName ?? "Épisode \(episode.episodeNumber)")",
                     subtitle: watched ? "Vu" : nil,
                     progress: watched ? nil : progress.map(\.fraction),
-                    size: Theme.Card.episodeSize
+                    size: Theme.Card.episodeSize,
+                    blursImage: preferences.hidesSpoiler(progress: progress)
                 )
                 .overlay(alignment: .topTrailing) {
                     if watched {
@@ -347,7 +352,8 @@ struct DetailView: View {
                     sourcePicker = SourcePickerTarget(video: episode, videoID: episode.id, title: "\(model.summary.name) · \(episode.code)")
                 }
             }
-            if let overview = episode.overview, !overview.isEmpty {
+            // The synopsis spoils as much as the picture.
+            if let overview = episode.overview, !overview.isEmpty, !preferences.hidesSpoiler(progress: progress) {
                 Text(overview)
                     .font(Theme.Typography.caption)
                     .foregroundStyle(Theme.Palette.textTertiary)

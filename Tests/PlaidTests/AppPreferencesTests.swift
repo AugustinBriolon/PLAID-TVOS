@@ -61,3 +61,19 @@ struct AppPreferencesTests {
         #expect(SupportedLanguage.name(for: "unknown") == "UNKNOWN")
     }
 }
+
+@MainActor
+struct SpoilerPreferenceTests {
+    private func progress(_ position: Double, of duration: Double) -> PlaybackProgress {
+        PlaybackProgress(item: MediaItem(id: "tt1", name: "S", type: .series), video: nil, position: position, duration: duration, updatedAt: .now)
+    }
+
+    @Test func onlyEpisodesNotStartedAreHidden() {
+        let preferences = AppPreferences(defaults: UserDefaults(suiteName: "tests.spoilers.\(UUID().uuidString)")!)
+        #expect(!preferences.hidesSpoiler(progress: nil), "off by default")
+        preferences.hideSpoilers = true
+        #expect(preferences.hidesSpoiler(progress: nil))
+        #expect(!preferences.hidesSpoiler(progress: progress(120, of: 1400)))
+        #expect(!preferences.hidesSpoiler(progress: progress(1400, of: 1400)))
+    }
+}

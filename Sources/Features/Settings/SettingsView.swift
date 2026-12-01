@@ -166,11 +166,18 @@ struct SettingsView: View {
         case .account:
             cloudSyncContent
         case .metadata:
-            languageMenuRow(
-                title: "Langue des métadonnées",
-                subtitle: "Titres, résumés et castings fournis par TMDB",
-                selectedCode: preferences.metadataLanguage
-            ) { preferences.metadataLanguage = $0 }
+            VStack(spacing: Theme.Spacing.s) {
+                languageMenuRow(
+                    title: "Langue des métadonnées",
+                    subtitle: "Titres, résumés et castings fournis par TMDB",
+                    selectedCode: preferences.metadataLanguage
+                ) { preferences.metadataLanguage = $0 }
+                optionMenuRow(
+                    title: "Masquer les spoilers",
+                    subtitle: "Floute l'image des épisodes pas encore commencés : elle dévoile souvent l'intrigue",
+                    options: [false, true], isSelected: { $0 == preferences.hideSpoilers }, label: \.onOffTitle
+                ) { preferences.hideSpoilers = $0 }
+            }
         case .playback:
             VStack(spacing: Theme.Spacing.s) {
                 languageMenuRow(

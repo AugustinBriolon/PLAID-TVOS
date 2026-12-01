@@ -225,6 +225,12 @@ private struct MobileMetadataSettings: View {
             } footer: {
                 Text("Titres, résumés et castings fournis par TMDB.")
             }
+            Section {
+                Toggle("Masquer les spoilers", isOn: $preferences.hideSpoilers)
+                    .tint(Theme.Palette.match)
+            } footer: {
+                Text("Floute l’image des épisodes pas encore commencés : elle dévoile souvent l’intrigue.")
+            }
         }
     }
 }

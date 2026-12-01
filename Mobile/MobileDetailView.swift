@@ -364,7 +364,8 @@ struct MobileDetailView: View {
                         MobileEpisodeRow(
                             episode: episode,
                             progress: library.progress(for: episode.id),
-                            isWatched: library.isWatched(episode.id)
+                            isWatched: library.isWatched(episode.id),
+                            blursImage: AppPreferences.shared.hidesSpoiler(progress: library.progress(for: episode.id))
                         )
                     }
                     .buttonStyle(.plain)
@@ -463,6 +464,7 @@ private struct MobileEpisodeRow: View {
     let episode: VideoItem
     var progress: PlaybackProgress?
     var isWatched = false
+    var blursImage = false
 
     private var title: String {
         let number = (episode.number ?? episode.episode).map { "\($0). " } ?? ""
@@ -474,6 +476,7 @@ private struct MobileEpisodeRow: View {
             ZStack(alignment: .bottom) {
                 RemoteImage(url: episode.thumbnail.flatMap(URL.init(string:)), maxPixel: 400, placeholderSymbol: "tv")
                     .frame(width: 128, height: 72)
+                    .blur(radius: blursImage ? 6 : 0, opaque: true)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
                 if let progress, !progress.isFinished, progress.position > 0 {
                     MobileProgressTrack(fraction: progress.fraction)
@@ -489,7 +492,7 @@ private struct MobileEpisodeRow: View {
             .frame(width: 128, height: 72)
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.Palette.textPrimary)
-                if let overview = episode.overview, !overview.isEmpty {
+                if let overview = episode.overview, !overview.isEmpty, !blursImage {
                     Text(overview).font(.caption).foregroundStyle(Theme.Palette.textTertiary).lineLimit(3)
                 }
             }
