@@ -186,7 +186,7 @@ final class VLCPlayerEngine: NSObject {
 
     /// The subtitle style is read once, when playback starts: libVLC only takes it when the player is created.
     init(subtitles: SubtitleStyle? = nil) {
-        let style = subtitles ?? AppPreferences.shared.subtitleStyle
+        let style = subtitles ?? SystemCaptionStyle.resolved()
         player = VLCMediaPlayer(library: Self.library(options: Self.libraryDefaults + style.rendererOptions(on: Self.screen)))
         super.init()
         videoView.backgroundColor = .black

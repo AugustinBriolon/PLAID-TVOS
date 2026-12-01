@@ -106,6 +106,7 @@ targets:
           - Player/TrackSelector.swift
           - Player/TrackDisplay.swift
           - Player/SubtitleDelay.swift
+          - Player/SystemCaptionStyle.swift
           - Player/UpNext.swift
           - Player/PlaybackFailure.swift
           - Player/PlayerPill.swift

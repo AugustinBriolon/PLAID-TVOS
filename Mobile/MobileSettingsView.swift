@@ -250,19 +250,23 @@ private struct MobilePlaybackSettings: View {
                 Text(subtitleFooter)
             }
             Section {
-                Picker("Taille", selection: $preferences.subtitleSize) {
-                    ForEach(SubtitleSize.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                Toggle("Fond sombre", isOn: $preferences.subtitleBackground)
-                    // The app tint is white: a switch that is on would be white on white.
+                Toggle("Style du système", isOn: $preferences.useSystemCaptions)
                     .tint(Theme.Palette.match)
-                SubtitlePreview(style: preferences.subtitleStyle, screen: screen)
+                if !preferences.useSystemCaptions {
+                    Picker("Taille", selection: $preferences.subtitleSize) {
+                        ForEach(SubtitleSize.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    Toggle("Fond sombre", isOn: $preferences.subtitleBackground)
+                        // The app tint is white: a switch that is on would be white on white.
+                        .tint(Theme.Palette.match)
+                }
+                SubtitlePreview(style: SystemCaptionStyle.resolved(preferences), screen: screen)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             } header: {
                 Text("Apparence des sous-titres")
             } footer: {
-                Text("S’applique aux sous-titres en texte, à la prochaine lecture. Les sous-titres en image gardent leur taille d’origine. Aperçu à taille réelle en paysage.")
+                Text("Style du système : couleurs et taille de Réglages > Accessibilité > Sous-titres. S’applique aux sous-titres en texte, à la prochaine lecture. Les sous-titres en image gardent leur taille d’origine. Aperçu à taille réelle en paysage.")
             }
             Section {
                 Picker("Épisode suivant automatique", selection: $preferences.upNextCountdown) {

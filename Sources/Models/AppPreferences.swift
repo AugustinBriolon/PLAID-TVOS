@@ -59,6 +59,7 @@ public final class AppPreferences {
         static let subtitleBackground = "app.preferences.subtitleBackground"
         static let airPlayVideo = "app.preferences.airPlayVideo"
         static let upNextCountdown = "app.preferences.upNextCountdown"
+        static let useSystemCaptions = "app.preferences.useSystemCaptions"
     }
 
     /// Clé API TMDB (v3) injectée au build via `Config/Secrets.xcconfig` → Info.plist (`TMDBApiKey`).
@@ -106,11 +107,19 @@ public final class AppPreferences {
         didSet { defaults.set(airPlayVideo, forKey: Keys.airPlayVideo) }
     }
 
+    /// Subtitles drawn as set in the system's Accessibility settings (Sous-titres et sous-titrage) instead of
+    /// Plaid's size and band.
+    public var useSystemCaptions: Bool {
+        didSet { defaults.set(useSystemCaptions, forKey: Keys.useSystemCaptions) }
+    }
+
     /// Seconds « Épisode suivant » fills before the next episode starts; 0 never starts it alone.
     public var upNextCountdown: Int {
         didSet { defaults.set(upNextCountdown, forKey: Keys.upNextCountdown) }
     }
 
+    /// Plaid's own style; the player swaps in the system one when `useSystemCaptions` is on (Models stay
+    /// Foundation-only, the system style needs MediaAccessibility).
     public var subtitleStyle: SubtitleStyle { SubtitleStyle(size: subtitleSize, hasBackground: subtitleBackground) }
 
     public var effectiveTMDBKey: String {
@@ -131,6 +140,7 @@ public final class AppPreferences {
         self.subtitleSize = defaults.string(forKey: Keys.subtitleSize).flatMap(SubtitleSize.init(rawValue:)) ?? .medium
         self.subtitleBackground = defaults.bool(forKey: Keys.subtitleBackground)
         self.airPlayVideo = defaults.object(forKey: Keys.airPlayVideo) as? Bool ?? true
+        self.useSystemCaptions = defaults.bool(forKey: Keys.useSystemCaptions)
         self.upNextCountdown = defaults.object(forKey: Keys.upNextCountdown) as? Int ?? 10
         if defaults.object(forKey: Keys.showWatchProviders) == nil {
             self.showWatchProviders = true

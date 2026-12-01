@@ -53,6 +53,7 @@ struct SettingsView: View {
                 section = target
             }
             if defaults.bool(forKey: "plaidDebugPaywall") { showsPaywall = true }
+            if defaults.bool(forKey: "plaidDebugSystemCaptions") { preferences.useSystemCaptions = true }
         }
         #endif
         .onChange(of: isActive, initial: true) { _, active in
@@ -185,9 +186,12 @@ struct SettingsView: View {
                         selectedCode: preferences.preferredSubtitleLanguage
                     ) { preferences.preferredSubtitleLanguage = $0 }
                 }
-                subtitleSizeMenuRow
-                subtitleBackgroundMenuRow
-                SubtitlePreview(style: preferences.subtitleStyle, screen: .television)
+                systemCaptionsMenuRow
+                if !preferences.useSystemCaptions {
+                    subtitleSizeMenuRow
+                    subtitleBackgroundMenuRow
+                }
+                SubtitlePreview(style: SystemCaptionStyle.resolved(preferences), screen: .television)
                 upNextCountdownMenuRow
                     .padding(.top, Theme.Spacing.xs)
             }
@@ -369,6 +373,14 @@ struct SettingsView: View {
             title: "Taille des sous-titres", subtitle: "Pour les sous-titres en texte, dès la prochaine lecture",
             options: SubtitleSize.allCases, isSelected: { $0 == preferences.subtitleSize }, label: \.title
         ) { preferences.subtitleSize = $0 }
+    }
+
+    private var systemCaptionsMenuRow: some View {
+        optionMenuRow(
+            title: "Style des sous-titres",
+            subtitle: "Système : couleurs et taille choisies dans Réglages > Accessibilité > Sous-titres et sous-titrage",
+            options: [false, true], isSelected: { $0 == preferences.useSystemCaptions }, label: \.captionStyleTitle
+        ) { preferences.useSystemCaptions = $0 }
     }
 
     private var upNextCountdownMenuRow: some View {
@@ -636,6 +648,9 @@ private struct SettingsRowButtonStyle: ButtonStyle {
 }
 
 private extension Bool {
+    /// Label of the subtitle style source choice.
+    var captionStyleTitle: String { self ? "Système" : "Plaid" }
+
     /// Label of the subtitle background choice.
     var backgroundTitle: String { self ? "Avec fond" : "Sans fond" }
 }
