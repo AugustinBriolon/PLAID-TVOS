@@ -33,6 +33,8 @@ final class PlaybackCoordinator {
     /// The title whose streams are being looked up, between the click on "Lecture" and the player opening.
     private(set) var resolvingItem: MediaItem?
     @ObservationIgnored private var resolveToken = 0
+    /// Release group of the source playing now; the next episode prefers the same one.
+    @ObservationIgnored private var playingBingeGroup: String?
     /// The next episode's sources, looked up while the credits play so « Épisode suivant » starts at once.
     @ObservationIgnored private var prefetched: (videoID: String, candidates: [StreamItem], at: Date)?
     @ObservationIgnored private var prefetchTask: Task<Void, Never>?
@@ -101,7 +103,8 @@ final class PlaybackCoordinator {
                   Date().timeIntervalSince(prefetched.at) < Self.prefetchLifetime {
             candidates = prefetched.candidates
         } else {
-            candidates = await lookUpCandidates(type: item.type, videoID: videoID)
+            // « Épisode suivant » keeps the player: stay with the release group that was playing.
+            candidates = await lookUpCandidates(type: item.type, videoID: videoID, bingeGroup: keepsPlayer ? playingBingeGroup : nil)
         }
         prefetched = nil
         guard token == resolveToken else { return }
@@ -129,11 +132,13 @@ final class PlaybackCoordinator {
     }
 
     /// The playable streams of a title or episode, best first.
-    private func lookUpCandidates(type: MediaType, videoID: String) async -> [StreamItem] {
+    /// `bingeGroup`: the release group of the episode just watched, when looking up the next one.
+    private func lookUpCandidates(type: MediaType, videoID: String, bingeGroup: String? = nil) async -> [StreamItem] {
         let lookup = await service.lookUpStreams(type: type, id: videoID, extensionBaseURLs: extensions.activeURLs)
         lastLookup = lookup
         let streams = lookup.streams
-        var candidates = StreamRanker.playbackCandidates(streams, device: device)
+        var candidates = StreamRanker.continuing(StreamRanker.playbackCandidates(streams, device: device),
+                                                 from: streams, bingeGroup: bingeGroup)
         // Resume on the source used last time: another release may lack the subtitles or the audio chosen then.
         if let key = library.playbackChoice(for: videoID)?.sourceKey,
            let same = streams.first(where: { $0.isPlayable && $0.sourceKey == key }) {
@@ -149,7 +154,8 @@ final class PlaybackCoordinator {
         prefetchingVideoID = next.id
         prefetchTask = Task { [weak self] in
             guard let self else { return }
-            let candidates = await self.lookUpCandidates(type: current.item.type, videoID: next.id)
+            let candidates = await self.lookUpCandidates(type: current.item.type, videoID: next.id,
+                                                         bingeGroup: self.playingBingeGroup)
             self.prefetched = (next.id, candidates, Date())
             self.prefetchTask = nil
             self.prefetchingVideoID = nil
@@ -203,6 +209,7 @@ final class PlaybackCoordinator {
     func rememberSource(_ stream: StreamItem) {
         onFirstPlay()
         guard let session, session.item.id != Self.testLinkItemID else { return }
+        playingBingeGroup = stream.behaviorHints?.bingeGroup
         library.rememberPlayback(for: session.videoID) { $0.sourceKey = stream.sourceKey }
     }
 

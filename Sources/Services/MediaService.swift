@@ -204,6 +204,11 @@ public struct MediaService: MediaProviding {
         return await withTaskGroup(of: (Int, Result<[StreamItem], Error>).self) { group in
             for (index, base) in extensionBaseURLs.enumerated() {
                 group.addTask {
+                    // An extension whose manifest says it has no streams for this type or id is not asked.
+                    if let manifest = await ManifestCache.shared.manifest(for: base, session: session),
+                       !manifest.serves("stream", type: type.rawValue, id: canonicalID) {
+                        return (index, .success([]))
+                    }
                     do {
                         let response: StreamsResponse = try await get("\(base)/stream/\(type.rawValue)/\(canonicalID).json", timeout: 15)
                         return (index, .success((response.streams ?? []).map { stream in

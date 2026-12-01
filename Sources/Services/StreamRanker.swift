@@ -56,6 +56,16 @@ public enum StreamRanker {
             .prefix(limit))
     }
 
+    /// Puts first the best candidate from the same release group as the episode just watched (Stremio's
+    /// `bingeGroup`), so a series keeps its dub, subtitles and quality from one episode to the next.
+    public static func continuing(_ candidates: [StreamItem], from streams: [StreamItem], bingeGroup: String?) -> [StreamItem] {
+        guard let bingeGroup,
+              let same = rank(streams).first(where: { $0.isPlayable && $0.behaviorHints?.bingeGroup == bingeGroup }) else {
+            return candidates
+        }
+        return [same] + candidates.filter { $0.id != same.id }
+    }
+
     /// Lower is better for every component.
     private static func sortKey(_ stream: StreamItem, _ release: ReleaseInfo, device: DeviceCapabilities) -> [Int] {
         let quality = release.resolution ?? .sd
