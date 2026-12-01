@@ -47,6 +47,12 @@ final class PlayerController {
 
     var nextEpisode: VideoItem? { session?.nextEpisode }
 
+    /// The source being tried or played.
+    var currentStream: StreamItem? {
+        guard let session, candidateIndex < session.candidates.count else { return nil }
+        return session.candidates[candidateIndex]
+    }
+
     private var creditsStart: Double { UpNext.creditsStart(duration: engine.duration, chapters: engine.chapters) }
     private var countdown: Double { Double(preferences.upNextCountdown) }
     private var upNextPlan: UpNext.Plan {
@@ -174,7 +180,7 @@ final class PlayerController {
         appliedSelection = nil
         lastSavedAt = position ?? 0
         savedAsFinished = false
-        engine.open(url, startAt: position)
+        engine.open(url, startAt: position, options: candidate.behaviorHints?.proxyHeaders?.playerOptions ?? [])
     }
 
     /// Slow to open: when the link itself answers an error or the network is gone, waiting longer is pointless.

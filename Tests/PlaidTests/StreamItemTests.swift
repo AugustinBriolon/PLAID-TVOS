@@ -165,3 +165,20 @@ struct StreamItemTests {
         #expect(named.release.dynamicRange == .dolbyVision)
     }
 }
+
+struct ProxyHeadersTests {
+    @Test func refererAndUserAgentBecomeLibVLCOptions() throws {
+        let json = #"""
+        {"url":"https://cdn/x.m3u8","behaviorHints":{"proxyHeaders":{"request":{"Referer":"https://site/","User-Agent":"Mozilla/5.0","Cookie":"a=b"}}}}
+        """#
+        let stream = try JSONDecoder().decode(StreamItem.self, from: Data(json.utf8))
+        #expect(stream.behaviorHints?.proxyHeaders?.playerOptions == [":http-referrer=https://site/", ":http-user-agent=Mozilla/5.0"])
+        #expect(stream.behaviorHints?.proxyHeaders?.httpHeaders == ["Referer": "https://site/", "User-Agent": "Mozilla/5.0"])
+    }
+
+    @Test func aValueWithANewlineIsDropped() {
+        let headers = StreamProxyHeaders(request: ["Referer": "https://a/\n:sout=#file"])
+        #expect(headers.playerOptions.isEmpty)
+        #expect(StreamProxyHeaders().playerOptions.isEmpty)
+    }
+}

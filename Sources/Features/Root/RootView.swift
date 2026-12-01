@@ -187,7 +187,11 @@ struct RootView: View {
             // A direct https link: lets the focus audit play a freely licensed multi-track file.
             if let link = UserDefaults.standard.string(forKey: "plaidDebugPlayURL") {
                 let item = MediaItem(id: PlaybackCoordinator.testLinkItemID, name: "Film de test", type: .movie)
-                Task { await playback.play(item: item, preferred: StreamItem(name: "Test", url: link)) }
+                // `-plaidDebugReferer <url>`: the link's server asks for this Referer, as some extensions' do.
+                let hints = UserDefaults.standard.string(forKey: "plaidDebugReferer").map {
+                    StreamBehaviorHints(proxyHeaders: StreamProxyHeaders(request: ["Referer": $0]))
+                }
+                Task { await playback.play(item: item, preferred: StreamItem(name: "Test", url: link, behaviorHints: hints)) }
             }
             if let spec = UserDefaults.standard.string(forKey: "plaidDebugPlay") {
                 let parts = spec.split(separator: ":", maxSplits: 1).map(String.init)

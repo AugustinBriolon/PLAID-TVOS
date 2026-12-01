@@ -158,7 +158,10 @@ struct PlayerView: View {
                 focus = .surface
             }
         }
-        .onChange(of: engine.currentURL) { thumbnails.reset(url: engine.currentURL) }
+        .onChange(of: engine.currentURL) {
+            thumbnails.reset(url: engine.currentURL, options: engine.currentOptions,
+                             headers: controller.currentStream?.behaviorHints?.proxyHeaders?.httpHeaders ?? [:])
+        }
         // « Adapter au contenu »: the TV switches to the film's rate once libVLC reports it.
         .onChange(of: engine.videoFrameRate) { _, rate in
             if AppPreferences.shared.matchFrameRate { DisplayMatch.apply(frameRate: rate, to: engine.videoView.window) }

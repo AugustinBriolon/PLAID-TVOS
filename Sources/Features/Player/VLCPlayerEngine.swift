@@ -41,6 +41,8 @@ final class VLCPlayerEngine: NSObject {
     @ObservationIgnored var onPlaying: (() -> Void)?
     @ObservationIgnored let videoView = UIView()
     @ObservationIgnored private(set) var currentURL: URL?
+    /// The per-media options the current source was opened with (its headers): previews open it the same way.
+    @ObservationIgnored private(set) var currentOptions: [String] = []
     @ObservationIgnored private let player: VLCMediaPlayer
     @ObservationIgnored private var lastTimeSample: Double?
     @ObservationIgnored private var didNotifyPlaying = false
@@ -339,15 +341,18 @@ final class VLCPlayerEngine: NSObject {
     }
     #endif
 
-    func open(_ url: URL, startAt seconds: Double?) {
+    /// `options`: per-media libVLC options the source needs, such as the headers its server asks for.
+    func open(_ url: URL, startAt seconds: Double?, options: [String] = []) {
         #if os(iOS)
         // Another film, or this one again: libVLC opens it first, then it goes back to the AirPlay screen.
         endAirPlayVideo()
         #endif
         didNotifyPlaying = false
+        currentOptions = options
         currentURL = url
         let media = VLCMedia(url: url)
         media.addOption(":network-caching=\(Self.effectiveNetworkCaching)")
+        for option in options { media.addOption(option) }
         #if DEBUG
         // `PLAID_DEBUG_MEDIA_OPTIONS=":a,:b"`: extra libVLC options, to compare settings on the same film.
         for option in (ProcessInfo.processInfo.environment["PLAID_DEBUG_MEDIA_OPTIONS"] ?? "").split(separator: ",") {

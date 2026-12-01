@@ -6,9 +6,10 @@ import Foundation
 public enum LinkResolver {
     /// The address `url` redirects to, `url` itself when it does not redirect, nil when it cannot be reached.
     /// Asks for one byte only, and never follows the redirect.
-    public static func finalURL(of url: URL) async -> URL? {
+    public static func finalURL(of url: URL, headers: [String: String] = [:]) async -> URL? {
         guard url.scheme?.lowercased().hasPrefix("http") == true else { return url }
         var request = URLRequest(url: url, timeoutInterval: 15)
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
         let stopper = RedirectStopper()
         let session = URLSession(configuration: .ephemeral, delegate: stopper, delegateQueue: nil)

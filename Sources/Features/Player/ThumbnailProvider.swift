@@ -42,15 +42,18 @@ final class ThumbnailProvider: NSObject {
 
     /// The source link the player opened; previews use the address it redirects to, read once (ADR 0049).
     @ObservationIgnored private var sourceURL: URL?
+    /// The source's libVLC options (headers its server asks for), applied to every preview.
+    @ObservationIgnored private var options: [String] = []
 
-    func reset(url: URL?) {
+    func reset(url: URL?, options: [String] = [], headers: [String: String] = [:]) {
         sourceURL = url
+        self.options = options
         // No preview until the final address is known: opening the source link again would ask the debrid
         // service for one more unlock per frame.
         self.url = nil
         if let url {
             Task { [weak self] in
-                let resolved = await LinkResolver.finalURL(of: url)
+                let resolved = await LinkResolver.finalURL(of: url, headers: headers)
                 guard let self, self.sourceURL == url else { return }
                 self.url = resolved
                 self.fetchNext()
@@ -100,6 +103,7 @@ final class ThumbnailProvider: NSObject {
         // Previews must show the picture only, and decoding audio would waste A8 CPU during playback.
         media.addOption(":no-spu")
         media.addOption(":no-audio")
+        for option in options { media.addOption(option) }
         let thumbnailer = VLCMediaThumbnailer(media: media, andDelegate: self)
         thumbnailer.thumbnailWidth = 384
         thumbnailer.thumbnailHeight = 216

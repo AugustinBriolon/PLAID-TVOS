@@ -22,23 +22,58 @@ public enum StreamQuality: Int, Comparable, Sendable {
     }
 }
 
+/// Headers a stream's server needs (Stremio `proxyHeaders`): often a Referer or a User-Agent.
+public struct StreamProxyHeaders: Codable, Hashable, Sendable {
+    public let request: [String: String]?
+
+    public init(request: [String: String]? = nil) { self.request = request }
+
+    /// The headers libVLC can send, for the app's own requests to the same server.
+    public var httpHeaders: [String: String] {
+        Dictionary(uniqueKeysWithValues: playerOptions.compactMap { option in
+            if option.hasPrefix(":http-referrer=") { return ("Referer", String(option.dropFirst(":http-referrer=".count))) }
+            if option.hasPrefix(":http-user-agent=") { return ("User-Agent", String(option.dropFirst(":http-user-agent=".count))) }
+            return nil
+        })
+    }
+
+    /// libVLC per-media options for the headers it can send; others are dropped. Values are passed as one
+    /// option each, so a quote or a newline in them cannot add another option.
+    public var playerOptions: [String] {
+        guard let request else { return [] }
+        var options: [String] = []
+        for (name, value) in request.sorted(by: { $0.key < $1.key }) {
+            guard !value.contains(where: \.isNewline) else { continue }
+            switch name.lowercased() {
+            case "referer", "referrer": options.append(":http-referrer=\(value)")
+            case "user-agent": options.append(":http-user-agent=\(value)")
+            default: continue
+            }
+        }
+        return options
+    }
+}
+
 public struct StreamBehaviorHints: Codable, Hashable, Sendable {
     public let bingeGroup: String?
     public let filename: String?
     public let notWebReady: Bool?
     /// File size in bytes (Stremio protocol); more precise than the torrent size printed in the title.
     public let videoSize: Int64?
+    public let proxyHeaders: StreamProxyHeaders?
 
     public init(
         bingeGroup: String? = nil,
         filename: String? = nil,
         notWebReady: Bool? = nil,
-        videoSize: Int64? = nil
+        videoSize: Int64? = nil,
+        proxyHeaders: StreamProxyHeaders? = nil
     ) {
         self.bingeGroup = bingeGroup
         self.filename = filename
         self.notWebReady = notWebReady
         self.videoSize = videoSize
+        self.proxyHeaders = proxyHeaders
     }
 }
 
