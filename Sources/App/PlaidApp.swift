@@ -10,6 +10,8 @@ struct PlaidApp: App {
     @State private var syncEngine: CloudSyncEngine
     @State private var entitlements: EntitlementStore
     @Environment(\.scenePhase) private var scenePhase
+    @State private var profileLocks = ProfileLockStore()
+    @State private var backgroundedAt: Date?
 
     init() {
         // Enregistrement de la locale et des langues pour la dictée et le clavier système tvOS
@@ -44,6 +46,7 @@ struct PlaidApp: App {
         WindowGroup {
             RootView()
                 .environment(profiles)
+                .environment(profileLocks)
                 .environment(library)
                 .environment(extensions)
                 .environment(playback)
@@ -60,6 +63,14 @@ struct PlaidApp: App {
                 }
                 // One light request every 10 s while Plaid is open (ADR 0063): it picks up what a phone hands to this
                 // Apple TV (ADR 0060) and reloads the account when a plan or an extension changed elsewhere.
+                // A locked profile asks for its code again after a long absence.
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .background { backgroundedAt = Date() }
+                    if phase == .active, let backgroundedAt {
+                        profileLocks.appBecameActive(after: Date().timeIntervalSince(backgroundedAt))
+                        self.backgroundedAt = nil
+                    }
+                }
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }
                     while !Task.isCancelled {

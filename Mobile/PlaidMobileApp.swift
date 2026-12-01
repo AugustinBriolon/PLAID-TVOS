@@ -13,6 +13,8 @@ struct PlaidMobileApp: App {
     @State private var entitlements: EntitlementStore
     @State private var downloads: DownloadStore
     @Environment(\.scenePhase) private var scenePhase
+    @State private var profileLocks = ProfileLockStore()
+    @State private var backgroundedAt: Date?
 
     init() {
         URLCache.shared = URLCache(memoryCapacity: 50 * 1024 * 1024, diskCapacity: 300 * 1024 * 1024)
@@ -45,6 +47,7 @@ struct PlaidMobileApp: App {
             MobileRootView()
                 .debugTrackSheet()
                 .environment(profiles)
+                .environment(profileLocks)
                 .environment(library)
                 .environment(extensions)
                 .environment(playback)
@@ -61,6 +64,14 @@ struct PlaidMobileApp: App {
                 }
                 // Plan and extensions change elsewhere (portal, Apple TV): one light request on foreground and every
                 // minute, which reloads the account only when something changed (ADR 0063).
+                // A locked profile asks for its code again after a long absence.
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .background { backgroundedAt = Date() }
+                    if phase == .active, let backgroundedAt {
+                        profileLocks.appBecameActive(after: Date().timeIntervalSince(backgroundedAt))
+                        self.backgroundedAt = nil
+                    }
+                }
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }
                     while !Task.isCancelled {

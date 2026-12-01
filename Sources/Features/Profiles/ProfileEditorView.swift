@@ -5,7 +5,10 @@ struct ProfileEditorView: View {
     let target: ProfileEditorTarget
 
     @Environment(ProfileStore.self) private var profiles
+    @Environment(ProfileLockStore.self) private var locks
     @Environment(\.dismiss) private var dismiss
+    /// « Définir un code »: the pad is up.
+    @State private var choosesCode = false
 
     @State private var name = ""
     @State private var avatar = ProfileAvatar(color: .blue, symbol: .face)
@@ -44,6 +47,7 @@ struct ProfileEditorView: View {
                     .focusSection()
                 section("Couleur") { colorRow }
                 section("Pictogramme") { symbolRow }
+                if let profile = editedProfile { section("Code du profil") { codeRow(profile) } }
                 if let errorMessage {
                     Text(errorMessage).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.danger)
                 }
@@ -58,6 +62,19 @@ struct ProfileEditorView: View {
         // A new profile comes with a name and an avatar: one click on "Enregistrer" creates it.
         .defaultFocus($focus, editedProfile == nil ? .save : .name)
         .onExitCommand { dismiss() }
+        .fullScreenCover(isPresented: $choosesCode) {
+            if let profile = editedProfile {
+                ProfileCodePad(title: "Nouveau code", profile: profile) { code in
+                    guard locks.setCode(code, for: profile.id) else {
+                        errorMessage = "Le code n'a pas pu être enregistré."
+                        choosesCode = false
+                        return true
+                    }
+                    choosesCode = false
+                    return true
+                } onCancel: { choosesCode = false }
+            }
+        }
         .confirmationDialog(
             "Supprimer le profil « \(editedProfile?.name ?? "") » ?",
             isPresented: $confirmsDelete, titleVisibility: .visible
@@ -115,6 +132,19 @@ struct ProfileEditorView: View {
         }
     }
 
+    /// Set, change or remove the four-digit code that guards this profile on this Apple TV.
+    private func codeRow(_ profile: Profile) -> some View {
+        HStack(spacing: Theme.Spacing.m) {
+            Button(locks.isLocked(profile.id) ? "Changer le code" : "Définir un code", systemImage: "lock") { choosesCode = true }
+                .buttonStyle(PillButtonStyle())
+            if locks.isLocked(profile.id) {
+                Button("Retirer le code", systemImage: "lock.open") { locks.removeCode(for: profile.id) }
+                    .buttonStyle(PillButtonStyle())
+            }
+            Text("Sur cette Apple TV uniquement").font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textTertiary)
+        }
+    }
+
     private var actions: some View {
         HStack(spacing: Theme.Spacing.m) {
             Button("Enregistrer", systemImage: "checkmark", action: save)
@@ -162,6 +192,7 @@ struct ProfileEditorView: View {
         guard let profile = editedProfile else { return }
         do {
             try profiles.delete(profile.id)
+            locks.removeCode(for: profile.id)
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

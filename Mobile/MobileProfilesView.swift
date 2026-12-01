@@ -3,7 +3,11 @@ import SwiftUI
 /// Touch « Qui regarde ? »: switch profile, or manage them (add, edit, delete).
 struct MobileProfilesView: View {
     @Environment(ProfileStore.self) private var profiles
+    @Environment(ProfileLockStore.self) private var locks
     @Environment(\.dismiss) private var dismiss
+    @State private var unlocking: CodeRequest?
+    @State private var enteredCode = ""
+    @State private var wrongCode = false
     let onSwitched: () -> Void
 
     @State private var isManaging = false
@@ -32,6 +36,26 @@ struct MobileProfilesView: View {
         .fullScreenCover(isPresented: $showsPaywall) {
             MobileSubscriptionPaywallView()
         }
+        .alert("Code du profil", isPresented: Binding(get: { unlocking != nil }, set: { if !$0 { unlocking = nil } })) {
+            SecureField("4 chiffres", text: $enteredCode).keyboardType(.numberPad)
+            Button("Ouvrir") {
+                guard let request = unlocking else { return }
+                let code = enteredCode
+                enteredCode = ""
+                if locks.unlock(request.profile.id, code: code) {
+                    unlocking = nil
+                    request.then()
+                } else {
+                    wrongCode = true
+                }
+            }
+            Button("Annuler", role: .cancel) { enteredCode = ""; unlocking = nil }
+        } message: {
+            Text(unlocking.map { "« \($0.profile.name) » est protégé par un code." } ?? "")
+        }
+        .alert("Code incorrect", isPresented: $wrongCode) {
+            Button("OK", role: .cancel) { unlocking = nil }
+        }
     }
 
     private var page: some View {
@@ -49,12 +73,15 @@ struct MobileProfilesView: View {
                             isActive: profile.id == profiles.activeID,
                             isManaging: isManaging
                         ) {
-                            if isManaging {
-                                editing = .edit(profile)
-                            } else {
-                                profiles.select(profile.id)
-                                onSwitched()
+                            let open = {
+                                if isManaging {
+                                    editing = .edit(profile)
+                                } else {
+                                    profiles.select(profile.id)
+                                    onSwitched()
+                                }
                             }
+                            if locks.needsCode(profile.id) { unlocking = CodeRequest(profile: profile, then: open) } else { open() }
                         }
                     }
                     if profiles.canAdd {

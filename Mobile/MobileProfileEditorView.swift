@@ -5,7 +5,9 @@ struct MobileProfileEditorView: View {
     let target: MobileProfileEditorTarget
 
     @Environment(ProfileStore.self) private var profiles
+    @Environment(ProfileLockStore.self) private var locks
     @Environment(\.dismiss) private var dismiss
+    @State private var newCode = ""
 
     @State private var name = ""
     @State private var avatar = ProfileAvatar(color: .blue, symbol: .face)
@@ -77,6 +79,20 @@ struct MobileProfileEditorView: View {
                     }
                     .padding(.vertical, Theme.Spacing.xxs)
                 }
+                if let profile = editedProfile {
+                    Section {
+                        if locks.isLocked(profile.id) {
+                            Button("Retirer le code", role: .destructive) { locks.removeCode(for: profile.id) }
+                        }
+                        SecureField(locks.isLocked(profile.id) ? "Nouveau code (4 chiffres)" : "Code (4 chiffres)", text: $newCode)
+                            .keyboardType(.numberPad)
+                            .textContentType(.oneTimeCode)
+                    } header: {
+                        Text("Code du profil")
+                    } footer: {
+                        Text("Demandé pour ouvrir ce profil sur cet appareil uniquement, puis après 10 minutes hors de Plaid.")
+                    }
+                }
                 if let errorMessage {
                     Section {
                         Text(errorMessage).foregroundStyle(Theme.Palette.danger)
@@ -128,6 +144,16 @@ struct MobileProfileEditorView: View {
     private func save() {
         do {
             if let profile = editedProfile {
+                if !newCode.isEmpty {
+                    guard ProfileLockStore.isValidCode(newCode) else {
+                        errorMessage = "Le code doit faire 4 chiffres."
+                        return
+                    }
+                    guard locks.setCode(newCode, for: profile.id) else {
+                        errorMessage = "Le code n’a pas pu être enregistré."
+                        return
+                    }
+                }
                 try profiles.update(profile.id, name: name, avatar: avatar)
             } else {
                 try profiles.create(name: name, avatar: avatar)
@@ -142,6 +168,7 @@ struct MobileProfileEditorView: View {
         guard let profile = editedProfile else { return }
         do {
             try profiles.delete(profile.id)
+            locks.removeCode(for: profile.id)
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

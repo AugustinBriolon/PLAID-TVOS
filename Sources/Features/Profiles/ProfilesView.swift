@@ -3,12 +3,15 @@ import SwiftUI
 /// "Qui regarde ?": switch profile, or manage them (add, edit, delete).
 struct ProfilesView: View {
     @Environment(ProfileStore.self) private var profiles
+    @Environment(ProfileLockStore.self) private var locks
     /// Called after a profile was chosen, so the app can go back to the home page.
     let onSwitched: () -> Void
 
     @State private var isManaging = false
     @State private var editing: ProfileEditorTarget?
     @State private var showsPaywall = false
+    /// A locked profile waiting for its code, and what to do once it is right.
+    @State private var unlocking: CodeRequest?
     @FocusState private var focus: UUID?
 
     private var slotCount: Int {
@@ -27,13 +30,17 @@ struct ProfilesView: View {
                 .foregroundStyle(Theme.Palette.textPrimary)
             HStack(alignment: .top, spacing: Theme.Spacing.xl) {
                 ForEach(profiles.profiles) { profile in
-                    ProfileCard(profile: profile, width: cardWidth, isActive: profile.id == profiles.activeID, isManaging: isManaging) {
-                        if isManaging {
-                            editing = .edit(profile)
-                        } else {
-                            profiles.select(profile.id)
-                            onSwitched()
+                    ProfileCard(profile: profile, width: cardWidth, isActive: profile.id == profiles.activeID, isManaging: isManaging,
+                                isLocked: locks.isLocked(profile.id)) {
+                        let open = {
+                            if isManaging {
+                                editing = .edit(profile)
+                            } else {
+                                profiles.select(profile.id)
+                                onSwitched()
+                            }
                         }
+                        if locks.needsCode(profile.id) { unlocking = CodeRequest(profile: profile, then: open) } else { open() }
                     }
                     .focused($focus, equals: profile.id)
                 }
@@ -73,11 +80,25 @@ struct ProfilesView: View {
             .ignoresSafeArea()
         }
         .opensRailOnExit()
+        #if DEBUG
+        // Store-screenshot automation: `-plaidDebugCodePad YES` shows the code pad for the active profile.
+        .onAppear {
+            if UserDefaults.standard.bool(forKey: "plaidDebugCodePad") { unlocking = CodeRequest(profile: profiles.active, then: {}) }
+        }
+        #endif
         .fullScreenCover(item: $editing) { target in
             ProfileEditorView(target: target)
         }
         .fullScreenCover(isPresented: $showsPaywall) {
             SubscriptionPaywallView()
+        }
+        .fullScreenCover(item: $unlocking) { request in
+            ProfileCodePad(title: "Code du profil", profile: request.profile) { code in
+                guard locks.unlock(request.profile.id, code: code) else { return false }
+                unlocking = nil
+                request.then()
+                return true
+            } onCancel: { unlocking = nil }
         }
     }
 }
@@ -107,6 +128,7 @@ private struct ProfileCard: View {
     let width: CGFloat
     let isActive: Bool
     let isManaging: Bool
+    var isLocked = false
     let action: () -> Void
 
     private var scale: CGFloat { ProfileGridLayout.scale(cardWidth: width) }
@@ -126,6 +148,11 @@ private struct ProfileCard: View {
                                 .font(.system(size: 54 * scale))
                                 .foregroundStyle(.white, Theme.Palette.accent)
                                 .offset(x: 4, y: 4)
+                        } else if isLocked {
+                            Image(systemName: "lock.circle.fill")
+                                .font(.system(size: 54 * scale))
+                                .foregroundStyle(.white, Color.black.opacity(0.7))
+                                .offset(x: 4, y: 4)
                         }
                     }
                 Text(profile.name)
@@ -138,6 +165,7 @@ private struct ProfileCard: View {
         }
         .buttonStyle(AvatarButtonStyle())
         .accessibilityLabel(isManaging ? "Modifier \(profile.name)" : profile.name)
+        .accessibilityHint(isLocked ? "Protégé par un code" : "")
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }
