@@ -73,6 +73,12 @@ public enum ReleaseCalendar {
         return addingDays(-sinceMonday, to: Calendar.utc.startOfDay(for: day))
     }
 
+    /// The day a month opens on: its next release from `today`, else its first release (a past month), else none.
+    public static func openingDay(of month: Date, among days: [Date], today: Date) -> Date? {
+        let inMonth = days.filter { Calendar.utc.isDate($0, equalTo: monthStart(of: month), toGranularity: .month) }
+        return inMonth.filter { $0 >= today }.min() ?? inMonth.min()
+    }
+
     public static func monthStart(of day: Date) -> Date {
         Calendar.utc.dateInterval(of: .month, for: day)?.start ?? day
     }

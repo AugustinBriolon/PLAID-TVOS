@@ -231,15 +231,30 @@ private struct DayCell: View {
         .accessibilityAddTraits(entries.isEmpty ? [] : .isButton)
     }
 
-    /// One dot per film or series, in its own colour: films and episodes read apart without opening the day.
+    /// The picture of what comes out that day, so a week reads at a glance without opening a day; « +2 » when
+    /// several titles share it.
+    @ViewBuilder
     private var dots: some View {
-        HStack(spacing: 3) {
-            ForEach(Array(entries.prefix(3).enumerated()), id: \.offset) { _, entry in
-                Circle().fill(entry.isEpisode ? Theme.Palette.accent : Theme.Palette.rating).frame(width: 6, height: 6)
-            }
-            if entries.count > 3 { Text("+").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.Palette.textSecondary) }
+        if let first = entries.first {
+            Color.clear
+                .frame(height: 30)
+                .background {
+                    RemoteImage(url: first.title.backgroundURL ?? first.title.posterURL, maxPixel: 160,
+                                placeholderSymbol: first.isEpisode ? "tv" : "film")
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if entries.count > 1 {
+                        Text("+\(entries.count - 1)")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 3)
+                            .background(Theme.Palette.accent, in: Capsule())
+                            .padding(2)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .padding(.horizontal, 3)
         }
-        .frame(height: 8)
     }
 
     private var label: String {
@@ -262,17 +277,20 @@ private struct DayDetail: View {
             List(entries) { entry in
                 Button { onOpen(entry.title) } label: {
                     HStack(spacing: Theme.Spacing.s) {
-                        RemoteImage(url: entry.title.posterURL, maxPixel: 200, placeholderSymbol: entry.isEpisode ? "tv" : "film")
-                            .frame(width: 44, height: 66)
+                        RemoteImage(url: entry.title.backgroundURL ?? entry.title.posterURL, maxPixel: 360,
+                                    placeholderSymbol: entry.isEpisode ? "tv" : "film")
+                            .frame(width: 120, height: 68)
                             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
                         VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.isEpisode ? "NOUVEL ÉPISODE" : "SORTIE DU FILM")
+                                .font(.caption2.weight(.bold)).tracking(0.8).foregroundStyle(Theme.Palette.accent)
                             Text(entry.title.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.Palette.textPrimary)
                             Text(entry.detail).font(.caption).foregroundStyle(Theme.Palette.textSecondary)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.Palette.textTertiary)
                     }
-                    .frame(minHeight: 66)
+                    .frame(minHeight: 76)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

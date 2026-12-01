@@ -5,6 +5,16 @@ import Testing
 struct ReleaseCalendarTests {
     private func day(_ text: String) -> Date { ReleaseCalendar.parseDay(text)! }
 
+    @Test func aMonthOpensOnItsNextReleaseThenItsFirst() {
+        let days = [day("2026-12-01"), day("2026-12-06"), day("2026-12-13"), day("2027-01-03")]
+        // This month: the next release from today, not the one already out.
+        #expect(ReleaseCalendar.openingDay(of: day("2026-12-01"), among: days, today: day("2026-12-04")) == day("2026-12-06"))
+        // Every release of the month is past: its first one.
+        #expect(ReleaseCalendar.openingDay(of: day("2026-12-01"), among: days, today: day("2027-02-01")) == day("2026-12-01"))
+        // Nothing that month.
+        #expect(ReleaseCalendar.openingDay(of: day("2026-11-01"), among: days, today: day("2026-12-04")) == nil)
+    }
+
     @Test func weeksStartOnMonday() {
         // 2026-12-03 is a Thursday, 2026-11-30 the Monday before; a Sunday belongs to the week that ends on it.
         #expect(ReleaseCalendar.weekStart(of: day("2026-12-03")) == day("2026-11-30"))
