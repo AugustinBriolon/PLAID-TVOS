@@ -18,6 +18,9 @@ struct ReleaseCalendarView: View {
     /// The day the agenda shows: the last day focused in the grid, kept while the focus is in the agenda.
     @State private var shownDay: Date?
     @FocusState private var focusedEntry: String?
+    /// The day of the release last focused in the list: « left » from the list goes back to it, not to whichever day
+    /// happens to face the release on screen.
+    @State private var listDay: Date?
     @State private var ring: RemoteRingInput?
     @State private var stepper = RingStepper()
     /// The ring is turning: the month changes under the viewer's finger, the days and buttons wait for it to stop.
@@ -86,8 +89,28 @@ struct ReleaseCalendarView: View {
             shownDay = firstDayOfMonth
             if !isSpinning { focusedDay = firstDayOfMonth }
         }
-        .onChange(of: focusedDay) { _, day in
-            if let day { shownDay = day }
+        .onChange(of: focusedEntry) { old, entry in
+            guard let entry else { return }
+            let day = index.byDay.first { $0.value.contains { $0.id == entry } }?.key
+            // Entering the list from the month: on the focused day's releases, else on the next ones, whichever
+            // release happens to face that day on screen.
+            if old == nil, let from = shownDay, day != from,
+               let target = days.first(where: { $0 >= from }).flatMap({ airing[$0]?.first }), target.id != entry {
+                focusedEntry = target.id
+                return
+            }
+            listDay = day
+        }
+        .onChange(of: focusedDay) { old, day in
+            guard let day else { return }
+            // Coming back from the list: to the day of the release that was focused.
+            if old == nil, let back = listDay, back != day, Calendar.utc.isDate(back, equalTo: month, toGranularity: .month) {
+                listDay = nil
+                focusedDay = back
+                return
+            }
+            listDay = nil
+            shownDay = day
         }
     }
 

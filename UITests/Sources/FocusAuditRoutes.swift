@@ -500,59 +500,81 @@ final class FocusAuditRoutes: XCTestCase {
         }
     }
 
-    /// Every page a viewer stays on: nothing on screen may be out of the remote's reach.
-    func testRoute21EveryControlIsReachable() {
-        let pages: [(tab: String?, route: String, extra: [String])] = [
-            ("home", "accueil-atteignable", []),
-            (nil, "fiche-atteignable", ["-plaidDebugTitle", "movie:tt1254207"]),
-            (nil, "serie-atteignable", ["-plaidDebugTitle", "series:tt0903747"]),
-            ("myList", "ma-liste-atteignable", ["-plaidDebugFollow", Self.airingSeries]),
-            ("myList", "calendrier-atteignable", ["-plaidDebugFollow", Self.airingSeries, "-plaidDebugCalendar", "YES"]),
-            ("settings", "reglages-atteignable", []),
-        ]
-        for page in pages {
-            launch(page.tab, route: page.route, extra: page.extra)
-            sleep(6)
-            auditReachability()
-        }
+    // Every page a viewer stays on: nothing on screen may be out of the remote's reach. One test per page, so a lost
+    // connection to the Apple TV costs one page, not the run.
+    func testRoute21aHomeIsReachable() { reach("home", "accueil-atteignable") }
+    func testRoute21bFilmIsReachable() { reach(nil, "fiche-atteignable", ["-plaidDebugTitle", "movie:tt1254207"]) }
+    func testRoute21cSeriesIsReachable() { reach(nil, "serie-atteignable", ["-plaidDebugTitle", "series:tt0903747"]) }
+    func testRoute21dMyListIsReachable() { reach("myList", "ma-liste-atteignable", ["-plaidDebugFollow", Self.airingSeries]) }
+    func testRoute21eCalendarIsReachable() {
+        reach("myList", "calendrier-atteignable", ["-plaidDebugFollow", Self.airingSeries, "-plaidDebugCalendar", "YES"])
+    }
+    func testRoute21fSettingsIsReachable() { reach("settings", "reglages-atteignable") }
+    func testRoute21gSearchIsReachable() { reach("search", "recherche-atteignable", ["-plaidDebugSearch", "dune"]) }
+
+    private func reach(_ tab: String?, _ route: String, _ extra: [String] = []) {
+        launch(tab, route: route, extra: extra)
+        sleep(8)
+        // The system keyboard is one element whose inner moves cannot be seen: walk from under it.
+        for _ in 0..<6 where focus()?.label == "Clavier" { remote.press(.down); usleep(700_000) }
+        auditReachability()
     }
 
     // MARK: - Reachability
 
-    /// Walks the page as a viewer would, twice: every row to its ends then the next row, then every column to its ends
-    /// then the next column. Fails for each enabled control on screen at the start that the focus never reached
-    /// (`UNREACHABLE`). The rail is left out: route 9 covers it.
-    /// shortcut: a control reachable only through an unusual path (left, up, left) can be reported; a true search of the
-    /// focus graph would need a relaunch per branch, too slow to run.
-    private func auditReachability(maxLines: Int = 12, maxRun: Int = 12) {
-        let targets = controlsOnScreen()
-        var reached = Set<String>()
-        func note() { if let label = focus()?.label, !label.isEmpty { reached.insert(label) } }
-        /// To the end of a line and back, then one step across; again until the page ends, in both directions.
-        func walk(along: [XCUIRemote.Button], across: [XCUIRemote.Button]) {
-            for step in across {
-                for _ in 0..<maxLines {
-                    for direction in along {
-                        for _ in 0..<maxRun {
-                            guard press(direction) else { break }
-                            note()
-                        }
-                    }
-                    guard press(step) else { break }
-                    note()
-                }
-            }
-        }
-        note()
+    /// Goes to every enabled control on screen as a viewer would: towards it, one press at a time. Fails for each one
+    /// the focus cannot be brought to (`UNREACHABLE`). The rail is left out: route 9 covers it.
+    /// shortcut: steering is greedy (the longer way first, then the other), so a control behind a detour no viewer
+    /// would guess is reported too; that is the point.
+    private func auditReachability() {
+        let targets = controlsOnScreen().sorted()
+        let start = focus()?.label
         explainsEdges = false
-        walk(along: [.right, .left], across: [.down, .up])
-        walk(along: [.down, .up], across: [.right, .left])
+        // A page can change under the focus (a settings pane follows its menu): a control that is gone is looked
+        // for again from where the page opened.
+        let missed = targets.filter { label in
+            !steer(to: label) && !(start.map { steer(to: $0) } == true && steer(to: label))
+        }
         explainsEdges = true
-        let missed = targets.subtracting(reached).sorted()
         for label in missed { log("UNREACHABLE", label) }
         if !missed.isEmpty { shot("\(route)-inatteignable") }
         XCTAssertTrue(missed.isEmpty, "\(route): out of the remote's reach: \(missed.joined(separator: ", "))")
     }
+
+    /// Brings the focus to the control with this label, pressing towards where it is now (pages scroll under the focus).
+    private func steer(to label: String, maxPresses: Int = 30) -> Bool {
+        for _ in 0..<maxPresses {
+            guard let from = focus() else { return false }
+            if from.label == label { return true }
+            // The system keyboard is one element whose inner moves cannot be seen: leave it by its bottom row.
+            if from.label == "Clavier" {
+                remote.press(.down)
+                usleep(700_000)
+                continue
+            }
+            // The rail's icons carry the names of pages (« Ma liste »): the control meant is the one in the page.
+            let named = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex
+            guard let frame = named.lazy.filter(\.exists).map(\.frame).first(where: { !Self.isInRail($0) }) else { return false }
+            let dx = frame.midX - from.frame.midX, dy = frame.midY - from.frame.midY
+            // No press along an axis the two already share.
+            let sameColumn = frame.maxX > from.frame.minX && frame.minX < from.frame.maxX
+            let sameRow = frame.maxY > from.frame.minY && frame.minY < from.frame.maxY
+            let horizontal: XCUIRemote.Button? = sameColumn ? nil : (dx > 0 ? .right : .left)
+            let vertical: XCUIRemote.Button? = sameRow ? nil : (dy > 0 ? .down : .up)
+            let order = (abs(dx) >= abs(dy) ? [horizontal, vertical] : [vertical, horizontal]).compactMap { $0 }
+            guard order.contains(where: { press($0) && stayedInPage() }) else { return false }
+        }
+        return false
+    }
+
+    /// The rail is not the page: a move that opened it is undone and does not count.
+    private func stayedInPage() -> Bool {
+        guard let frame = focus()?.frame, Self.isInRail(frame) else { return true }
+        press(.right)
+        return false
+    }
+
+    private static func isInRail(_ frame: CGRect) -> Bool { frame.minX < 60 && frame.maxX <= 260 }
 
     /// Labels of the enabled buttons and fields wholly on screen and on top (not under a cover), outside the rail.
     private func controlsOnScreen() -> Set<String> {

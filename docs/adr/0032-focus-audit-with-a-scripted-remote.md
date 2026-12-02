@@ -70,3 +70,21 @@ it is now used for a navigation audit only) and restores the Menu rule of [ADR 0
   from a debug launch argument and paused, so nothing reaches the profile's history; after the fix the Réglages route was re-run on the
   Compte page only (the other pages showed no trap before it and were not changed).
 - Menu in the rail now leaves the app: closing the rail without choosing is done by moving right.
+
+## Amendment (2026-12-02): every control must be reachable
+
+The audit checked moves, not reachability: with one source in the picker, « left » towards « Actualiser » (bottom of
+the sidebar, nothing facing the source) was logged as `OFFAXIS`, a note, and the button could not be reached at all
+(owner report). Routes 20 and 21 now fail for any enabled control on screen the remote cannot be brought to
+(`UNREACHABLE`): for each one the script steers towards it, the longer way first, as a viewer would. Run on Apple TV
+Augustin: source picker (1, 4 and 40 sources), home, film and series pages, Ma liste, calendar, Réglages, search.
+
+What it found and what was fixed:
+
+- Source picker: each column is a focus section as tall as the screen, and the page opens on the first source (it
+  opened on the first filter once the sidebar became a section).
+- Calendar (ADR 0073): « left » from the list returned to the day facing the release on screen, not the day it came
+  from, and « right » from a day entered the list on another day's release. Both now follow the day.
+
+Limits: only the controls on screen when a page opens are checked (rows further down are not), and the rail is left
+to route 9.
