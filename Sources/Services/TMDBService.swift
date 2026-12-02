@@ -999,6 +999,33 @@ extension TMDBService {
         return (titles, people, page.results.first?.media_type == "person", closestTier)
     }
 
+    /// One page of `search/movie` or `search/tv`: « Voir tout » of a search (ADR 0072).
+    public func searchPage(type: MediaType, query: String, page: Int, language: String, apiKey: String) async throws -> DiscoverPage {
+        let path = "search/\(Self.path(for: type))"
+        let parameters = ["query": query, "include_adult": "false", "page": "\(page)"]
+        switch type {
+        case .movie:
+            let found: TMDBPageResponse<TMDBMovieItem> = try await getJSON(path, query: parameters, language: language, apiKey: apiKey)
+            return DiscoverPage(items: found.results.map { $0.toMediaItem() }, page: found.page ?? page, totalPages: found.total_pages ?? page)
+        case .series:
+            let found: TMDBPageResponse<TMDBTVItem> = try await getJSON(path, query: parameters, language: language, apiKey: apiKey)
+            return DiscoverPage(items: found.results.map { $0.toMediaItem() }, page: found.page ?? page, totalPages: found.total_pages ?? page)
+        }
+    }
+
+    /// One page of `search/person`: « Voir tout » of a search's people (ADR 0072).
+    public func searchPeople(query: String, page: Int, language: String, apiKey: String) async throws -> (people: [SearchPerson], totalPages: Int) {
+        let found: TMDBPageResponse<TMDBMultiItem> = try await getJSON(
+            "search/person", query: ["query": query, "include_adult": "false", "page": "\(page)"], language: language, apiKey: apiKey
+        )
+        let people = found.results.compactMap { item -> SearchPerson? in
+            guard let name = item.name else { return nil }
+            let photo = item.profile_path.map { "https://image.tmdb.org/t/p/w276_and_h350_face\($0)" }
+            return SearchPerson(member: CastMember(id: "\(item.id)", name: name, photo: photo), department: item.known_for_department)
+        }
+        return (people, found.total_pages ?? page)
+    }
+
     /// `search/company`: studios and producers, as hubs that open their catalog page.
     public func searchCompanies(query: String, language: String, apiKey: String) async throws -> [BrandHub] {
         let page: TMDBPageResponse<TMDBCompanyItem> = try await getJSON("search/company", query: ["query": query], language: language, apiKey: apiKey)

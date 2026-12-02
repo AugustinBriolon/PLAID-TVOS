@@ -81,6 +81,10 @@ public protocol MediaProviding: Sendable {
     /// Films, series, people and studios for one query (ADR 0046). `correcting`: a misspelt query is searched as the
     /// name it most likely meant, said in `correctedQuery` (ADR 0069); false searches the text exactly as typed.
     func searchAll(query: String, correcting: Bool) async throws -> SearchResults
+    /// One page of a search's films or series, for « Voir tout » (ADR 0072). Never throws: a failed page ends the grid.
+    func searchPage(type: MediaType, query: String, page: Int) async -> DiscoverPage
+    /// One page of a search's people, for « Voir tout » (ADR 0072).
+    func searchPeople(query: String, page: Int) async -> (people: [SearchPerson], totalPages: Int)
 }
 
 public extension MediaProviding {
@@ -113,6 +117,13 @@ public extension MediaProviding {
     func searchAll(query: String) async throws -> SearchResults {
         try await searchAll(query: query, correcting: true)
     }
+
+    /// The per-type search as one page, for services without paging.
+    func searchPage(type: MediaType, query: String, page: Int) async -> DiscoverPage {
+        DiscoverPage(items: page == 1 ? ((try? await searchCatalog(type: type, query: query)) ?? []) : [], page: page, totalPages: 1)
+    }
+
+    func searchPeople(query: String, page: Int) async -> (people: [SearchPerson], totalPages: Int) { ([], 1) }
 
     /// Films then series from the per-type search, for services without a combined one.
     func searchAll(query: String, correcting: Bool) async throws -> SearchResults {
@@ -159,7 +170,8 @@ public struct MediaService: MediaProviding {
             }
         }
         let studios = await companies
-        var results = SearchResults(titles: found.titles, people: found.people, studios: Array(studios.prefix(10)))
+        // Every studio found: the row shows the first ones, « Voir tout » the rest.
+        var results = SearchResults(titles: found.titles, people: found.people, studios: studios)
         if let person = SearchResults.namedPerson(term, people: found.people, firstResultIsPerson: found.firstIsPerson),
            let personID = Int(person.member.id),
            let detail = await fetchPerson(personID: personID, language: language) {
@@ -212,6 +224,16 @@ public struct MediaService: MediaProviding {
             return probes.indices.flatMap { byProbe[$0] ?? [] }
         }
         return QueryCorrection.best(for: term, among: answers)
+    }
+
+    public func searchPage(type: MediaType, query: String, page: Int) async -> DiscoverPage {
+        let found = try? await tmdbService.searchPage(type: type, query: query, page: page, language: await language(), apiKey: AppPreferences.tmdbApiKey)
+        // A failed page ends the grid: `totalPages == page` stops « load more ».
+        return found ?? DiscoverPage(items: [], page: page, totalPages: page)
+    }
+
+    public func searchPeople(query: String, page: Int) async -> (people: [SearchPerson], totalPages: Int) {
+        (try? await tmdbService.searchPeople(query: query, page: page, language: await language(), apiKey: AppPreferences.tmdbApiKey)) ?? ([], page)
     }
 
     public func fetchDetails(type: MediaType, id: String) async throws -> MediaDetail {

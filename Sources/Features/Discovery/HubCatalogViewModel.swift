@@ -49,6 +49,8 @@ final class HubCatalogViewModel {
             result = await service.fetchByNetwork(networkID: networkID, language: lang, page: next)
         case .watchProvider(let providerID, let region):
             result = await service.fetchByWatchProvider(type: hub.type, providerID: providerID, language: lang, region: region, page: next)
+        case .search(let query):
+            result = await service.searchPage(type: hub.type, query: query, page: next)
         }
         page = result.page
         totalPages = result.totalPages

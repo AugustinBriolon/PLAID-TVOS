@@ -166,6 +166,8 @@ struct MobileStack<Content: View>: View {
                         .navigationTransition(.zoom(sourceID: route.sourceID, in: posters))
                 }
                 .navigationDestination(for: BrandHub.self) { MobileHubCatalogView(hub: $0) }
+                .navigationDestination(for: PeopleSearchRoute.self) { MobilePeopleSearchView(query: $0.query) }
+                .navigationDestination(for: StudiosSearchRoute.self) { MobileStudiosSearchView(route: $0) }
                 .navigationDestination(for: SagaCollection.self) { MobileSagaView(saga: $0) }
                 .navigationDestination(for: PersonRoute.self) { route in
                     MobilePersonView(member: route.member)
@@ -335,12 +337,7 @@ struct MobileSearchView: View {
                         }
                         .padding(.horizontal, Theme.Spacing.m)
                     }
-                    Picker("Afficher", selection: $model.filter) {
-                        ForEach(SearchFilter.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, Theme.Spacing.m)
-                    found
+                    ForEach(model.sections, id: \.self) { row($0) }
                 }
             }
         }
@@ -359,52 +356,69 @@ struct MobileSearchView: View {
             if request > 0 { searchFocused = true }
         }
         .navigationTitle(AppTab.search.title)
-        .task { await model.loadSuggestions() }
+        .task {
+            #if DEBUG
+            // `PLAID_DEBUG_SEARCH="<query>"`: opens on that search, as `-plaidDebugSearch` on the Apple TV.
+            if model.query.isEmpty, let preset = ProcessInfo.processInfo.environment["PLAID_DEBUG_SEARCH"] { model.query = preset }
+            #endif
+            await model.loadSuggestions()
+        }
     }
 
-    /// The person or studio the query names first, then the titles, then the people and studios it matched (ADR 0046).
+    /// One row per kind of result, films and series first (ADR 0072), each with « Voir tout » in its header.
     @ViewBuilder
-    private var found: some View {
-        if let spotlight = model.results.spotlight, !model.shownSpotlightWorks.isEmpty {
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                if let studio = spotlight.studio {
-                    NavigationLink(value: studio) { MobileHubCard(hub: studio) }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, Theme.Spacing.m)
+    private func row(_ section: SearchSection) -> some View {
+        switch section {
+        case .movies:
+            titles("Films", model.movies, seeAll: model.seeAll(.movie))
+        case .series:
+            titles("Séries", model.series, seeAll: model.seeAll(.series))
+        case .spotlight:
+            if let spotlight = model.results.spotlight {
+                if let person = spotlight.person {
+                    titles(spotlight.title, spotlight.works, seeAll: PersonRoute(member: person, sourceID: "seeall|\(person.id)"))
+                } else if let studio = spotlight.studio {
+                    titles("Films \(spotlight.title)", spotlight.works, seeAll: studio)
                 }
-                section(spotlight.studio == nil ? spotlight.title : "Films \(spotlight.title)", model.shownSpotlightWorks)
             }
-        }
-        section(model.shownSpotlightWorks.isEmpty ? model.filter == .all ? "Films et séries" : model.filter.rawValue : "Autres résultats",
-                model.shownTitles)
-        // People show only when asked for: a query that names someone already brings their works.
-        if model.filter == .people, !model.results.people.isEmpty {
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                Text("Personnes").font(.headline).padding(.horizontal, Theme.Spacing.m)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: Theme.Spacing.m) {
-                        ForEach(model.results.people) { person in
-                            PersonLink(member: person.member, context: "search", diameter: 72) {
-                                RemoteImage(url: person.member.photoURL, maxPixel: 300, placeholderSymbol: "person.fill")
-                                    .frame(width: 72, height: 72)
-                                    .clipShape(Circle())
-                            } caption: {
-                                Text(person.member.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.Palette.textPrimary)
-                                if let role = person.role {
-                                    Text(role).font(.caption2).foregroundStyle(Theme.Palette.textTertiary)
-                                }
-                            }
-                            .lineLimit(2)
-                            .multilineTextAlignment(.center)
-                            .frame(width: 84)
+        case .people:
+            MobileShelfFrame(title: "Personnes") {
+                SeeAllLink(value: PeopleSearchRoute(query: model.answeredQuery))
+            } content: {
+                ForEach(model.results.people) { person in
+                    PersonLink(member: person.member, context: "search", diameter: 72) {
+                        RemoteImage(url: person.member.photoURL, maxPixel: 300, placeholderSymbol: "person.fill")
+                            .frame(width: 72, height: 72)
+                            .clipShape(Circle())
+                    } caption: {
+                        Text(person.member.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.Palette.textPrimary)
+                        if let role = person.role {
+                            Text(role).font(.caption2).foregroundStyle(Theme.Palette.textTertiary)
                         }
                     }
-                    .padding(.horizontal, Theme.Spacing.m)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(width: 84)
+                }
+            }
+        case .studios:
+            MobileShelfFrame(title: "Studios") {
+                SeeAllLink(value: StudiosSearchRoute(query: model.answeredQuery, studios: model.results.studios))
+            } content: {
+                ForEach(model.results.studios.prefix(10)) { hub in
+                    NavigationLink(value: hub) { MobileHubCard(hub: hub) }.buttonStyle(.plain)
                 }
             }
         }
-        if model.filter == .all, model.results.spotlight?.studio == nil, !model.results.studios.isEmpty {
-            MobileHubShelf(title: "Studios", hubs: model.results.studios)
+    }
+
+    private func titles(_ title: String, _ items: [MediaItem], seeAll: some Hashable) -> some View {
+        MobileShelfFrame(title: title) {
+            SeeAllLink(value: seeAll)
+        } content: {
+            ForEach(items) { item in
+                PosterLink(item: item, context: "search-\(title)") { MobilePoster(item: item) }
+            }
         }
     }
 

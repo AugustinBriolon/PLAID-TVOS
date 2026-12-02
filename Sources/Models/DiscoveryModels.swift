@@ -21,12 +21,16 @@ public struct BrandHub: Identifiable, Hashable, Sendable {
         case studio
         case network
         case platform
+        /// The films or the series a search found, opened from « Voir tout » (ADR 0072).
+        case search
     }
 
     public enum QuerySource: Hashable, Sendable {
         case company(Int)
         case network(Int)
         case watchProvider(Int, region: String = "FR")
+        /// `search/movie` or `search/tv` for this query, page by page.
+        case search(String)
     }
 
     public let id: String
@@ -323,4 +327,20 @@ public struct AwardCategory: Identifiable, Hashable, Sendable {
             tmdbIDs: [126308, 111831, 101243, 93405, 60574, 94605]
         )
     ]
+}
+
+extension BrandHub {
+    /// « Voir tout » of a search's films or series: the paged grid of every title TMDB finds for the query (ADR 0072).
+    public static func searchResults(query: String, type: MediaType) -> BrandHub {
+        BrandHub(
+            id: "search-\(type.rawValue)-\(query)",
+            name: type == .movie ? "Films" : "Séries",
+            subtitle: "Résultats pour « \(query) »",
+            category: .search,
+            querySource: .search(query),
+            type: type,
+            accentColorHex: "#FFFFFF",
+            systemSymbol: "magnifyingglass"
+        )
+    }
 }

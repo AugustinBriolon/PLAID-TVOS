@@ -1,13 +1,21 @@
 import Foundation
 import Observation
 
-/// What the results show (ADR 0046).
-enum SearchFilter: String, CaseIterable, Identifiable {
-    case all = "Tout"
-    case movies = "Films"
-    case series = "Séries"
-    case people = "Personnes"
-    var id: Self { self }
+/// A row of the results, in the order shown (ADR 0072): films and series first, then every other kind found. Each row has
+/// « Voir tout », a page of its own.
+enum SearchSection: Hashable {
+    case movies, series, spotlight, people, studios
+}
+
+/// « Voir tout » of a search's people.
+struct PeopleSearchRoute: Hashable {
+    let query: String
+}
+
+/// « Voir tout » of a search's studios: all those TMDB found.
+struct StudiosSearchRoute: Hashable {
+    let query: String
+    let studios: [BrandHub]
 }
 
 /// Debounced live search over films, series, people and studios; a newer query always wins.
@@ -23,7 +31,6 @@ final class SearchViewModel {
     }
     /// The viewer asked for the text as typed, not the correction (« Rechercher « spiederman » »), until the query changes.
     private(set) var searchesAsTyped = false
-    var filter: SearchFilter = .all
     private(set) var results = SearchResults()
     private(set) var suggestions: [MediaItem] = []
     private(set) var state: LoadState = .idle
@@ -42,26 +49,23 @@ final class SearchViewModel {
     var movies: [MediaItem] { results.titles.filter { $0.type == .movie } }
     var series: [MediaItem] { results.titles.filter { $0.type == .series } }
 
-    /// The titles the filter keeps, films and series mixed for « Tout ».
-    var shownTitles: [MediaItem] {
-        switch filter {
-        case .all: results.titles
-        case .movies: movies
-        case .series: series
-        case .people: []
-        }
+    /// The rows to show, in order: films, series, the works of the person or studio the query names, people, studios.
+    var sections: [SearchSection] {
+        var sections: [SearchSection] = []
+        if !movies.isEmpty { sections.append(.movies) }
+        if !series.isEmpty { sections.append(.series) }
+        if results.spotlight?.works.isEmpty == false { sections.append(.spotlight) }
+        if !results.people.isEmpty { sections.append(.people) }
+        // A studio the query names is already the spotlight's row.
+        if !results.studios.isEmpty, results.spotlight?.studio == nil { sections.append(.studios) }
+        return sections
     }
 
-    /// The spotlight's works the filter keeps; « Personnes » keeps none.
-    var shownSpotlightWorks: [MediaItem] {
-        guard let works = results.spotlight?.works else { return [] }
-        switch filter {
-        case .all: return works
-        case .movies: return works.filter { $0.type == .movie }
-        case .series: return works.filter { $0.type == .series }
-        case .people: return []
-        }
-    }
+    /// The query the results answer: the correction when there is one, so « Voir tout » shows more of the same.
+    var answeredQuery: String { results.correctedQuery ?? trimmedQuery }
+
+    /// « Voir tout » of the films or the series.
+    func seeAll(_ type: MediaType) -> BrandHub { .searchResults(query: answeredQuery, type: type) }
 
     func loadSuggestions() async {
         guard suggestions.isEmpty else { return }

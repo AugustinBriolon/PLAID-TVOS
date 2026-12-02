@@ -254,12 +254,8 @@ struct SearchViewModelTests {
         await model.waitForPendingSearch()
         #expect(model.movies.map(\.id) == ["m"])
         #expect(model.series.map(\.id) == ["s"])
-        // « Tout » mixes them, the filters split them.
-        #expect(model.shownTitles.map(\.id) == ["m", "s"])
-        model.filter = .series
-        #expect(model.shownTitles.map(\.id) == ["s"])
-        model.filter = .people
-        #expect(model.shownTitles.isEmpty)
+        // Films first, then series: one row each.
+        #expect(model.sections == [.movies, .series])
         model.query = "  "
         #expect(!model.hasResults)
         #expect(model.state == .idle)
@@ -283,6 +279,36 @@ struct SearchViewModelTests {
         model.query = "spiederman "
         await model.waitForPendingSearch()
         #expect(model.results.correctedQuery == "Spider-Man")
+    }
+
+    @Test func rowsPutFilmsAndSeriesFirstThenEveryOtherKind() async {
+        var service = StubService()
+        let nolan = CastMember(id: "525", name: "Christopher Nolan")
+        let studio = BrandHub(id: "s", name: "Syncopy", subtitle: "Studio", category: .studio, querySource: .company(9996),
+                              type: .movie, accentColorHex: "#FFFFFF", systemSymbol: "building.2")
+        service.fullResults = SearchResults(
+            titles: [show("s", "Nolan Show"), movie("m", "Nolan Film")],
+            people: [SearchPerson(member: nolan, department: "Directing")],
+            studios: [studio],
+            spotlight: .init(title: "Réalisé par Christopher Nolan", person: nolan, works: [movie("w", "Inception")])
+        )
+        let model = SearchViewModel(service: service, debounce: .zero)
+        model.query = "christopher nolan"
+        await model.waitForPendingSearch()
+        #expect(model.sections == [.movies, .series, .spotlight, .people, .studios])
+        // « Voir tout » of the films searches the same query, page by page.
+        #expect(model.seeAll(.movie).querySource == .search("christopher nolan"))
+        #expect(model.seeAll(.series).name == "Séries")
+    }
+
+    @Test func seeAllAnswersTheCorrectedQuery() async {
+        var service = StubService()
+        service.searchResults = [.movie: [movie("sm", "Spider-Man")]]
+        service.corrections = ["spiederman": "Spider-Man"]
+        let model = SearchViewModel(service: service, debounce: .zero)
+        model.query = "spiederman"
+        await model.waitForPendingSearch()
+        #expect(model.seeAll(.movie).querySource == .search("Spider-Man"))
     }
 
     @Test func newerQueryWins() async {

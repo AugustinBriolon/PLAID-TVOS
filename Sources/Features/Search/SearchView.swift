@@ -30,6 +30,8 @@ struct SearchView: View {
             .navigationDestination(for: MediaItem.self) { DetailView(item: $0) }
             .navigationDestination(for: CastMember.self) { PersonDetailView(member: $0) }
             .navigationDestination(for: BrandHub.self) { HubCatalogView(hub: $0) }
+            .navigationDestination(for: PeopleSearchRoute.self) { PeopleSearchView(query: $0.query) }
+            .navigationDestination(for: StudiosSearchRoute.self) { StudiosSearchView(route: $0) }
         }
         .task {
             #if DEBUG
@@ -61,8 +63,8 @@ struct SearchView: View {
             default:
                 if model.hasResults {
                     if let corrected = model.results.correctedQuery { correction(corrected) }
-                    filterPills
-                    found
+                    ForEach(model.sections, id: \.self) { row($0) }
+                    if model.results.correctedQuery != nil { asTyped }
                 } else {
                     StateView(kind: .empty(
                         symbol: "magnifyingglass",
@@ -76,7 +78,6 @@ struct SearchView: View {
     }
 
     /// A misspelt query was searched as the name it most likely meant (ADR 0069): said in plain text, out of the focus path.
-    /// The way back to the typed text is a chip at the end of the filter row (« Rechercher « spiederman » »).
     private func correction(_ corrected: String) -> some View {
         (Text("Résultats pour ") + Text("« \(corrected) »").fontWeight(.bold))
             .font(Theme.Typography.body)
@@ -84,54 +85,56 @@ struct SearchView: View {
             .padding(.horizontal, Theme.Spacing.gutter)
     }
 
-    /// Tout · Films · Séries · Personnes, the chosen one filled (ADR 0046).
-    private var filterPills: some View {
-        HStack(spacing: Theme.Spacing.m) {
-            ForEach(SearchFilter.allCases) { choice in
-                Button(choice.rawValue) { model.filter = choice }
-                    .buttonStyle(PillButtonStyle(kind: choice == model.filter ? .primary : .secondary))
-                    .accessibilityAddTraits(choice == model.filter ? .isSelected : [])
-            }
-            if model.results.correctedQuery != nil {
-                Button("Rechercher « \(model.trimmedQuery) »") { model.searchAsTyped() }
-                    .buttonStyle(ChipButtonStyle(isSelected: false))
-            }
-        }
-        .padding(.horizontal, Theme.Spacing.gutter)
-        .focusSection()
+    /// The way back to the typed text, after the rows: placed above them, it took the first « down » from the keyboard.
+    private var asTyped: some View {
+        Button("Rechercher « \(model.trimmedQuery) » tel quel") { model.searchAsTyped() }
+            .buttonStyle(ChipButtonStyle(isSelected: false))
+            .padding(.horizontal, Theme.Spacing.gutter)
+            .focusSection()
     }
 
-    /// The person or studio the query names first, then the titles, then the people and studios it matched.
+    /// One row per kind of result (ADR 0072), each ending on « Voir tout ».
     @ViewBuilder
-    private var found: some View {
-        if let spotlight = model.results.spotlight, !model.shownSpotlightWorks.isEmpty {
-            if let studio = spotlight.studio {
-                ShelfRow(spotlight.title, items: [studio]) { hub in
-                    NavigationLink(value: hub) { BrandHubCard(hub: hub) }
-                        .buttonStyle(CardFocusStyle(showsRing: true))
+    private func row(_ section: SearchSection) -> some View {
+        switch section {
+        case .movies:
+            titles("Films", model.movies, seeAll: model.seeAll(.movie))
+        case .series:
+            titles("Séries", model.series, seeAll: model.seeAll(.series))
+        case .spotlight:
+            if let spotlight = model.results.spotlight {
+                if let person = spotlight.person {
+                    titles(spotlight.title, spotlight.works, seeAll: person)
+                } else if let studio = spotlight.studio {
+                    titles("Films \(spotlight.title)", spotlight.works, seeAll: studio)
                 }
             }
-            PosterGrid(title: spotlight.studio == nil ? spotlight.title : "Films \(spotlight.title)", items: model.shownSpotlightWorks)
-        }
-        if !model.shownTitles.isEmpty {
-            PosterGrid(title: model.shownSpotlightWorks.isEmpty ? model.filter == .all ? "Films et séries" : model.filter.rawValue : "Autres résultats",
-                       items: model.shownTitles)
-        }
-        // People show only when asked for: a query that names someone already brings their works.
-        if model.filter == .people, !model.results.people.isEmpty {
+        case .people:
             ShelfRow("Personnes", items: model.results.people) { person in
                 NavigationLink(value: person.member) {
                     CastCard(member: CastMember(id: person.member.id, name: person.member.name, character: person.role, photo: person.member.photo))
                 }
                 .buttonStyle(PlainFocusStyle())
             }
-        }
-        if model.filter == .all, model.results.spotlight?.studio == nil, !model.results.studios.isEmpty {
-            ShelfRow("Studios", items: model.results.studios) { hub in
+            .trailingTile { SeeAllTile(value: PeopleSearchRoute(query: model.answeredQuery), size: SeeAllTile<PeopleSearchRoute>.personSize) }
+        case .studios:
+            ShelfRow("Studios", items: Array(model.results.studios.prefix(10))) { hub in
                 NavigationLink(value: hub) { BrandHubCard(hub: hub) }
                     .buttonStyle(CardFocusStyle(showsRing: true))
             }
+            .trailingTile {
+                SeeAllTile(value: StudiosSearchRoute(query: model.answeredQuery, studios: model.results.studios),
+                           size: Theme.Card.brandHubSize)
+            }
         }
+    }
+
+    private func titles(_ title: String, _ items: [MediaItem], seeAll: some Hashable) -> some View {
+        ShelfRow(title, items: items) { item in
+            NavigationLink(value: item) { PosterCard(item: item) }
+                .buttonStyle(CardFocusStyle())
+        }
+        .trailingTile { SeeAllTile(value: seeAll) }
     }
 }
 

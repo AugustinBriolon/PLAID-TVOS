@@ -147,16 +147,22 @@ struct MobileAwardedShelf: View {
 }
 
 /// A titled horizontal row, the frame every shelf shares.
-struct MobileShelfFrame<Content: View>: View {
+struct MobileShelfFrame<Accessory: View, Content: View>: View {
     let title: String
+    /// The trailing end of the title line, such as « Voir tout ».
+    @ViewBuilder let accessory: () -> Accessory
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(Theme.Palette.textPrimary)
-                .padding(.horizontal, Theme.Spacing.m)
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                Spacer(minLength: Theme.Spacing.s)
+                accessory()
+            }
+            .padding(.horizontal, Theme.Spacing.m)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: Theme.Spacing.s) { content() }
                     .padding(.horizontal, Theme.Spacing.m)
@@ -396,5 +402,23 @@ private struct ClearTopEdge: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+extension MobileShelfFrame where Accessory == EmptyView {
+    init(title: String, @ViewBuilder content: @escaping () -> Content) {
+        self.init(title: title, accessory: { EmptyView() }, content: content)
+    }
+}
+
+/// « Voir tout » in a row's header: the row's own page (ADR 0072).
+struct SeeAllLink<Value: Hashable>: View {
+    let value: Value
+
+    var body: some View {
+        NavigationLink(value: value) {
+            Text("Voir tout").font(.subheadline.weight(.semibold))
+        }
+        .accessibilityHint("Ouvre tous les résultats de cette rangée")
     }
 }

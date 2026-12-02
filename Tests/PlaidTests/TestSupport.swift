@@ -20,6 +20,11 @@ struct StubService: MediaProviding {
     var curated: [MediaItem] = []
     /// Misspelt query → what it meant, for `searchAll(query:correcting:)`.
     var corrections: [String: String] = [:]
+    /// Returned as is by `searchAll` when set: people, studios and a spotlight, which the per-type stub cannot make.
+    var fullResults: SearchResults?
+    /// Pages of « Voir tout » (page number → titles); the number of pages is the dictionary's size.
+    var searchPages: [Int: [MediaItem]] = [:]
+    var peoplePages: [Int: [SearchPerson]] = [:]
 
     static func catalogKey(_ type: MediaType, _ genre: String?) -> String { "\(type.rawValue)/\(genre ?? "top")" }
 
@@ -33,7 +38,16 @@ struct StubService: MediaProviding {
         tmdbIDs.compactMap { id in curated.first { $0.id == "tmdb:\(id)" && $0.type == type } }
     }
 
+    func searchPage(type: MediaType, query: String, page: Int) async -> DiscoverPage {
+        DiscoverPage(items: searchPages[page] ?? [], page: page, totalPages: searchPages.count)
+    }
+
+    func searchPeople(query: String, page: Int) async -> (people: [SearchPerson], totalPages: Int) {
+        (peoplePages[page] ?? [], max(peoplePages.count, 1))
+    }
+
     func searchAll(query: String, correcting: Bool) async throws -> SearchResults {
+        if let fullResults { return fullResults }
         let titles = { (term: String) async throws in
             try await searchCatalog(type: .movie, query: term) + searchCatalog(type: .series, query: term)
         }

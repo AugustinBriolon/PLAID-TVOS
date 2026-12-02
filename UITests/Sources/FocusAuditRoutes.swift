@@ -265,31 +265,35 @@ final class FocusAuditRoutes: XCTestCase {
         shot("tarifs-periode")
     }
 
-    /// A search that names a director: the filter pills, then his works first (ADR 0046).
+    /// Search results as rows (ADR 0072): films then series, each ending on « Voir tout », which opens the row's own grid.
     func testRoute13SearchResults() {
-        launch("search", route: "resultats", extra: ["-plaidDebugSearch", "Christopher Nolan"])
-        sleep(6)
-        shot("resultats-nolan")
-        // Down from the keyboard lands on the pill under the focused key, whichever it is.
-        let pills = ["Tout", "Films", "Séries", "Personnes"]
+        launch("search", route: "rangees", extra: ["-plaidDebugSearch", "dune"])
+        sleep(10)
+        shot("rangees")
+        let films = app.staticTexts["Films"], series = app.staticTexts["Séries"]
+        XCTAssertTrue(films.exists && series.exists, "the Films and Séries rows are missing")
+        if films.exists && series.exists {
+            XCTAssertLessThan(films.frame.minY, series.frame.minY, "the films do not come first")
+        }
         var presses = 0
-        while !pills.contains(focus()?.label ?? ""), presses < 6 {
+        while focus()?.label == "Clavier", presses < 3 {
             press(.down)
             presses += 1
         }
-        XCTAssertTrue(pills.contains(focus()?.label ?? ""), "the filter pills never took focus below the keyboard")
-        sweep(.right, 3)
-        XCTAssertEqual(focus()?.label, "Personnes")
-        remote.press(.select)
+        var steps = 0
+        while focus()?.label != "Voir tout", steps < 25 {
+            press(.right)
+            steps += 1
+        }
+        XCTAssertEqual(focus()?.label, "Voir tout", "the Films row does not end on « Voir tout »")
+        guard select(whenFocusIs: "Voir tout") else { return }
+        sleep(8)
+        shot("rangees-voir-tout")
+        XCTAssertTrue(app.staticTexts["Résultats pour « dune »"].exists, "« Voir tout » did not open the films grid")
+        sweep(.down, 3)
+        remote.press(.menu)
         sleep(2)
-        shot("resultats-personnes")
-        sweep(.left, 3)
-        XCTAssertEqual(focus()?.label, "Tout")
-        remote.press(.select)
-        sleep(2)
-        press(.down)
-        shot("resultats-oeuvres")
-        XCTAssertEqual(focus()?.label, "L'Odyssée", "down from « Tout » did not land on the first work")
+        XCTAssertEqual(focus()?.label, "Voir tout", "back from the grid, the focus is not on « Voir tout »")
     }
 
     /// Star Wars and Marvel: up to the order pills, pick the story order, back down to its first title (ADR 0044).
@@ -447,19 +451,16 @@ final class FocusAuditRoutes: XCTestCase {
         launch("search", route: "correction", extra: ["-plaidDebugSearch", "Hunnger Game"])
         sleep(20)
         shot("correction")
-        let pills = ["Tout", "Films", "Séries", "Personnes"]
         var presses = 0
-        while !pills.contains(focus()?.label ?? ""), presses < 4 {
+        while focus()?.label == "Clavier", presses < 4 {
             press(.down)
             presses += 1
         }
-        // The keyboard has two rows: one « down » inside it, the next onto the filter under the focused key.
-        XCTAssertLessThanOrEqual(presses, 2, "« down » from the keyboard needed more than two presses to reach a filter")
-        XCTAssertTrue(pills.contains(focus()?.label ?? ""), "no filter took focus below the keyboard (focus: \(focus()?.text ?? "-"))")
-        // The way back to the typed text is the last chip of the filter row.
-        sweep(.right, 5)
-        XCTAssertEqual(focus()?.label, "Rechercher « Hunnger Game »")
-        press(.down)
+        // The keyboard has two rows: one « down » inside it, the next onto a title of the first row.
+        XCTAssertLessThanOrEqual(presses, 2, "« down » from the keyboard needed more than two presses to leave it")
+        XCTAssertFalse(focus()?.label.hasPrefix("Rechercher") ?? true, "the correction took the first « down »")
+        // The way back to the typed text waits after the rows.
+        XCTAssertTrue(app.buttons["Rechercher « Hunnger Game » tel quel"].exists)
         shot("correction-resultats")
     }
 
