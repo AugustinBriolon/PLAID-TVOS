@@ -1,0 +1,40 @@
+# 73. The iPhone calendar is a compact month over a list of releases
+
+Date: 2026-12-02
+
+## Status
+
+Accepted. Supersedes the iPhone parts of [ADR 0068](0068-rail-from-focus-failures-and-picture-calendar.md),
+[0069](0069-explorable-calendar-ring-months-and-forgiving-search.md) and
+[0071](0071-search-button-prompt-and-focus-safe-corrections.md) (pictures in the day cells, the day drawer). The Apple TV
+calendar is unchanged and will be aligned on this one once the owner has validated it.
+
+## Context
+
+The owner asked for a clean design and a complete rethink of the iPhone calendar. The previous one scrolled weeks without
+end, drew a small picture in each day cell and opened a drawer per day: three layers (grid, thumbnails, sheet over a
+sheet) for a handful of releases a month, most cells empty, and nothing readable without tapping.
+
+## Decision
+
+- **Two parts, one job each.** On top, the month as an index: day numbers, a dot under each day with a release, today
+  in the accent colour. Under it, the month's releases as a list grouped by day (« Demain », « Dimanche 6 décembre »), each
+  with its picture, name and episode. The list is readable at once; nothing is hidden behind a tap.
+- **The month drives the list.** Tapping a day with a release selects it (white disc) and scrolls the list to it. Days
+  without a release are quieter and do not respond: there is nothing to show for them.
+- **One month at a time**: arrows, or a swipe across the month. The list opens on the next release, those already out
+  above it and dimmed. « Aujourd'hui » appears only away from the current month. The month's name changes at once.
+- **An empty month is not a dead end**: it says so and offers « Prochaine sortie ».
+- **A release opens its page**; an episode opens the series on its season (`OpenTitleAction` takes a season).
+- **Search « Voir tout » pages lose their emblem** (the magnifier in a box on Apple TV): a search has no brand to show.
+
+## Verified on the iPhone 17 simulator, 2026-12-02
+
+- December with five followed series: dots on 1, 6, 8, 13, 20, 27; the list opens on Sunday 6 (the next release).
+- Tapping 13: the disc moves to 13 and the list scrolls to « Dimanche 13 décembre ».
+
+## Consequences
+
+- The endless week scroll is gone on iPhone; `ReleaseCalendar.weeks`, `arrowTarget`, `titleMonth` and `monthRange` are
+  no longer used by a view (their tests stay until the Apple TV calendar is aligned, then they are removed or reused).
+- Not verified: the swipe across the month, an empty month, opening a release, iPad, and large text sizes.

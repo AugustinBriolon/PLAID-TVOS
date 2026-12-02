@@ -1,23 +1,17 @@
 import SwiftUI
 
-/// « Calendrier des sorties », laid out like Apple's Calendar month view: weeks scroll without end, the month in the
-/// title follows the scroll, and each day lists what comes out. It covers every film and series of Ma liste, past and
-/// to come.
+/// « Calendrier des sorties » on iPhone (ADR 0073): a compact month on top, the month's releases as a list under it.
+/// The month is the index (a dot under each day with a release, a tap scrolls the list to it); the list is the content
+/// (each release with its picture, one tap from its page). Nothing else: no cards in the grid, no sheet over a sheet.
 struct MobileReleaseCalendar: View {
     let entries: [CalendarEntry]
     let isLoading: Bool
     let missingCount: Int
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openTitle) private var openTitle
-    /// The week at the top of the list. Written to scroll, read to title the month: one source of truth, so the first
-    /// value (today's week) is where the list opens, with no scroll to a row that is not laid out yet.
-    @State private var scrolledWeek: Date?
-    @State private var topWeek: Date
-    /// The day tapped, highlighted in the weeks; `detail` is the one whose releases show in the half-height sheet.
+    @State private var month: Date
     @State private var selected: Date?
-    @State private var detail: Date?
     private let today: Date
 
     init(entries: [CalendarEntry], isLoading: Bool, missingCount: Int = 0, today: Date = ReleaseCalendar.day(of: Date())) {
@@ -25,309 +19,314 @@ struct MobileReleaseCalendar: View {
         self.isLoading = isLoading
         self.missingCount = missingCount
         self.today = today
-        var start = ReleaseCalendar.weekStart(of: today)
+        var start = today
         #if DEBUG
-        // `PLAID_DEBUG_CALENDAR_AT=2014-11-05` opens the calendar on that day, to look at the past without a swipe tool.
-        if let at = ProcessInfo.processInfo.environment["PLAID_DEBUG_CALENDAR_AT"], let day = ReleaseCalendar.parseDay(at) {
-            start = ReleaseCalendar.weekStart(of: day)
-        }
+        // `PLAID_DEBUG_CALENDAR_AT=2014-11-05` opens the calendar on that month, to look at the past.
+        if let at = ProcessInfo.processInfo.environment["PLAID_DEBUG_CALENDAR_AT"], let day = ReleaseCalendar.parseDay(at) { start = day }
         #endif
-        _topWeek = State(initialValue: start)
-        _scrolledWeek = State(initialValue: start)
+        _month = State(initialValue: ReleaseCalendar.monthStart(of: start))
     }
 
     private var byDay: [Date: [CalendarEntry]] { ReleaseCalendar.byDay(entries) }
-    private var range: ClosedRange<Date> {
-        ReleaseCalendar.monthRange(earliest: entries.map(\.date).min(), latest: entries.map(\.date).max(), today: today)
+    /// The days of the shown month with a release, in order.
+    private var days: [Date] {
+        byDay.keys.filter { Calendar.utc.isDate($0, equalTo: month, toGranularity: .month) }.sorted()
     }
-    private var weeks: [Date] { ReleaseCalendar.weeks(in: range) }
-    private var shownMonth: Date { ReleaseCalendar.titleMonth(topWeek: topWeek) }
-    /// Today's week is among the weeks on screen: a phone shows about eight.
-    private var isOnToday: Bool {
-        let offset = ReleaseCalendar.weekStart(of: today).timeIntervalSince(topWeek) / (7 * 86_400)
-        return (0..<7).contains(offset.rounded())
-    }
+    private var isOnThisMonth: Bool { Calendar.utc.isDate(month, equalTo: today, toGranularity: .month) }
+    private var nextRelease: Date? { byDay.keys.filter { $0 >= today }.min() }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                weekdayHeader
-                Divider().overlay(Theme.Palette.surfaceRaised)
-                weekList
+            ScrollViewReader { proxy in
+                VStack(spacing: 0) {
+                    header
+                    MonthGrid(month: month, today: today, selected: selected, releaseDays: Set(days)) { day in
+                        selected = day
+                        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(day, anchor: .top) }
+                    }
+                    // A swipe across the month turns it, as the arrows do.
+                    .gesture(DragGesture(minimumDistance: 24).onEnded { drag in
+                        guard abs(drag.translation.width) > max(40, abs(drag.translation.height)) else { return }
+                        turn(drag.translation.width < 0 ? 1 : -1)
+                    })
+                    Divider().overlay(Theme.Palette.surfaceRaised).padding(.top, Theme.Spacing.xs)
+                    agenda
+                }
+                // The list opens on what comes next, the releases already out above it.
+                .onChange(of: month, initial: true) {
+                    selected = nil
+                    let opening = ReleaseCalendar.openingDay(of: month, among: days, today: today)
+                    if days.contains(opening) { proxy.scrollTo(opening, anchor: .top) }
+                }
             }
             .background(Theme.Palette.canvas)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { toolbar }
-            .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
-            .sensoryFeedback(.selection, trigger: selected)
-            // A day's releases in a half-height drawer: drag it down, tap outside or « Fermer » to get the month back.
-            .sheet(item: $detail) { day in
-                DayDetail(day: day, entries: byDay[day] ?? []) { item in
-                    detail = nil
-                    dismiss()
-                    openTitle?(item)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if !isOnThisMonth {
+                        Button("Aujourd'hui") { month = ReleaseCalendar.monthStart(of: today) }
+                    }
                 }
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("OK") { dismiss() }.fontWeight(.semibold)
+                }
             }
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .sensoryFeedback(.selection, trigger: selected)
+            .sensoryFeedback(.selection, trigger: month)
         }
         .presentationDragIndicator(.visible)
     }
 
-    // MARK: Chrome
+    // MARK: Month
 
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            VStack(spacing: 0) {
-                // Changes at once while scrolling, as in Apple's Calendar: no transition on the month and year.
-                Text(ReleaseCalendar.monthTitle(shownMonth))
-                    .font(.headline)
+    /// « Décembre 2026 » and the arrows. The name changes at once, as in Apple's Calendar: no transition.
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
+            VStack(alignment: .leading, spacing: 2) {
+                (Text(Self.monthName(month)).fontWeight(.bold)
+                    + Text(" " + Self.year(month)).foregroundStyle(Theme.Palette.textSecondary))
+                    .font(.title)
+                    .accessibilityAddTraits(.isHeader)
                 if isLoading || missingCount > 0 {
                     Text(isLoading ? "Mise à jour…" : "\(missingCount) titre\(missingCount > 1 ? "s" : "") sans date")
-                        .font(.caption2).foregroundStyle(Theme.Palette.textTertiary)
+                        .font(.caption).foregroundStyle(Theme.Palette.textTertiary)
                 }
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: Theme.Spacing.s)
+            arrow("chevron.left", label: "Mois précédent", step: -1)
+            arrow("chevron.right", label: "Mois suivant", step: 1)
         }
-        // Both arrows are always live: a month is a week-scroll away, never a wall (the range reaches decades each way).
-        ToolbarItem(placement: .topBarLeading) { arrow("chevron.left", label: "Mois précédent", step: -1) }
-        ToolbarItem(placement: .topBarTrailing) {
-            HStack(spacing: 0) {
-                arrow("chevron.right", label: "Mois suivant", step: 1)
-                Button("OK") { dismiss() }.fontWeight(.semibold)
-            }
-        }
+        .padding(.horizontal, Theme.Spacing.m)
+        .padding(.bottom, Theme.Spacing.xs)
     }
 
     private func arrow(_ symbol: String, label: String, step: Int) -> some View {
-        Button {
-            scroll(to: ReleaseCalendar.arrowTarget(from: topWeek, step: step, in: range))
-        } label: {
-            Image(systemName: symbol).frame(width: 44, height: 44)
+        Button { turn(step) } label: {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
+        .foregroundStyle(Theme.Palette.textPrimary)
         .accessibilityLabel(label)
     }
 
-    private var weekdayHeader: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { _, letter in
-                Text(letter).font(.caption.weight(.medium)).foregroundStyle(Theme.Palette.textTertiary).frame(maxWidth: .infinity)
-            }
-        }
-        .padding(.vertical, Theme.Spacing.xs)
-        .accessibilityHidden(true)
+    private func turn(_ step: Int) {
+        month = ReleaseCalendar.month(step, from: month)
     }
 
-    /// « Aujourd'hui », bottom right, in glass.
-    private var bottomBar: some View {
-        todayButton
-            .frame(maxWidth: .infinity, alignment: .trailing)
+    private static func monthName(_ date: Date) -> String {
+        let name = date.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR"), timeZone: Calendar.utc.timeZone).month(.wide))
+        return name.prefix(1).uppercased() + name.dropFirst()
     }
 
-    /// Back to this week from wherever the scroll went.
+    private static func year(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR"), timeZone: Calendar.utc.timeZone).year())
+    }
+
+    // MARK: Agenda
+
     @ViewBuilder
-    private var todayButton: some View {
-        Button { scroll(to: ReleaseCalendar.weekStart(of: today)) } label: {
-            Text("Aujourd'hui").font(.subheadline.weight(.semibold)).padding(.horizontal, Theme.Spacing.m).frame(minHeight: 44)
-        }
-        .modifier(CalendarGlass())
-        .foregroundStyle(Theme.Palette.textPrimary)
-        .padding(.trailing, Theme.Spacing.m)
-        .padding(.bottom, Theme.Spacing.s)
-        .opacity(isOnToday ? 0.55 : 1)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isOnToday)
-        .accessibilityHint("Revient à la semaine en cours")
-    }
-
-    // MARK: Weeks
-
-    private var weekList: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(weeks, id: \.self) { week in
-                    WeekRow(week: week, today: today, byDay: byDay, selected: selected) { day in
-                        selected = day
-                        if byDay[day]?.isEmpty == false { detail = day }
-                    }
-                    .id(week)
-                }
-            }
-            .scrollTargetLayout()
-        }
-        .contentMargins(.bottom, Theme.Spacing.s, for: .scrollContent)
-        .scrollPosition(id: $scrolledWeek, anchor: .top)
-        .scrollTargetBehavior(.viewAligned)
-        .onChange(of: scrolledWeek) { _, week in if let week { topWeek = week } }
-    }
-
-    private func scroll(to week: Date) {
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { scrolledWeek = week }
-    }
-}
-
-extension Date: @retroactive Identifiable { public var id: Date { self } }
-
-struct CalendarGlass: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: Capsule())
+    private var agenda: some View {
+        if days.isEmpty {
+            emptyMonth
         } else {
-            content.background(Theme.Palette.surfaceRaised, in: Capsule())
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                    ForEach(days, id: \.self) { day in
+                        DaySection(day: day, entries: byDay[day] ?? [], today: today) { entry in
+                            dismiss()
+                            if case .episode(let season, _, _) = entry.kind {
+                                openTitle?(entry.title, season: season)
+                            } else {
+                                openTitle?(entry.title)
+                            }
+                        }
+                        .id(day)
+                    }
+                }
+                .padding(.horizontal, Theme.Spacing.m)
+                .padding(.vertical, Theme.Spacing.m)
+            }
+            // Room under the last day, so a day chosen in the month can always come up to the top of the list.
+            .contentMargins(.bottom, 280, for: .scrollContent)
         }
+    }
+
+    /// An empty month is not a dead end: say so, and offer the next release.
+    private var emptyMonth: some View {
+        VStack(spacing: Theme.Spacing.s) {
+            Text(entries.isEmpty ? "Rien à suivre pour l'instant" : "Aucune sortie en \(Self.monthName(month).lowercased())")
+                .font(.headline)
+            if entries.isEmpty {
+                Text("Ajoutez des films et des séries à Ma liste : leurs dates de sortie apparaissent ici.")
+                    .font(.subheadline).foregroundStyle(Theme.Palette.textSecondary)
+                    .multilineTextAlignment(.center)
+            } else if let next = nextRelease, !Calendar.utc.isDate(next, equalTo: month, toGranularity: .month) {
+                Button("Prochaine sortie · \(ReleaseCalendar.fullDayWithoutYear(next))") {
+                    month = ReleaseCalendar.monthStart(of: next)
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .padding(Theme.Spacing.l)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-// MARK: - A week
+// MARK: - The month
 
-private struct WeekRow: View {
-    let week: Date
+/// The month as an index: every day's number, a dot under those with a release. Only those respond to a tap.
+private struct MonthGrid: View {
+    let month: Date
     let today: Date
-    let byDay: [Date: [CalendarEntry]]
     let selected: Date?
+    let releaseDays: Set<Date>
     let onSelect: (Date) -> Void
 
-    private var days: [Date] { (0..<7).map { ReleaseCalendar.addingDays($0, to: week) } }
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
 
     var body: some View {
         VStack(spacing: 0) {
-            // The month's name over its first day, as Apple's Calendar does, so the eye follows the scroll.
             HStack(spacing: 0) {
-                ForEach(days, id: \.self) { day in
-                    DayCell(day: day, entries: byDay[day] ?? [], isToday: day == today, isSelected: day == selected, showsMonth: Calendar.utc.component(.day, from: day) == 1)
-                        .onTapGesture { onSelect(day) }
+                ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { _, letter in
+                    Text(letter)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Theme.Palette.textTertiary)
+                        .frame(maxWidth: .infinity)
                 }
             }
-            Divider().overlay(Theme.Palette.surfaceRaised)
+            .padding(.bottom, Theme.Spacing.xxs)
+            .accessibilityHidden(true)
+            LazyVGrid(columns: columns, spacing: 0) {
+                ForEach(Array(ReleaseCalendar.monthCells(containing: month).enumerated()), id: \.offset) { _, day in
+                    if let day { cell(day) } else { Color.clear.frame(height: DayMark.height) }
+                }
+            }
         }
-        .accessibilityElement(children: .contain)
+        .padding(.horizontal, Theme.Spacing.xs)
+    }
+
+    @ViewBuilder
+    private func cell(_ day: Date) -> some View {
+        let mark = DayMark(number: Calendar.utc.component(.day, from: day), isToday: day == today, isSelected: day == selected,
+                           hasRelease: releaseDays.contains(day))
+        if releaseDays.contains(day) {
+            Button { onSelect(day) } label: { mark }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(ReleaseCalendar.fullDayWithoutYear(day)), sorties")
+                .accessibilityAddTraits(day == selected ? .isSelected : [])
+        } else {
+            mark.accessibilityLabel(ReleaseCalendar.fullDayWithoutYear(day))
+        }
     }
 }
 
-private struct DayCell: View {
-    let day: Date
-    let entries: [CalendarEntry]
+/// One day of the month: its number (today in the accent colour, the selected day in a white disc) and its dot.
+private struct DayMark: View {
+    static let height: CGFloat = 46
+
+    let number: Int
     let isToday: Bool
     let isSelected: Bool
-    let showsMonth: Bool
-    /// Rows are as tall as three poster dots and a number: the cell is a target, not a list.
-    static let height: CGFloat = 76
-
-    private var number: Int { Calendar.utc.component(.day, from: day) }
-    private var isOddMonth: Bool { Calendar.utc.component(.month, from: day) % 2 == 1 }
+    let hasRelease: Bool
 
     var body: some View {
         VStack(spacing: 3) {
-            if showsMonth {
-                Text(ReleaseCalendar.shortMonth(day)).font(.caption2.weight(.bold)).foregroundStyle(Theme.Palette.textSecondary)
-            }
             Text("\(number)")
-                .font(.callout.weight(isToday ? .bold : .regular).monospacedDigit())
-                .foregroundStyle(isToday ? Color.white : (entries.isEmpty ? Theme.Palette.textSecondary : Theme.Palette.textPrimary))
-                .frame(width: 30, height: 30)
-                .background(isToday ? Theme.Palette.accent : (isSelected ? Theme.Palette.surfaceRaised : Color.clear), in: Circle())
-            dots
-            Spacer(minLength: 0)
+                .font(.body.weight(isToday || isSelected ? .semibold : .regular).monospacedDigit())
+                .foregroundStyle(ink)
+                .frame(width: 34, height: 34)
+                .background(disc, in: Circle())
+            Circle()
+                .fill(hasRelease && !isSelected ? Theme.Palette.accent : Color.clear)
+                .frame(width: 5, height: 5)
         }
-        .padding(.top, 6)
-        .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height)
-        .background(isOddMonth ? Theme.Palette.surface.opacity(0.35) : Color.clear)
+        .frame(maxWidth: .infinity, minHeight: Self.height)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(entries.isEmpty ? [] : .isButton)
     }
 
-    /// The picture of what comes out that day, so a week reads at a glance without opening a day; « +2 » when
-    /// several titles share it.
-    @ViewBuilder
-    private var dots: some View {
-        if let first = entries.first {
-            Color.clear
-                .frame(height: 30)
-                .background {
-                    RemoteImage(url: first.title.backgroundURL ?? first.title.posterURL, maxPixel: 160,
-                                placeholderSymbol: first.isEpisode ? "tv" : "film")
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    if entries.count > 1 {
-                        Text("+\(entries.count - 1)")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(Color.white)
-                            .padding(.horizontal, 3)
-                            .background(Theme.Palette.accent, in: Capsule())
-                            .padding(2)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .padding(.horizontal, 3)
-        }
+    private var ink: Color {
+        if isSelected { return Color.black }
+        if isToday { return Color.white }
+        return hasRelease ? Theme.Palette.textPrimary : Theme.Palette.textTertiary
     }
 
-    private var label: String {
-        let base = ReleaseCalendar.fullDay(day)
-        guard !entries.isEmpty else { return base }
-        return base + ", " + entries.map { "\($0.title.name) \($0.detail)" }.joined(separator: ", ")
+    private var disc: Color {
+        if isSelected { return Color.white }
+        return isToday ? Theme.Palette.accent : Color.clear
     }
 }
 
-// MARK: - One day
+// MARK: - A day's releases
 
-/// One day's releases in the drawer: a card per title, each opening its page.
-private struct DayDetail: View {
+private struct DaySection: View {
     let day: Date
     let entries: [CalendarEntry]
-    let onOpen: (MediaItem) -> Void
-    @Environment(\.dismiss) private var dismiss
+    let today: Date
+    let onOpen: (CalendarEntry) -> Void
+
+    /// « Aujourd'hui », « Demain », « Hier », else « Dimanche 6 décembre »: the year is already in the month's title.
+    private var label: String {
+        let distance = Calendar.utc.dateComponents([.day], from: today, to: day).day ?? 0
+        return abs(distance) <= 1 ? ReleaseCalendar.dayLabel(day, today: today) : ReleaseCalendar.fullDayWithoutYear(day)
+    }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(spacing: Theme.Spacing.s) {
-                    ForEach(entries) { entry in
-                        Button { onOpen(entry.title) } label: { DayCard(entry: entry) }
-                            .buttonStyle(.plain)
-                    }
-                }
-                .padding(Theme.Spacing.m)
-            }
-            .navigationTitle(ReleaseCalendar.fullDayWithoutYear(day))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Fermer", systemImage: "xmark") { dismiss() }
-                        .labelStyle(.iconOnly)
-                }
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text(label)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(day == today ? Theme.Palette.accent : Theme.Palette.textSecondary)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(entries) { entry in
+                Button { onOpen(entry) } label: { ReleaseRow(entry: entry) }
+                    .buttonStyle(ReleaseRowStyle())
             }
         }
+        // Already out: still there, quieter.
+        .opacity(day < today ? 0.55 : 1)
     }
 }
 
-private struct DayCard: View {
+/// One release: its picture, its name, and the episode or « Sortie du film ».
+private struct ReleaseRow: View {
     let entry: CalendarEntry
 
     var body: some View {
-        // The width is the drawer's: the picture fills it (the Color.clear sets the size, the picture never does).
-        Color.clear
-            .frame(maxWidth: .infinity)
-            .frame(height: 180)
-            .background {
-                RemoteImage(url: entry.title.backgroundURL ?? entry.title.posterURL, maxPixel: 900,
-                            placeholderSymbol: entry.isEpisode ? "tv" : "film")
+        HStack(spacing: Theme.Spacing.s) {
+            RemoteImage(url: entry.title.backgroundURL ?? entry.title.posterURL, maxPixel: 400,
+                        placeholderSymbol: entry.isEpisode ? "tv" : "film")
+                .frame(width: 124, height: 70)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                // A hairline in pure white: the picture keeps an edge on the dark canvas, without a tint.
+                .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.title.name)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .lineLimit(2)
+                Text(entry.detail)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                    .lineLimit(1)
             }
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.title.name).font(.headline).lineLimit(1)
-                    Text(entry.detail).font(.subheadline).lineLimit(1).opacity(0.8)
-                }
-                .foregroundStyle(Color.white)
-                .padding(Theme.Spacing.s)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.Gradients.cardScrim)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            .accessibilityElement(children: .combine)
-            .accessibilityHint("Ouvre la fiche")
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Ouvre la fiche")
+    }
+}
+
+/// A row answers the finger: a slight dip while pressed, back at once.
+private struct ReleaseRowStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }

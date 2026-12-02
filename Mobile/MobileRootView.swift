@@ -144,8 +144,9 @@ extension EnvironmentValues {
 /// Navigation stack whose title and person pages grow out of the tapped poster or portrait.
 /// Opens a title page from code, e.g. a context menu, where no link can be tapped.
 struct OpenTitleAction {
-    let open: (MediaItem) -> Void
-    func callAsFunction(_ item: MediaItem) { open(item) }
+    let open: (MediaItem, Int?) -> Void
+    /// `season`: the season the title page opens on (an episode chosen in the calendar).
+    func callAsFunction(_ item: MediaItem, season: Int? = nil) { open(item, season) }
 }
 
 extension EnvironmentValues {
@@ -175,7 +176,9 @@ struct MobileStack<Content: View>: View {
                 }
         }
         .environment(\.posterNamespace, posters)
-        .environment(\.openTitle, OpenTitleAction { item in path.append(PosterRoute(item: item, sourceID: "menu|\(item.id)")) })
+        .environment(\.openTitle, OpenTitleAction { item, season in
+            path.append(PosterRoute(item: item, sourceID: "menu|\(item.id)", season: season))
+        })
     }
 }
 

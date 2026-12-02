@@ -69,6 +69,21 @@ struct HubCatalogView: View {
 
     private var headerSection: some View {
         HStack(alignment: .center, spacing: Theme.Spacing.xl) {
+            // A search's « Voir tout » has no brand to show: the title alone, no emblem.
+            if hub.category != .search { emblem }
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text(hub.name)
+                    .font(.system(size: 52, weight: .black))
+                    .foregroundStyle(Theme.Palette.textPrimary)
+
+                Text(hub.subtitle)
+                    .font(Theme.Typography.body)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+            }
+        }
+    }
+
+    private var emblem: some View {
             ZStack {
                 RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
                     .fill(Color(white: 0.12).opacity(0.85))
@@ -101,17 +116,6 @@ struct HubCatalogView: View {
                 }
             }
             .frame(width: 140, height: 140)
-
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                Text(hub.name)
-                    .font(.system(size: 52, weight: .black))
-                    .foregroundStyle(Theme.Palette.textPrimary)
-
-                Text(hub.subtitle)
-                    .font(Theme.Typography.body)
-                    .foregroundStyle(Theme.Palette.textSecondary)
-            }
-        }
     }
 
     private var gridSection: some View {
