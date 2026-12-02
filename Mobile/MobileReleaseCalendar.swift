@@ -12,6 +12,9 @@ struct MobileReleaseCalendar: View {
     @Environment(\.openTitle) private var openTitle
     @State private var month: Date
     @State private var selected: Date?
+    /// Which way the month last turned: the new month slides in from that side.
+    @State private var forward = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let today: Date
 
     init(entries: [CalendarEntry], isLoading: Bool, missingCount: Int = 0, today: Date = ReleaseCalendar.day(of: Date())) {
@@ -49,6 +52,10 @@ struct MobileReleaseCalendar: View {
                         guard abs(drag.translation.width) > max(40, abs(drag.translation.height)) else { return }
                         turn(drag.translation.width < 0 ? 1 : -1)
                     })
+                    // The month that comes follows the gesture: in from the side it was turned to, the old one out the other.
+                    .id(month)
+                    .transition(monthTransition)
+                    .clipped()
                     Divider().overlay(Theme.Palette.surfaceRaised).padding(.top, Theme.Spacing.xs)
                     agenda
                 }
@@ -63,7 +70,7 @@ struct MobileReleaseCalendar: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if !isOnThisMonth {
-                        Button("Aujourd'hui") { month = ReleaseCalendar.monthStart(of: today) }
+                        Button("Aujourd'hui") { show(ReleaseCalendar.monthStart(of: today)) }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -112,7 +119,22 @@ struct MobileReleaseCalendar: View {
     }
 
     private func turn(_ step: Int) {
-        month = ReleaseCalendar.month(step, from: month)
+        show(ReleaseCalendar.month(step, from: month))
+    }
+
+    /// Shows a month, sliding the way time goes: a later month comes from the right.
+    private func show(_ target: Date) {
+        forward = target > month
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.3)) { month = target }
+    }
+
+    /// A slide with a fade; a fade alone when motion is reduced.
+    private var monthTransition: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)
+        )
     }
 
     private static func monthName(_ date: Date) -> String {
@@ -148,6 +170,9 @@ struct MobileReleaseCalendar: View {
                 .padding(.horizontal, Theme.Spacing.m)
                 .padding(.vertical, Theme.Spacing.m)
             }
+            // The list of another month fades in: it is other content, not the same list moved.
+            .id(month)
+            .transition(.opacity)
             // Room under the last day, so a day chosen in the month can always come up to the top of the list.
             .contentMargins(.bottom, 280, for: .scrollContent)
         }
@@ -164,13 +189,15 @@ struct MobileReleaseCalendar: View {
                     .multilineTextAlignment(.center)
             } else if let next = nextRelease, !Calendar.utc.isDate(next, equalTo: month, toGranularity: .month) {
                 Button("Prochaine sortie · \(ReleaseCalendar.fullDayWithoutYear(next))") {
-                    month = ReleaseCalendar.monthStart(of: next)
+                    show(ReleaseCalendar.monthStart(of: next))
                 }
                 .buttonStyle(.bordered)
             }
         }
         .padding(Theme.Spacing.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .id(month)
+        .transition(.opacity)
     }
 }
 

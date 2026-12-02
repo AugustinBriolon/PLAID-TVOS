@@ -23,7 +23,9 @@ sheet) for a handful of releases a month, most cells empty, and nothing readable
 - **The month drives the list.** Tapping a day with a release selects it (white disc) and scrolls the list to it. Days
   without a release are quieter and do not respond: there is nothing to show for them.
 - **One month at a time**: arrows, or a swipe across the month. The list opens on the next release, those already out
-  above it and dimmed. « Aujourd'hui » appears only away from the current month. The month's name changes at once.
+  above it and dimmed. « Aujourd'hui » appears only away from the current month. The month's name changes at once;
+  the grid slides in from the side the month was turned to (0.3 s, a fade alone when motion is reduced) and the list
+  fades: without it the owner could not tell the month had changed.
 - **An empty month is not a dead end**: it says so and offers « Prochaine sortie ».
 - **A release opens its page**; an episode opens the series on its season (`OpenTitleAction` takes a season).
 - **Search « Voir tout » pages lose their emblem** (the magnifier in a box on Apple TV): a search has no brand to show.
