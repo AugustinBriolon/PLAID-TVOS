@@ -6,8 +6,8 @@ import SwiftUI
 /// turns the months (ADR 0069).
 struct ReleaseCalendarView: View {
     let entries: [CalendarEntry]
-    /// The viewer chose an entry's title: the page closes and the title opens.
-    let onOpen: (MediaItem) -> Void
+    /// The viewer chose a release: the page closes and the film, or the series at that episode, opens.
+    let onOpen: (CalendarEntry) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -26,7 +26,7 @@ struct ReleaseCalendarView: View {
     @AppStorage(StorageKey.calendarRingHints) private var ringHints = 0
     @State private var showsRingHint = false
 
-    init(entries: [CalendarEntry], today: Date = ReleaseCalendar.day(of: Date()), onOpen: @escaping (MediaItem) -> Void) {
+    init(entries: [CalendarEntry], today: Date = ReleaseCalendar.day(of: Date()), onOpen: @escaping (CalendarEntry) -> Void) {
         self.entries = entries
         self.onOpen = onOpen
         _today = State(initialValue: today)
@@ -202,7 +202,7 @@ struct ReleaseCalendarView: View {
     /// One release opens at once; several are chosen in the agenda.
     private func open(_ items: [CalendarEntry]) {
         if items.count == 1, let only = items.first {
-            onOpen(only.title)
+            onOpen(only)
         } else {
             focusedEntry = items.first?.id
         }
@@ -224,7 +224,7 @@ struct ReleaseCalendarView: View {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                         ForEach(shown) { entry in
-                            Button { onOpen(entry.title) } label: { AgendaCard(entry: entry) }
+                            Button { onOpen(entry) } label: { AgendaCard(entry: entry) }
                                 .buttonStyle(CardFocusStyle(showsRing: true, focusScale: 1.04, maxTiltDegrees: 0))
                                 .focused($focusedEntry, equals: entry.id)
                         }

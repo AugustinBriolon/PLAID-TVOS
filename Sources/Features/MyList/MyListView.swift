@@ -32,12 +32,13 @@ struct MyListView: View {
             }
             .opensRailOnExit(when: path.isEmpty)
             .navigationDestination(for: MediaItem.self) { DetailView(item: $0) }
+            .navigationDestination(for: EpisodeRoute.self) { DetailView(item: $0.item, season: $0.season, episode: $0.episode) }
             .navigationDestination(for: CastMember.self) { PersonDetailView(member: $0) }
         }
         .fullScreenCover(isPresented: $showsCalendar) {
-            ReleaseCalendarView(entries: calendar.entries) { title in
+            ReleaseCalendarView(entries: calendar.entries) { entry in
                 showsCalendar = false
-                path.append(title)
+                open(entry)
             }
         }
         // An empty list has nothing to focus: opened first (or emptied elsewhere), the page left the remote dead until
@@ -103,7 +104,7 @@ struct MyListView: View {
                         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                             if !upcomingEpisodes.isEmpty, filterText.isEmpty {
                                 ShelfRow("Prochains épisodes", items: upcomingEpisodes) { entry in
-                                    NavigationLink(value: entry.title) { UpcomingEpisodeCard(entry: entry) }
+                                    Button { open(entry) } label: { UpcomingEpisodeCard(entry: entry) }
                                         .buttonStyle(CardFocusStyle(onFocus: { backdrop.focus(entry.title) }))
                                 }
                             }
@@ -154,12 +155,22 @@ struct MyListView: View {
         .focusSection()
     }
 
+    /// An episode opens its series on that episode (its season selected, its card focused); a film opens its page.
+    private func open(_ entry: CalendarEntry) {
+        if case .episode(let season, let number, _) = entry.kind {
+            path.append(EpisodeRoute(item: entry.title, season: season, episode: number))
+        } else {
+            path.append(entry.title)
+        }
+    }
+
     /// The list as the search leaves it (ADR 0069).
     private var shownItems: [MediaItem] { LibraryFilter.matching(library.myList, query: filterText) }
 
-    /// Right of « Calendrier », in the same capsule: clicking opens the system keyboard.
+    /// Right of « Calendrier », in the same capsule: clicking opens Apple's keyboard, « Terminé » keeps the filter.
     private var searchField: some View {
-        HStack(spacing: Theme.Spacing.s) {
+        // A wide gap: the focused field grows 6 % (14 pt each side) and must not cover the button beside it.
+        HStack(spacing: Theme.Spacing.l) {
             HeaderSearchField(text: $filterText, prompt: "Rechercher dans Ma liste")
             if !filterText.isEmpty {
                 Button { filterText = "" } label: { Image(systemName: "xmark").headerControl(square: true) }

@@ -17,8 +17,18 @@ struct DetailView: View {
     /// Turns true on first appearance; coming back from a pushed page does not replay the entrance.
     @State private var heroShown = false
 
-    init(item: MediaItem, season: Int? = nil) {
+    /// The episode the page opens on (reached from the calendar): its season is selected, its card scrolled to and focused.
+    private let focusEpisode: Int?
+    @State private var didFocusEpisode = false
+
+    init(item: MediaItem, season: Int? = nil, episode: Int? = nil) {
         _model = State(initialValue: DetailViewModel(item: item, season: season))
+        focusEpisode = episode
+    }
+
+    /// The card of `focusEpisode` in the season on show.
+    private var targetEpisodeID: String? {
+        focusEpisode.flatMap { number in model.episodesInSelectedSeason.first { $0.episodeNumber == number }?.id }
     }
 
     private var resume: PlaybackProgress? {
@@ -83,6 +93,17 @@ struct DetailView: View {
         #endif
         // Progress saved under TMDB's numbering follows the add-ons' (ADR 0048).
         .task(id: model.state == .loaded) { library.adoptRenamedEpisodes(model.detail?.videos ?? []) }
+        // Opened on an episode: the row scrolls to its card, then the focus follows (the card is lazy: retried).
+        .task(id: model.state == .loaded) {
+            guard model.state == .loaded, !didFocusEpisode, let id = targetEpisodeID else { return }
+            didFocusEpisode = true
+            for delay in [250, 300, 400, 500] {
+                try? await Task.sleep(for: .milliseconds(delay))
+                focused = "episode-\(id)"
+                try? await Task.sleep(for: .milliseconds(60))
+                if focused == "episode-\(id)" { break }
+            }
+        }
         .task(id: "\(model.state == .loaded)-\(extensions.activeURLs.joined(separator: ","))") {
             guard model.state == .loaded else { return }
             await model.checkAvailability(extensions: extensions.activeURLs, targetVideoID: resume?.video?.id, device: .current)
@@ -324,6 +345,7 @@ struct DetailView: View {
             ShelfRow("Épisodes", items: model.episodesInSelectedSeason) { episode in
                 episodeCard(episode)
             }
+            .scrolled(to: targetEpisodeID)
         }
     }
 
@@ -451,4 +473,11 @@ private struct AwardDistinctionCard: View {
         .focusable()
         .focused($isFocused)
     }
+}
+
+/// A series opened on one of its episodes: from the release calendar or « Prochains épisodes ».
+struct EpisodeRoute: Hashable {
+    let item: MediaItem
+    let season: Int
+    let episode: Int
 }

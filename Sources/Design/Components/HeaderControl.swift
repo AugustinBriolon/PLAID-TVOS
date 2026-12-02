@@ -65,37 +65,35 @@ extension View {
 }
 
 /// A search in the title row: the same capsule as its neighbours, showing the text searched (or what to search for).
-/// Clicking opens the system's text prompt and its keyboard: a button and an alert, not a text field dressed up as one,
-/// so focus, VoiceOver and the keyboard are the platform's own (ADR 0071).
+/// Clicking opens Apple's keyboard at once: the system text field sits over the capsule, invisible (it is what takes the
+/// focus and the click, so the keyboard, « Terminé » and VoiceOver are the platform's own), and the capsule paints.
+/// The text follows the keyboard, so the page filters as it is typed and when « Terminé » is chosen (ADR 0071).
 struct HeaderSearchField: View {
     @Binding var text: String
     let prompt: String
     var width: CGFloat = 480
-    @State private var isEditing = false
-    @State private var draft = ""
+    @FocusState private var isFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button {
-            draft = text
-            isEditing = true
-        } label: {
-            HStack(spacing: Theme.Spacing.xs) {
-                Image(systemName: "magnifyingglass")
-                Text(text.isEmpty ? prompt : text)
-                    .lineLimit(1)
-                    .opacity(text.isEmpty ? 0.6 : 1)
-                Spacer(minLength: 0)
-            }
-            .headerControl()
-            .frame(width: width)
+        HStack(spacing: Theme.Spacing.xs) {
+            Image(systemName: "magnifyingglass")
+            Text(text.isEmpty ? prompt : text)
+                .lineLimit(1)
+                .opacity(text.isEmpty ? 0.6 : 1)
+            Spacer(minLength: 0)
         }
-        .buttonStyle(HeaderControlStyle())
-        .accessibilityLabel(prompt)
-        .accessibilityValue(text)
-        .alert(prompt, isPresented: $isEditing) {
-            TextField(prompt, text: $draft)
-            Button("Rechercher") { text = draft.trimmingCharacters(in: .whitespaces) }
-            Button("Annuler", role: .cancel) {}
+        .foregroundStyle(isFocused ? Color.black : Theme.Palette.textPrimary)
+        .headerControl()
+        .frame(width: width)
+        .headerSurface(isFocused: isFocused)
+        .overlay {
+            TextField(prompt, text: $text)
+                .focused($isFocused)
+                .opacity(0.02)
+                .accessibilityLabel(prompt)
         }
+        .scaleEffect(Theme.Motion.scale(focused: isFocused, pressed: false, focusScale: 1.06, reduceMotion: reduceMotion))
+        .animation(Theme.Motion.focus, value: isFocused)
     }
 }

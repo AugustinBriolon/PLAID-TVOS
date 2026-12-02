@@ -21,15 +21,20 @@ a half-height closable drawer.
 
 ## Decision
 
-- **Ma liste search = a button and the system's text prompt.** `HeaderSearchField` is a `HeaderControlStyle` button
-  showing the text searched (or the prompt); a click opens an alert with a text field and « Annuler » / « Rechercher ».
-  Focus, the keyboard and VoiceOver are the platform's own. The filter applies when « Rechercher » is chosen, not
-  letter by letter: on Apple TV the keyboard is full screen anyway.
+- **Ma liste search opens Apple's keyboard at once.** A first version put an alert (a prompt) before the keyboard: two
+  clicks for one entry, which the owner rejected the day it shipped. `HeaderSearchField` is now the title-row capsule
+  with the system text field over it, invisible (it takes the focus and the click), so a click opens Apple's own
+  keyboard and « Terminé » keeps the text; the capsule paints the text and the focus. The page filters as the text
+  follows the keyboard. The « × » beside it is 24 pt away: the focused field grows 6 % (14 pt each side) and used to
+  cover it at 12 pt.
 - **The correction is text, not a stop.** « Résultats pour « Spider-Man » » is plain text above the filters; the way back
   to the typed text is the last chip of the filter row. « down » from the keyboard still reaches a filter (route 18).
 - **The ring hint is readable and relevant**: body size, secondary colour, under the month's name; shown the first three
   openings only, only when a remote with a clickpad is connected (`RemoteRingInput.isAvailable`), and never again once the
   circle has been used.
+- **An episode opens its series on that episode.** From « Prochains épisodes » or the calendar, `EpisodeRoute` opens
+  the title page with that season selected and the episode's card scrolled to (behind its neighbour, where a row's first
+  card lands) and focused (retried: the row is lazy). A film opens its page. iPhone: the season only, not yet the card.
 - **iPhone.** Tapping a day with a release opens a half-height drawer (medium and large detents, drag indicator, close
   button) with one full-width card per release, instead of a strip under the weeks. Choosing the Recherche tab raises a
   request that focuses the search field (`searchFocused`), so the keyboard opens.
@@ -38,7 +43,8 @@ a half-height closable drawer.
 
 | Route / check | Result |
 |---|---|
-| 17: focus the search button in the title row, click | the system prompt opens; Menu closes it and the focus returns to the button |
+| 17: focus the search field in the title row, click | Apple's keyboard opens at once, no alert; Menu closes it and the focus returns to the field |
+| 19: click « New York Unité Spéciale S28E7 » in « Prochains épisodes » | the series page opens with « 7. Épisode 7 » focused, in its natural place in the row |
 | 18: « Hunnger Game », « down » from the keyboard | the keyboard's second row, then the « Personnes » filter; « right » reaches « Rechercher « Hunnger Game » », « down » the results |
 | 15: Ma liste title row and calendar days | unchanged, passes |
 | iPhone: tap Recherche | the field takes focus and the keyboard opens |
@@ -46,6 +52,7 @@ a half-height closable drawer.
 
 ## Consequences
 
-- The Ma liste search no longer filters while typing.
-- The system prompt is the one tvOS draws: its look is not ours to change.
-- Not verified: typing a query in the prompt with a real remote, the circle gesture, and the Recherche tab on a device.
+- The invisible system field is a trick the platform does not promise: if a tvOS release draws its field above ours, the
+  capsule would show twice (route 17 would not catch it; a screenshot would).
+- Not verified: typing a query with a real remote, the « × » clear of the focused field on screen (computed from the
+  sizes, not seen), the circle gesture, and the Recherche tab on a device.

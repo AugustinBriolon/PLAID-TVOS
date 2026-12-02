@@ -401,8 +401,8 @@ final class FocusAuditRoutes: XCTestCase {
         }
     }
 
-    /// Ma liste, « Rechercher dans Ma liste » (ADR 0071): a real button, right of « Calendrier », that opens the system's
-    /// text prompt. The prompt is cancelled: nothing is searched or saved.
+    /// Ma liste, « Rechercher dans Ma liste » (ADR 0071): a click opens Apple's keyboard at once, with no prompt before it.
+    /// The keyboard is closed with Menu: nothing is searched.
     func testRoute17MyListSearchPrompt() {
         launch("myList", route: "ma-liste-recherche")
         sleep(6)
@@ -412,14 +412,34 @@ final class FocusAuditRoutes: XCTestCase {
             if focus()?.label == "Calendrier des sorties" { press(.right) } else { press(.up) }
             presses += 1
         }
-        XCTAssertEqual(focus()?.label, search, "the search button never took focus in the title row")
+        XCTAssertEqual(focus()?.label, search, "the search field never took focus in the title row")
         remote.press(.select)
         sleep(3)
         shot("ma-liste-recherche-saisie")
-        XCTAssertTrue(app.alerts.firstMatch.exists || app.textFields.firstMatch.exists, "the search prompt did not open")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "a prompt opened before the keyboard")
+        XCTAssertTrue(app.keyboards.firstMatch.exists || app.textFields.firstMatch.exists, "Apple's keyboard did not open")
         remote.press(.menu)
         sleep(2)
-        XCTAssertEqual(focus()?.label, search, "cancelling the prompt did not give the focus back to the button")
+        XCTAssertEqual(focus()?.label, search, "closing the keyboard did not give the focus back to the field")
+    }
+
+    /// Episodes open the series on the episode (owner report, 2026-12-02): « Prochains épisodes » and the calendar.
+    func testRoute19EpisodeOpensOnItsCard() {
+        launch("myList", route: "episode", extra: ["-plaidDebugFollow", Self.airingSeries])
+        sleep(8)
+        let first = focus()
+        XCTAssertNotNil(first?.label.contains("S"), "no upcoming episode took the focus")
+        log("UPCOMING", first?.text ?? "-")
+        remote.press(.select)
+        sleep(14)
+        shot("episode-fiche")
+        let landed = focus()
+        log("LANDED", landed?.text ?? "-")
+        // An episode card reads « 7. Title »: the series page opens on it, not on its « Lecture » button.
+        XCTAssertTrue(landed?.label.range(of: #"^\d+\. "#, options: .regularExpression) != nil,
+                      "the series page did not focus the episode card (focus: \(landed?.text ?? "-"))")
+        remote.press(.menu)
+        sleep(2)
     }
 
     /// A misspelt search (ADR 0069): « down » from the keyboard must land on a filter, not on the correction.

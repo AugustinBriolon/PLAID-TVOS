@@ -8,6 +8,8 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Card: View, Accessor
     /// Trailing end of the title line, such as a button for the whole row.
     let accessory: Accessory
     @ViewBuilder let card: (Data.Element) -> Card
+    /// A card the row opens scrolled to (an episode reached from the calendar).
+    var scrollTarget: ID?
 
     init(_ title: String, items: Data, id: KeyPath<Data.Element, ID>, @ViewBuilder accessory: () -> Accessory,
          @ViewBuilder card: @escaping (Data.Element) -> Card) {
@@ -32,14 +34,23 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Card: View, Accessor
             .padding(.horizontal, Theme.Spacing.gutter)
             // Full width: « up » from any card reaches the accessory at the far right, not only from the card under it.
             .focusSection()
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .bottom, spacing: Theme.Spacing.cardGap) {
-                    ForEach(items, id: id) { card($0) }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .bottom, spacing: Theme.Spacing.cardGap) {
+                        ForEach(items, id: id) { card($0) }
+                    }
+                    .padding(.leading, Theme.Spacing.gutter)
+                    .padding(.trailing, Theme.Spacing.gutter + Self.trailingOverscan)
+                    .padding(.top, Theme.Spacing.l + Theme.Spacing.xs)
+                    .padding(.bottom, Theme.Spacing.xl + Theme.Spacing.xxs)
                 }
-                .padding(.leading, Theme.Spacing.gutter)
-                .padding(.trailing, Theme.Spacing.gutter + Self.trailingOverscan)
-                .padding(.top, Theme.Spacing.l + Theme.Spacing.xs)
-                .padding(.bottom, Theme.Spacing.xl + Theme.Spacing.xxs)
+                .onChange(of: scrollTarget, initial: true) { _, target in
+                    guard let target, let index = items.firstIndex(where: { $0[keyPath: id] == target }) else { return }
+                    // To the card before it: the leading edge of the row is under the fade and the left margin, so the
+                    // card itself would stop there; behind its neighbour it lands where the first card of a row does.
+                    let anchor = index > items.startIndex ? items[items.index(before: index)][keyPath: id] : target
+                    proxy.scrollTo(anchor, anchor: .leading)
+                }
             }
             .scrollIndicators(.hidden)
             .padding(.trailing, -Self.trailingOverscan)
@@ -47,6 +58,15 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Card: View, Accessor
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
+    }
+}
+
+extension ShelfRow {
+    /// The row opens scrolled to the card with this id.
+    func scrolled(to target: ID?) -> Self {
+        var row = self
+        row.scrollTarget = target
+        return row
     }
 }
 
