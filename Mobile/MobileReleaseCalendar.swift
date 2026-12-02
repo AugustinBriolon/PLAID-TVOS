@@ -10,10 +10,10 @@ struct MobileReleaseCalendar: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openTitle) private var openTitle
-    @State private var month: Date
+    /// The month on screen. Written to turn the pages (arrows, « Aujourd'hui »), read as the finger pages through them:
+    /// one source of truth, and its first value is where the pages open, with no scroll to do.
+    @State private var scrolledMonth: Date?
     @State private var selected: Date?
-    /// Which way the month last turned: the new month slides in from that side.
-    @State private var forward = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let today: Date
 
@@ -27,8 +27,22 @@ struct MobileReleaseCalendar: View {
         // `PLAID_DEBUG_CALENDAR_AT=2014-11-05` opens the calendar on that month, to look at the past.
         if let at = ProcessInfo.processInfo.environment["PLAID_DEBUG_CALENDAR_AT"], let day = ReleaseCalendar.parseDay(at) { start = day }
         #endif
-        _month = State(initialValue: ReleaseCalendar.monthStart(of: start))
+        _scrolledMonth = State(initialValue: ReleaseCalendar.monthStart(of: start))
     }
+
+    private var month: Date { scrolledMonth ?? ReleaseCalendar.monthStart(of: today) }
+    /// Every month the pages go through: decades back, years ahead (`ReleaseCalendar.monthRange`).
+    private var months: [Date] {
+        let range = ReleaseCalendar.monthRange(earliest: entries.map(\.date).min(), latest: entries.map(\.date).max(), today: today)
+        var list: [Date] = [], cursor = ReleaseCalendar.monthStart(of: range.lowerBound)
+        while cursor <= range.upperBound {
+            list.append(cursor)
+            cursor = ReleaseCalendar.month(1, from: cursor)
+        }
+        return list
+    }
+    /// Rows of the month on screen: its cells end on its last day, not on a full week.
+    private var weekCount: Int { (ReleaseCalendar.monthCells(containing: month).count + 6) / 7 }
 
     private var byDay: [Date: [CalendarEntry]] { ReleaseCalendar.byDay(entries) }
     /// The days of the shown month with a release, in order.
@@ -43,19 +57,27 @@ struct MobileReleaseCalendar: View {
             ScrollViewReader { proxy in
                 VStack(spacing: 0) {
                     header
-                    MonthGrid(month: month, today: today, selected: selected, releaseDays: Set(days)) { day in
-                        selected = day
-                        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(day, anchor: .top) }
+                    WeekdayLetters()
+                    // The months are pages of a scroll view, as in Apple's Calendar: the month follows the finger, keeps
+                    // its momentum and springs back at the ends. The arrows turn the same pages.
+                    ScrollView(.horizontal) {
+                        LazyHStack(alignment: .top, spacing: 0) {
+                            ForEach(months, id: \.self) { page in
+                                MonthGrid(month: page, today: today, selected: selected, releaseDays: Set(byDay.keys)) { day in
+                                    selected = day
+                                    withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(day, anchor: .top) }
+                                }
+                                .containerRelativeFrame(.horizontal)
+                            }
+                        }
+                        .scrollTargetLayout()
                     }
-                    // A swipe across the month turns it, as the arrows do.
-                    .gesture(DragGesture(minimumDistance: 24).onEnded { drag in
-                        guard abs(drag.translation.width) > max(40, abs(drag.translation.height)) else { return }
-                        turn(drag.translation.width < 0 ? 1 : -1)
-                    })
-                    // The month that comes follows the gesture: in from the side it was turned to, the old one out the other.
-                    .id(month)
-                    .transition(monthTransition)
-                    .clipped()
+                    .scrollTargetBehavior(.paging)
+                    .scrollPosition(id: $scrolledMonth)
+                    .scrollIndicators(.hidden)
+                    // As tall as the month on screen has weeks: the list below moves up under a short month.
+                    .frame(height: CGFloat(weekCount) * DayMark.height)
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: weekCount)
                     Divider().overlay(Theme.Palette.surfaceRaised).padding(.top, Theme.Spacing.xs)
                     agenda
                 }
@@ -122,19 +144,10 @@ struct MobileReleaseCalendar: View {
         show(ReleaseCalendar.month(step, from: month))
     }
 
-    /// Shows a month, sliding the way time goes: a later month comes from the right.
+    /// Turns the pages to a month, as a swipe would.
     private func show(_ target: Date) {
-        forward = target > month
-        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.3)) { month = target }
-    }
-
-    /// A slide with a fade; a fade alone when motion is reduced.
-    private var monthTransition: AnyTransition {
-        guard !reduceMotion else { return .opacity }
-        return .asymmetric(
-            insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
-            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)
-        )
+        guard months.contains(target) else { return }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.35)) { scrolledMonth = target }
     }
 
     private static func monthName(_ date: Date) -> String {
@@ -173,6 +186,7 @@ struct MobileReleaseCalendar: View {
             // The list of another month fades in: it is other content, not the same list moved.
             .id(month)
             .transition(.opacity)
+            .animation(.easeOut(duration: 0.2), value: month)
             // Room under the last day, so a day chosen in the month can always come up to the top of the list.
             .contentMargins(.bottom, 280, for: .scrollContent)
         }
@@ -214,21 +228,9 @@ private struct MonthGrid: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { _, letter in
-                    Text(letter)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Theme.Palette.textTertiary)
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            .padding(.bottom, Theme.Spacing.xxs)
-            .accessibilityHidden(true)
-            LazyVGrid(columns: columns, spacing: 0) {
-                ForEach(Array(ReleaseCalendar.monthCells(containing: month).enumerated()), id: \.offset) { _, day in
-                    if let day { cell(day) } else { Color.clear.frame(height: DayMark.height) }
-                }
+        LazyVGrid(columns: columns, spacing: 0) {
+            ForEach(Array(ReleaseCalendar.monthCells(containing: month).enumerated()), id: \.offset) { _, day in
+                if let day { cell(day) } else { Color.clear.frame(height: DayMark.height) }
             }
         }
         .padding(.horizontal, Theme.Spacing.xs)
@@ -246,6 +248,23 @@ private struct MonthGrid: View {
         } else {
             mark.accessibilityLabel(ReleaseCalendar.fullDayWithoutYear(day))
         }
+    }
+}
+
+/// L M M J V S D, fixed above the pages of months.
+private struct WeekdayLetters: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { _, letter in
+                Text(letter)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.Palette.textTertiary)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.xs)
+        .padding(.bottom, Theme.Spacing.xxs)
+        .accessibilityHidden(true)
     }
 }
 

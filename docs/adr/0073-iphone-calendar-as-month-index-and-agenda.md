@@ -24,8 +24,10 @@ sheet) for a handful of releases a month, most cells empty, and nothing readable
   without a release are quieter and do not respond: there is nothing to show for them.
 - **One month at a time**: arrows, or a swipe across the month. The list opens on the next release, those already out
   above it and dimmed. « Aujourd'hui » appears only away from the current month. The month's name changes at once;
-  the grid slides in from the side the month was turned to (0.3 s, a fade alone when motion is reduced) and the list
-  fades: without it the owner could not tell the month had changed.
+  the months are the pages of a paged scroll view (`scrollTargetBehavior(.paging)`), as in Apple's Calendar: the month
+  follows the finger, keeps its momentum, springs back from a short drag, and the arrows turn the same pages. A first
+  version slid the grid only once the finger was lifted; the owner asked for the real thing. The list under it fades,
+  and the pages are as tall as the month on screen has weeks.
 - **An empty month is not a dead end**: it says so and offers « Prochaine sortie ».
 - **A release opens its page**; an episode opens the series on its season (`OpenTitleAction` takes a season).
 - **Search « Voir tout » pages lose their emblem** (the magnifier in a box on Apple TV): a search has no brand to show.
