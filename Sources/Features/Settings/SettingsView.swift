@@ -152,6 +152,9 @@ struct SettingsView: View {
         }
         .frame(width: 560)
         .padding(.top, Theme.Spacing.xl)
+        // The whole height of the page, not just the five entries: « left » from a setting lower than the last entry
+        // still finds the list (nothing lay to the left at that height, and the rail opened instead).
+        .frame(maxHeight: .infinity, alignment: .top)
         .focusSection()
     }
 

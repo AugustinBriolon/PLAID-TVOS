@@ -366,6 +366,30 @@ final class FocusAuditRoutes: XCTestCase {
         sleep(1)
     }
 
+    /// Réglages (owner report, 2026-12-02): from anywhere in a section's pane, « left » lands on the sections list, not on
+    /// the rail. Each section is entered, walked to the bottom of its pane, and left with the fewest « left » presses.
+    func testRoute16SettingsLeftReturnsToMenu() {
+        launch("settings", route: "reglages-gauche")
+        for section in 0..<5 {
+            press(.right)
+            for step in 0..<8 {
+                press(.down)
+                // One « left » from a pane element with nothing to its left reaches the sections list; a row with several
+                // controls may need one press per control, never more than two.
+                var lefts = 0
+                while !(focus().map { Self.sidebarTitles.contains(where: $0.label.hasPrefix) } ?? false), lefts < 3 {
+                    press(.left)
+                    lefts += 1
+                }
+                XCTAssertTrue(focus().map { Self.sidebarTitles.contains(where: $0.label.hasPrefix) } ?? false,
+                              "section \(section), step \(step): left did not return to the sections list (focus \(focus()?.text ?? "-"))")
+                press(.right)
+            }
+            for _ in 0..<4 where !(focus().map { Self.sidebarTitles.contains(where: $0.label.hasPrefix) } ?? false) { press(.left) }
+            press(.down)
+        }
+    }
+
     // MARK: - Editor (never saved)
 
     private func openEditorIfSafe() {
