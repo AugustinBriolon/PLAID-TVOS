@@ -106,8 +106,8 @@ struct MobileReleaseCalendar: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
             VStack(alignment: .leading, spacing: 2) {
-                (Text(Self.monthName(month)).fontWeight(.bold)
-                    + Text(" " + Self.year(month)).foregroundStyle(Theme.Palette.textSecondary))
+                (Text(ReleaseCalendar.monthName(month)).fontWeight(.bold)
+                    + Text(" " + ReleaseCalendar.year(month)).foregroundStyle(Theme.Palette.textSecondary))
                     .font(.title)
                     .accessibilityAddTraits(.isHeader)
                 if isLoading || missingCount > 0 {
@@ -142,15 +142,6 @@ struct MobileReleaseCalendar: View {
     private func show(_ target: Date) {
         guard months.contains(target) else { return }
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.35)) { scrolledMonth = target }
-    }
-
-    private static func monthName(_ date: Date) -> String {
-        let name = date.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR"), timeZone: Calendar.utc.timeZone).month(.wide))
-        return name.prefix(1).uppercased() + name.dropFirst()
-    }
-
-    private static func year(_ date: Date) -> String {
-        date.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR"), timeZone: Calendar.utc.timeZone).year())
     }
 
     // MARK: Agenda
@@ -190,7 +181,7 @@ struct MobileReleaseCalendar: View {
     /// An empty month is not a dead end: say so, and offer the next release.
     private var emptyMonth: some View {
         VStack(spacing: Theme.Spacing.s) {
-            Text(entries.isEmpty ? "Rien à suivre pour l'instant" : "Aucune sortie en \(Self.monthName(month).lowercased())")
+            Text(entries.isEmpty ? "Rien à suivre pour l'instant" : "Aucune sortie en \(ReleaseCalendar.monthName(month).lowercased())")
                 .font(.headline)
             if entries.isEmpty {
                 Text("Ajoutez des films et des séries à Ma liste : leurs dates de sortie apparaissent ici.")

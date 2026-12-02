@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// « Calendrier des sorties »: a month of the followed titles' releases and, beside it, what comes out on the focused day.
-/// A day with a release shows the title's picture and nothing else (the agenda names it); the page takes the picture of
-/// the focused day. Every day takes focus, so the month is explored day by day; a circle of the finger on the clickpad
-/// turns the months (ADR 0069).
+/// « Calendrier des sorties », as on the iPhone (ADR 0073): the month is the index (every day's number, a dot under
+/// those with a release), the month's releases are the list beside it, each with its picture and one click from its
+/// page. Focusing a day brings its releases to the top of the list; clicking it steps into them. Every day takes focus,
+/// so the month is explored day by day; a circle of the finger on the clickpad turns the months (ADR 0069).
 struct ReleaseCalendarView: View {
     let entries: [CalendarEntry]
     /// The viewer chose a release: the page closes and the film, or the series at that episode, opens.
@@ -11,6 +11,7 @@ struct ReleaseCalendarView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(LibraryStore.self) private var library
     @State private var month: Date
     @State private var today = Date()
     @FocusState private var focusedDay: Date?
@@ -42,6 +43,8 @@ struct ReleaseCalendarView: View {
 
     private var airing: [Date: [CalendarEntry]] { index.byDay }
     private var shown: [CalendarEntry] { shownDay.flatMap { airing[$0] } ?? [] }
+    /// The days of the shown month with a release, in order: the sections of the list.
+    private var days: [Date] { index.days(in: month) }
     private var nextRelease: Date? { index.nextRelease(from: today) }
     private var isOnThisMonth: Bool { Calendar.utc.isDate(month, equalTo: today, toGranularity: .month) }
 
@@ -56,7 +59,7 @@ struct ReleaseCalendarView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             agenda
-                .frame(width: 600, alignment: .topLeading)
+                .frame(width: 680, alignment: .topLeading)
                 .frame(maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -94,9 +97,11 @@ struct ReleaseCalendarView: View {
         HStack(spacing: Theme.Spacing.s) {
             // Holds the focus while the ring turns: everything else is disabled, so a swipe cannot wander the grid.
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                Text(ReleaseCalendar.monthTitle(month))
+                (Text(ReleaseCalendar.monthName(month))
+                    + Text(" " + ReleaseCalendar.year(month)).foregroundStyle(isSpinning ? Theme.Palette.accent : Theme.Palette.textSecondary))
                     .font(Theme.Typography.pageTitle).tracking(Theme.Typography.displayTracking)
                     .foregroundStyle(isSpinning ? Theme.Palette.accent : Theme.Palette.textPrimary)
+                    .accessibilityLabel(ReleaseCalendar.monthTitle(month))
                     .focusable(isSpinning)
                     .focused($titleFocused)
                 if showsRingHint {
@@ -152,7 +157,7 @@ struct ReleaseCalendarView: View {
         let cells = ReleaseCalendar.monthCells(containing: month)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.xs), count: 7), spacing: Theme.Spacing.xs) {
             ForEach(Array(cells.enumerated()), id: \.offset) { _, date in
-                if let date { dayCell(date) } else { Color.clear.frame(height: DayTile.height) }
+                if let date { dayCell(date) } else { Color.clear.frame(height: DayMark.height) }
             }
         }
         .focusSection()
@@ -182,92 +187,53 @@ struct ReleaseCalendarView: View {
         }
     }
 
-    @ViewBuilder
     private func dayCell(_ date: Date) -> some View {
-        let number = Calendar.utc.component(.day, from: date)
-        let isToday = Calendar.utc.isDate(date, inSameDayAs: today)
-        if let items = airing[date] {
-            Button { open(items) } label: {
-                DayTile(number: number, entries: items, isToday: isToday, isPast: date < today)
-            }
-            // A small lift: the focus engine moves from the scaled frame, and a bigger one covered the next day, which
-            // « right » then skipped.
-            .buttonStyle(CardFocusStyle(showsRing: true, focusScale: Self.dayFocusScale, maxTiltDegrees: 0))
-            .focused($focusedDay, equals: date)
-            .accessibilityLabel("\(ReleaseCalendar.dayLabel(date, today: today)), \(items.map { "\($0.title.name) \($0.detail)" }.joined(separator: ", "))")
-        } else {
-            // Nothing to open, but the day is there to land on: the agenda says it is free and what comes next.
-            Button {} label: { EmptyDay(number: number, isToday: isToday) }
-                .buttonStyle(EmptyDayStyle())
-                .focused($focusedDay, equals: date)
-                .accessibilityLabel("\(ReleaseCalendar.fullDayWithoutYear(date)), aucune sortie")
+        let items = airing[date]
+        // Clicking a day steps into its releases; a free day is there to land on, with nothing to open.
+        return Button { focusedEntry = items?.first?.id } label: {
+            DayMark(number: Calendar.utc.component(.day, from: date), isToday: date == today, hasRelease: items != nil)
         }
-    }
-
-    /// One release opens at once; several are chosen in the agenda.
-    private func open(_ items: [CalendarEntry]) {
-        if items.count == 1, let only = items.first {
-            onOpen(only)
-        } else {
-            focusedEntry = items.first?.id
-        }
+        .buttonStyle(DayMarkStyle())
+        .focused($focusedDay, equals: date)
+        .accessibilityLabel(items.map { "\(ReleaseCalendar.dayLabel(date, today: today)), \($0.map { "\($0.title.name) \($0.detail)" }.joined(separator: ", "))" }
+            ?? "\(ReleaseCalendar.fullDayWithoutYear(date)), aucune sortie")
     }
 
     // MARK: Agenda
 
     @ViewBuilder
     private var agenda: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            if let shownDay, !shown.isEmpty {
-                VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                    Text(ReleaseCalendar.dayLabel(shownDay, today: today))
-                        .font(Theme.Typography.rowTitle)
-                        .contentTransition(.opacity)
-                    Text(shown.count == 1 ? "1 sortie" : "\(shown.count) sorties")
-                        .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textSecondary)
-                }
+        if days.isEmpty {
+            emptyAgenda
+                .padding(.top, Theme.Spacing.xl)
+                .disabled(isSpinning)
+        } else {
+            let watched = library.watchedReleaseIDs()
+            ScrollViewReader { proxy in
                 ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                        ForEach(shown) { entry in
-                            Button { onOpen(entry) } label: { AgendaCard(entry: entry) }
-                                .buttonStyle(CardFocusStyle(showsRing: true, focusScale: 1.04, maxTiltDegrees: 0))
-                                .focused($focusedEntry, equals: entry.id)
+                    LazyVStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                        ForEach(days, id: \.self) { day in
+                            DaySection(day: day, entries: airing[day] ?? [], today: today, watched: watched,
+                                       focusedEntry: $focusedEntry, onOpen: onOpen)
+                                .id(day)
                         }
                     }
                     .padding(.vertical, Theme.Spacing.m)
                     .padding(.horizontal, Theme.Spacing.s)
                 }
-                .scrollClipDisabled()
                 .scrollIndicators(.hidden)
-                .focusSection()
-            } else if let shownDay, !entries.isEmpty {
-                freeDay(shownDay)
-            } else {
-                emptyAgenda
+                // The day scrolled past stops at the list's own edge, level with the month's title.
+                .clipped()
+                .padding(.top, Theme.Spacing.m)
+                // The focused day's releases come to the top of the list: the month is its index.
+                .onChange(of: shownDay, initial: true) { _, day in
+                    guard let day, airing[day] != nil else { return }
+                    withAnimation(reduceMotion ? nil : Theme.Motion.fade) { proxy.scrollTo(day, anchor: .top) }
+                }
             }
-            Spacer(minLength: 0)
+            .focusSection()
+            .disabled(isSpinning)
         }
-        .padding(.top, Theme.Spacing.xl)
-        .disabled(isSpinning)
-        .animation(reduceMotion ? nil : Theme.Motion.fade, value: shownDay)
-    }
-
-    /// A day without a release: say so, and offer the next one after it.
-    private func freeDay(_ day: Date) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                Text(ReleaseCalendar.dayLabel(day, today: today))
-                    .font(Theme.Typography.rowTitle)
-                    .contentTransition(.opacity)
-                Text("Aucune sortie ce jour-là")
-                    .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textSecondary)
-            }
-            if let next = airing.keys.filter({ $0 > day }).min() {
-                Button("Sortie suivante · \(ReleaseCalendar.fullDayWithoutYear(next))") { go(to: next) }
-                    .buttonStyle(ChipButtonStyle(isSelected: false))
-            }
-        }
-        .focusSection()
     }
 
     /// Focus on a day, turning the month first when it is in another one.
@@ -297,83 +263,53 @@ struct ReleaseCalendarView: View {
     }
 }
 
-/// A day with a release: the title's picture, the day's number over it, and « +N » when more come out that day.
-private struct DayTile: View {
-    static let height: CGFloat = 112
+/// One day of the month: its number and, under it, a dot when something comes out. Today wears the accent colour;
+/// the focused day a white disc, like every focused control.
+private struct DayMark: View {
+    static let height: CGFloat = 104
 
     let number: Int
-    let entries: [CalendarEntry]
     let isToday: Bool
-    let isPast: Bool
-
-    var body: some View {
-        let first = entries.first
-        // The column decides the width: the picture fills it, never the other way round.
-        Color.clear
-            .frame(maxWidth: .infinity).frame(height: Self.height)
-            .background {
-                RemoteImage(url: first.flatMap { $0.title.backgroundURL ?? $0.title.posterURL }, maxPixel: 320 * Theme.pixelScale)
-                    .saturation(isPast ? 0.2 : 1)
-            }
-            .overlay { Theme.Gradients.cardScrim.opacity(0.6) }
-            .overlay(alignment: .topLeading) {
-                // A chip behind the number: readable over any picture, a bright one included.
-                Text("\(number)")
-                    .font(Theme.Typography.cardTitle.monospacedDigit())
-                    .foregroundStyle(isToday ? Color.black : Theme.Palette.textPrimary)
-                    .padding(.horizontal, Theme.Spacing.xs)
-                    .background(Capsule().fill(isToday ? Color.white : Color.black.opacity(0.55)))
-                    .padding(Theme.Spacing.xs)
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if entries.count > 1 {
-                    Text("+\(entries.count - 1)")
-                        .font(Theme.Typography.badge)
-                        .foregroundStyle(Theme.Palette.textPrimary)
-                        .padding(.horizontal, Theme.Spacing.xs)
-                        .background(Capsule().fill(Theme.Palette.accent))
-                        .padding(Theme.Spacing.xs)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-    }
-}
-
-/// A day without a release: its number alone, faint, so the days with pictures are what the eye finds. Focused, it
-/// becomes a white tile like every focused control.
-private struct EmptyDay: View {
-    let number: Int
-    let isToday: Bool
+    let hasRelease: Bool
     @Environment(\.isFocused) private var isFocused
 
     var body: some View {
-        Text("\(number)")
-            .font(Theme.Typography.cardTitle.monospacedDigit())
-            .foregroundStyle(isToday || isFocused ? Color.black : Theme.Palette.textTertiary)
-            .padding(.horizontal, Theme.Spacing.xs)
-            .background { if isToday { Capsule().fill(Color.white) } }
-            .padding(Theme.Spacing.xs)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .frame(height: DayTile.height, alignment: .top)
+        VStack(spacing: Theme.Spacing.xxs) {
+            Text("\(number)")
+                .font(Theme.Typography.cardTitle.monospacedDigit())
+                .foregroundStyle(ink)
+                .frame(width: 68, height: 68)
+                .background(disc, in: Circle())
+            Circle()
+                .fill(hasRelease ? Theme.Palette.accent : Color.clear)
+                .frame(width: 8, height: 8)
+        }
+        .frame(maxWidth: .infinity).frame(height: Self.height)
+    }
+
+    private var ink: Color {
+        if isFocused { return Color.black }
+        if isToday { return Color.white }
+        return hasRelease ? Theme.Palette.textPrimary : Theme.Palette.textTertiary
+    }
+
+    private var disc: Color {
+        if isFocused { return Color.white }
+        return isToday ? Theme.Palette.accent : Color.clear
     }
 }
 
-private struct EmptyDayStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { EmptyDayBody(configuration: configuration) }
+private struct DayMarkStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { DayMarkBody(configuration: configuration) }
 }
 
-private struct EmptyDayBody: View {
+private struct DayMarkBody: View {
     let configuration: ButtonStyleConfiguration
     @Environment(\.isFocused) private var isFocused
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         configuration.label
-            .background {
-                if isFocused {
-                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).fill(Color.white)
-                }
-            }
             .scaleEffect(Theme.Motion.scale(focused: isFocused, pressed: configuration.isPressed,
                                             focusScale: ReleaseCalendarView.dayFocusScale, reduceMotion: reduceMotion))
             .animation(Theme.Motion.focus, value: isFocused)
@@ -381,22 +317,49 @@ private struct EmptyDayBody: View {
     }
 }
 
-/// One release of the shown day: its picture, name, episode and, when known, a short synopsis.
+/// A day's releases in the list: « Aujourd'hui », « Demain », « Hier », else « Dimanche 6 décembre ».
+private struct DaySection: View {
+    let day: Date
+    let entries: [CalendarEntry]
+    let today: Date
+    let watched: Set<String>
+    var focusedEntry: FocusState<String?>.Binding
+    let onOpen: (CalendarEntry) -> Void
+
+    private var label: String {
+        let distance = Calendar.utc.dateComponents([.day], from: today, to: day).day ?? 0
+        return abs(distance) <= 1 ? ReleaseCalendar.dayLabel(day, today: today) : ReleaseCalendar.fullDayWithoutYear(day)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text(label)
+                .font(Theme.Typography.caption.weight(.semibold))
+                .foregroundStyle(day == today ? Theme.Palette.accent : Theme.Palette.textSecondary)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(entries) { entry in
+                Button { onOpen(entry) } label: { AgendaCard(entry: entry, isWatched: watched.contains(entry.id)) }
+                    .buttonStyle(CardFocusStyle(showsRing: true, focusScale: 1.04, maxTiltDegrees: 0))
+                    .focused(focusedEntry, equals: entry.id)
+            }
+        }
+    }
+}
+
+/// One release: its picture (checked when watched, as in a series' episodes), its name and the episode.
 private struct AgendaCard: View {
     let entry: CalendarEntry
+    let isWatched: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.m) {
             RemoteImage(url: entry.title.backgroundURL ?? entry.title.posterURL, maxPixel: 232 * Theme.pixelScale)
                 .frame(width: 232, height: 130)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge, style: .continuous))
+                .overlay(alignment: .topTrailing) { if isWatched { WatchedBadge() } }
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                 Text(entry.title.name).font(Theme.Typography.cardTitle).lineLimit(2)
                 Text(entry.detail).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textSecondary).lineLimit(2)
-                if let synopsis = entry.title.description, !synopsis.isEmpty {
-                    Text(synopsis).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textTertiary).lineLimit(3)
-                        .padding(.top, Theme.Spacing.xxs)
-                }
             }
             Spacer(minLength: 0)
         }

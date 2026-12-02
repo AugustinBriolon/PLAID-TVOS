@@ -367,12 +367,7 @@ struct DetailView: View {
                     blursImage: preferences.hidesSpoiler(progress: progress)
                 )
                 .overlay(alignment: .topTrailing) {
-                    if watched {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 30))
-                            .foregroundStyle(.white, Theme.Palette.accent)
-                            .padding(Theme.Spacing.s)
-                    }
+                    if watched { WatchedBadge() }
                 }
             }
             .buttonStyle(CardFocusStyle())

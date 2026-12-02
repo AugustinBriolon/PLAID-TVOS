@@ -38,6 +38,14 @@ sheet) for a handful of releases a month, most cells empty, and nothing readable
   the index costs 3 ms once. Month pages are `Equatable`, so selecting a day redraws only its month, and the watched
   releases are one set read per body instead of a scan of the history per row. The Apple TV calendar, which
   regrouped the releases for each of its 42 days on every focus move, reads the same index.
+- **The Apple TV calendar follows the same model** (2026-12-02, after the owner validated the iPhone one): the month
+  is the index (numbers and dots, no picture tiles; today in the accent colour, the focused day in a white disc), the
+  month's releases are the list beside it, grouped by day. Focusing a day brings its releases to the top of the list;
+  clicking it moves the focus into them. Past releases are not desaturated and watched ones carry the check of the
+  series' episode list (`WatchedBadge`). Every day still takes focus and the ring still turns the months (ADR 0069);
+  the « Sortie suivante » button of a free day is gone, the list already shows what comes next.
+- **« Reprendre la lecture » is kept between reads**: Home asks `LibraryStore.continueWatching()` twice on every focus
+  move; with a full history that was 0.15 ms each on a Mac, now a cached answer dropped when the progress changes.
 - **An empty month is not a dead end**: it says so and offers « Prochaine sortie ».
 - **A release opens its page**; an episode opens the series on its season (`OpenTitleAction` takes a season).
 - **Search « Voir tout » pages lose their emblem** (the magnifier in a box on Apple TV): a search has no brand to show.

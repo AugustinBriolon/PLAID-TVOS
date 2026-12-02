@@ -55,4 +55,25 @@ struct CalendarPerformanceTests {
         #expect(index.months.contains(ReleaseCalendar.month(60, from: month)))
         #expect(index.nextRelease(from: Self.today).map { $0 >= Self.today } == true)
     }
+
+    /// Home asks for « Reprendre la lecture » on every focus move: with a full history (200 entries) the answer must
+    /// not be worked out again each time.
+    @MainActor @Test func continueWatchingIsNotRecomputedPerRead() {
+        let store = LibraryStore(defaults: UserDefaults(suiteName: "perf-\(UUID())")!)
+        for index in 0..<200 {
+            let series = MediaItem(id: "tmdb:\(index % 40)", name: "Série \(index % 40)", type: .series)
+            store.updateProgress(item: series, video: VideoItem(id: "tt\(index % 40):1:\(index)", season: 1, episode: index),
+                                 position: 10, duration: 100)
+        }
+        let clock = ContinuousClock()
+        let first = clock.measure { _ = store.continueWatching() }
+        let repeated = clock.measure { for _ in 0..<100 { _ = store.continueWatching() } } / 100
+        print("continueWatching first: \(first), repeated: \(repeated)")
+        #expect(store.continueWatching().count == 40)
+        #expect(repeated * 5 < first)
+        // A new play is seen at once.
+        store.updateProgress(item: MediaItem(id: "tmdb:999", name: "Nouveau", type: .movie), video: nil, position: 10, duration: 100)
+        #expect(store.continueWatching().first?.item.id == "tmdb:999")
+        #expect(store.continueWatching(type: .movie).count == 1)
+    }
 }

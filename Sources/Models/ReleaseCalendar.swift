@@ -178,6 +178,14 @@ public enum ReleaseCalendar {
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 
+    /// « Décembre »: the month's name as a title, its year (`year`) beside it in a quieter colour.
+    public static func monthName(_ date: Date) -> String {
+        let name = format(Date.FormatStyle().month(.wide), date)
+        return name.prefix(1).uppercased() + name.dropFirst()
+    }
+
+    public static func year(_ date: Date) -> String { format(Date.FormatStyle().year(), date) }
+
     /// « Jeudi 3 décembre 2026 », for VoiceOver and the day sheet.
     public static func fullDay(_ date: Date) -> String { fullDayWithoutYear(date) + " " + format(Date.FormatStyle().year(), date) }
 

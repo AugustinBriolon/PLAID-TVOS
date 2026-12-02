@@ -12,7 +12,9 @@ public final class LibraryStore {
     nonisolated static let defaultProfileID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
 
     public private(set) var myList: [MediaItem] = []
-    private var progressByID: [String: PlaybackProgress] = [:]
+    private var progressByID: [String: PlaybackProgress] = [:] { didSet { resumable = nil } }
+    /// `continueWatching()`, kept until the progress changes: Home reads it on every focus move.
+    @ObservationIgnored private var resumable: [PlaybackProgress]?
     private var myListUpdatedAt: [String: Date] = [:]
     private var deletedMyListByID: [String: Date] = [:]
     private var deletedProgressByID: [String: Date] = [:]
@@ -313,11 +315,14 @@ public final class LibraryStore {
 
     /// Latest unfinished entry per title, newest first.
     public func continueWatching(type: MediaType? = nil) -> [PlaybackProgress] {
-        let latestPerTitle = Dictionary(grouping: progressByID.values, by: \.item.id)
+        // Read even when the answer is kept: this is what tells the views to follow the progress.
+        let progress = progressByID
+        let all = resumable ?? Dictionary(grouping: progress.values, by: \.item.id)
             .compactMap { $0.value.max { $0.updatedAt < $1.updatedAt } }
-        return latestPerTitle
-            .filter { !$0.isFinished && (type == nil || $0.item.type == type) }
+            .filter { !$0.isFinished }
             .sorted { $0.updatedAt > $1.updatedAt }
+        resumable = all
+        return type == nil ? all : all.filter { $0.item.type == type }
     }
 
     /// All stored progress entries across all items.
