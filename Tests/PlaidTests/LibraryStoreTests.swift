@@ -89,13 +89,13 @@ struct LibraryStoreTests {
         // Played through an add-on: its id is IMDb's, only the season and number match the calendar.
         store.updateProgress(item: series, video: VideoItem(id: "tt0413573:23:7", season: 23, episode: 7), position: 95, duration: 100)
         store.updateProgress(item: series, video: VideoItem(id: "tt0413573:23:8", season: 23, episode: 8), position: 10, duration: 100)
-        #expect(store.isWatched(seventh))
-        #expect(!store.isWatched(eighth)) // started, not finished
+        #expect(store.watchedReleaseIDs().contains(seventh.id))
+        #expect(!store.watchedReleaseIDs().contains(eighth.id)) // started, not finished
         let film = MediaItem(id: "tmdb:603", name: "Matrix", type: .movie)
         let release = CalendarEntry(title: film, kind: .movie, date: day)
-        #expect(!store.isWatched(release))
+        #expect(!store.watchedReleaseIDs().contains(release.id))
         store.markSeen(film)
-        #expect(store.isWatched(release))
+        #expect(store.watchedReleaseIDs().contains(release.id))
     }
 
     @Test func playbackChoicesPersistPerProfileAndAreErasedWithIt() {

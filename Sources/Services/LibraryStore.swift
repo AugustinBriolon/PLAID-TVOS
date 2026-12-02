@@ -233,18 +233,13 @@ public final class LibraryStore {
         titleIDs.contains { progressByID[$0].map { $0.video == nil && $0.isFinished } ?? false }
     }
 
-    /// Whether a release in the calendar was watched: the film finished or marked seen, or the episode finished,
-    /// matched by season and number since its id depends on the add-on that played it.
-    public func isWatched(_ entry: CalendarEntry) -> Bool {
-        switch entry.kind {
-        case .movie:
-            return isSeen(anyOf: [entry.title.id])
-        case .episode(let season, let number, _):
-            return progressByID.values.contains {
-                $0.item.id == entry.title.id && $0.isFinished
-                    && $0.video.map { $0.season == season && $0.episodeNumber == number } == true
-            }
-        }
+    /// The calendar releases already watched, as `CalendarEntry.id`s: the films finished or marked seen, the episodes
+    /// finished, by title, season and number since an episode's progress id depends on the add-on that played it.
+    /// One pass over the progress, so a whole month of rows reads it at once.
+    public func watchedReleaseIDs() -> Set<String> {
+        Set(progressByID.values.lazy.filter(\.isFinished).map { progress in
+            progress.video.map { "\(progress.item.id):\($0.season):\($0.episodeNumber)" } ?? "\(progress.item.id):movie"
+        })
     }
 
     /// A title seen elsewhere: stored as a finished play of the title, so it syncs, leaves the suggestions and seeds

@@ -59,6 +59,34 @@ public enum ReleaseCalendar {
         Dictionary(grouping: entries, by: \.date).mapValues { $0.sorted { ($0.title.name, $0.id) < ($1.title.name, $1.id) } }
     }
 
+    /// What the calendar reads while its months are paged, built once per list of releases: grouping them again for
+    /// every read cost more than a frame on a big library (ADR 0073).
+    public struct Index: Sendable {
+        public let byDay: [Date: [CalendarEntry]]
+        public let releaseDays: Set<Date>
+        /// Every month the pages go through (`monthRange`).
+        public let months: [Date]
+        private let daysByMonth: [Date: [Date]]
+
+        public init(entries: [CalendarEntry], today: Date) {
+            byDay = ReleaseCalendar.byDay(entries)
+            releaseDays = Set(byDay.keys)
+            daysByMonth = Dictionary(grouping: releaseDays.sorted(), by: ReleaseCalendar.monthStart(of:))
+            let range = ReleaseCalendar.monthRange(earliest: daysByMonth.keys.min(), latest: daysByMonth.keys.max(), today: today)
+            var list: [Date] = [], cursor = range.lowerBound
+            while cursor <= range.upperBound {
+                list.append(cursor)
+                cursor = ReleaseCalendar.month(1, from: cursor)
+            }
+            months = list
+        }
+
+        /// The days of `month` with a release, in order.
+        public func days(in month: Date) -> [Date] { daysByMonth[ReleaseCalendar.monthStart(of: month)] ?? [] }
+
+        public func nextRelease(from today: Date) -> Date? { releaseDays.filter { $0 >= today }.min() }
+    }
+
     /// The episodes still to air within `days` from `today`, soonest first: what the « Prochains épisodes » row shows.
     public static func upcoming(_ entries: [CalendarEntry], from today: Date, days: Int = 30) -> [CalendarEntry] {
         let end = addingDays(days, to: today)

@@ -14,6 +14,9 @@ struct MobileReleaseCalendar: View {
     /// one source of truth, and its first value is where the pages open, with no scroll to do.
     @State private var scrolledMonth: Date?
     @State private var selected: Date?
+    /// The releases grouped by day and month, rebuilt only when they change (not on every page turned).
+    @State private var index: ReleaseCalendar.Index
+    @Environment(LibraryStore.self) private var library
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let today: Date
 
@@ -28,29 +31,18 @@ struct MobileReleaseCalendar: View {
         if let at = ProcessInfo.processInfo.environment["PLAID_DEBUG_CALENDAR_AT"], let day = ReleaseCalendar.parseDay(at) { start = day }
         #endif
         _scrolledMonth = State(initialValue: ReleaseCalendar.monthStart(of: start))
+        _index = State(initialValue: ReleaseCalendar.Index(entries: entries, today: today))
     }
 
     private var month: Date { scrolledMonth ?? ReleaseCalendar.monthStart(of: today) }
-    /// Every month the pages go through: decades back, years ahead (`ReleaseCalendar.monthRange`).
-    private var months: [Date] {
-        let range = ReleaseCalendar.monthRange(earliest: entries.map(\.date).min(), latest: entries.map(\.date).max(), today: today)
-        var list: [Date] = [], cursor = ReleaseCalendar.monthStart(of: range.lowerBound)
-        while cursor <= range.upperBound {
-            list.append(cursor)
-            cursor = ReleaseCalendar.month(1, from: cursor)
-        }
-        return list
-    }
     /// Rows of the month on screen: its cells end on its last day, not on a full week.
     private var weekCount: Int { (ReleaseCalendar.monthCells(containing: month).count + 6) / 7 }
 
-    private var byDay: [Date: [CalendarEntry]] { ReleaseCalendar.byDay(entries) }
+    private var months: [Date] { index.months }
     /// The days of the shown month with a release, in order.
-    private var days: [Date] {
-        byDay.keys.filter { Calendar.utc.isDate($0, equalTo: month, toGranularity: .month) }.sorted()
-    }
+    private var days: [Date] { index.days(in: month) }
     private var isOnThisMonth: Bool { Calendar.utc.isDate(month, equalTo: today, toGranularity: .month) }
-    private var nextRelease: Date? { byDay.keys.filter { $0 >= today }.min() }
+    private var nextRelease: Date? { index.nextRelease(from: today) }
 
     var body: some View {
         NavigationStack {
@@ -63,10 +55,11 @@ struct MobileReleaseCalendar: View {
                     ScrollView(.horizontal) {
                         LazyHStack(alignment: .top, spacing: 0) {
                             ForEach(months, id: \.self) { page in
-                                MonthGrid(month: page, today: today, selected: selected, releaseDays: Set(byDay.keys)) { day in
+                                MonthGrid(month: page, today: today, selected: selected, releaseDays: index.releaseDays) { day in
                                     selected = day
                                     withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(day, anchor: .top) }
                                 }
+                                .equatable()
                                 .containerRelativeFrame(.horizontal)
                             }
                         }
@@ -82,6 +75,7 @@ struct MobileReleaseCalendar: View {
                     agenda
                 }
                 // The list opens on what comes next, the releases already out above it.
+                .onChange(of: entries) { index = ReleaseCalendar.Index(entries: entries, today: today) }
                 .onChange(of: month, initial: true) {
                     selected = nil
                     let opening = ReleaseCalendar.openingDay(of: month, among: days, today: today)
@@ -166,10 +160,11 @@ struct MobileReleaseCalendar: View {
         if days.isEmpty {
             emptyMonth
         } else {
+            let watched = library.watchedReleaseIDs()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Theme.Spacing.l) {
                     ForEach(days, id: \.self) { day in
-                        DaySection(day: day, entries: byDay[day] ?? [], today: today) { entry in
+                        DaySection(day: day, entries: index.byDay[day] ?? [], today: today, watched: watched) { entry in
                             dismiss()
                             if case .episode(let season, _, _) = entry.kind {
                                 openTitle?(entry.title, season: season)
@@ -218,7 +213,7 @@ struct MobileReleaseCalendar: View {
 // MARK: - The month
 
 /// The month as an index: every day's number, a dot under those with a release. Only those respond to a tap.
-private struct MonthGrid: View {
+private struct MonthGrid: View, Equatable {
     let month: Date
     let today: Date
     let selected: Date?
@@ -226,6 +221,16 @@ private struct MonthGrid: View {
     let onSelect: (Date) -> Void
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
+
+    /// A page draws again only when something on it changed: the selection in another month leaves it alone.
+    static func == (lhs: MonthGrid, rhs: MonthGrid) -> Bool {
+        lhs.month == rhs.month && lhs.today == rhs.today && lhs.selectedHere == rhs.selectedHere
+            && lhs.releaseDays == rhs.releaseDays
+    }
+
+    private var selectedHere: Date? {
+        selected.flatMap { Calendar.utc.isDate($0, equalTo: month, toGranularity: .month) ? $0 : nil }
+    }
 
     var body: some View {
         LazyVGrid(columns: columns, spacing: 0) {
@@ -310,6 +315,7 @@ private struct DaySection: View {
     let day: Date
     let entries: [CalendarEntry]
     let today: Date
+    let watched: Set<String>
     let onOpen: (CalendarEntry) -> Void
 
     /// « Aujourd'hui », « Demain », « Hier », else « Dimanche 6 décembre »: the year is already in the month's title.
@@ -325,7 +331,7 @@ private struct DaySection: View {
                 .foregroundStyle(day == today ? Theme.Palette.accent : Theme.Palette.textSecondary)
                 .accessibilityAddTraits(.isHeader)
             ForEach(entries) { entry in
-                Button { onOpen(entry) } label: { ReleaseRow(entry: entry) }
+                Button { onOpen(entry) } label: { ReleaseRow(entry: entry, isWatched: watched.contains(entry.id)) }
                     .buttonStyle(ReleaseRowStyle())
             }
         }
@@ -335,7 +341,7 @@ private struct DaySection: View {
 /// One release: its picture, its name, and the episode or « Sortie du film ».
 private struct ReleaseRow: View {
     let entry: CalendarEntry
-    @Environment(LibraryStore.self) private var library
+    let isWatched: Bool
 
     var body: some View {
         HStack(spacing: Theme.Spacing.s) {
@@ -345,7 +351,7 @@ private struct ReleaseRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 // A hairline in pure white: the picture keeps an edge on the dark canvas, without a tint.
                 .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1) }
-                .overlay { if library.isWatched(entry) { WatchedMark() } }
+                .overlay { if isWatched { WatchedMark() } }
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title.name)
                     .font(.body.weight(.semibold))

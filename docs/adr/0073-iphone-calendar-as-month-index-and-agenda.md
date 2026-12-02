@@ -32,6 +32,12 @@ sheet) for a handful of releases a month, most cells empty, and nothing readable
   A watched episode or film wears the white check over its picture, the same mark as the series' episode list
   (`WatchedMark`). `LibraryStore.isWatched(_: CalendarEntry)` matches an episode by title, season and number, because
   its progress id depends on the add-on that played it.
+- **Paging stays inside a frame**: the releases are grouped once into `ReleaseCalendar.Index` when they change, not
+  on every read. Measured on three long series (2,100 episodes, `CalendarPerformanceTests`, optimised build): the data
+  work of one body went from 12 ms (over the 8.3 ms of a 120 Hz frame, so every page turn dropped frames) to 3 µs;
+  the index costs 3 ms once. Month pages are `Equatable`, so selecting a day redraws only its month, and the watched
+  releases are one set read per body instead of a scan of the history per row. The Apple TV calendar, which
+  regrouped the releases for each of its 42 days on every focus move, reads the same index.
 - **An empty month is not a dead end**: it says so and offers « Prochaine sortie ».
 - **A release opens its page**; an episode opens the series on its season (`OpenTitleAction` takes a season).
 - **Search « Voir tout » pages lose their emblem** (the magnifier in a box on Apple TV): a search has no brand to show.

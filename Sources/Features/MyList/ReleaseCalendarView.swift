@@ -25,20 +25,24 @@ struct ReleaseCalendarView: View {
     @FocusState private var titleFocused: Bool
     @AppStorage(StorageKey.calendarRingHints) private var ringHints = 0
     @State private var showsRingHint = false
+    /// The releases grouped by day, rebuilt only when they change: every focus move redraws the month, and grouping
+    /// them again for each of its days cost far more than a frame (ADR 0073).
+    @State private var index: ReleaseCalendar.Index
 
     init(entries: [CalendarEntry], today: Date = ReleaseCalendar.day(of: Date()), onOpen: @escaping (CalendarEntry) -> Void) {
         self.entries = entries
         self.onOpen = onOpen
         _today = State(initialValue: today)
         _month = State(initialValue: ReleaseCalendar.monthStart(of: today))
+        _index = State(initialValue: ReleaseCalendar.Index(entries: entries, today: today))
     }
 
     /// Lifts a focused day without covering the gap to its neighbours.
     static let dayFocusScale: CGFloat = 1.04
 
-    private var airing: [Date: [CalendarEntry]] { ReleaseCalendar.byDay(entries) }
+    private var airing: [Date: [CalendarEntry]] { index.byDay }
     private var shown: [CalendarEntry] { shownDay.flatMap { airing[$0] } ?? [] }
-    private var nextRelease: Date? { airing.keys.filter { $0 >= today }.min() }
+    private var nextRelease: Date? { index.nextRelease(from: today) }
     private var isOnThisMonth: Bool { Calendar.utc.isDate(month, equalTo: today, toGranularity: .month) }
 
     var body: some View {
@@ -74,6 +78,7 @@ struct ReleaseCalendarView: View {
             // The ring took the clickpad's only touch callback: give it back to the cards' tilt.
             RemoteTiltModel.shared.start()
         }
+        .onChange(of: entries) { index = ReleaseCalendar.Index(entries: entries, today: today) }
         .onChange(of: month) {
             shownDay = firstDayOfMonth
             if !isSpinning { focusedDay = firstDayOfMonth }
