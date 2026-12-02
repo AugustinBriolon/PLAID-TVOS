@@ -15,8 +15,9 @@ struct MobileReleaseCalendar: View {
     /// value (today's week) is where the list opens, with no scroll to a row that is not laid out yet.
     @State private var scrolledWeek: Date?
     @State private var topWeek: Date
-    /// The day tapped: its releases show as cards under the weeks, the month stays in view.
+    /// The day tapped, highlighted in the weeks; `detail` is the one whose releases show in the half-height sheet.
     @State private var selected: Date?
+    @State private var detail: Date?
     private let today: Date
 
     init(entries: [CalendarEntry], isLoading: Bool, missingCount: Int = 0, today: Date = ReleaseCalendar.day(of: Date())) {
@@ -59,6 +60,16 @@ struct MobileReleaseCalendar: View {
             .toolbar { toolbar }
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
             .sensoryFeedback(.selection, trigger: selected)
+            // A day's releases in a half-height drawer: drag it down, tap outside or « Fermer » to get the month back.
+            .sheet(item: $detail) { day in
+                DayDetail(day: day, entries: byDay[day] ?? []) { item in
+                    detail = nil
+                    dismiss()
+                    openTitle?(item)
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
         }
         .presentationDragIndicator(.visible)
     }
@@ -109,20 +120,10 @@ struct MobileReleaseCalendar: View {
         .accessibilityHidden(true)
     }
 
-    /// The selected day's cards, with « Aujourd'hui » above them, bottom right, in glass.
+    /// « Aujourd'hui », bottom right, in glass.
     private var bottomBar: some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            todayButton
-            if let day = selected, let items = byDay[day], !items.isEmpty {
-                DayCards(day: day, entries: items) { item in
-                    dismiss()
-                    openTitle?(item)
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: selected)
+        todayButton
+            .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     /// Back to this week from wherever the scroll went.
@@ -147,8 +148,8 @@ struct MobileReleaseCalendar: View {
             LazyVStack(spacing: 0) {
                 ForEach(weeks, id: \.self) { week in
                     WeekRow(week: week, today: today, byDay: byDay, selected: selected) { day in
-                        // Tapping the selected day again puts the cards away.
-                        selected = selected == day ? nil : day
+                        selected = day
+                        if byDay[day]?.isEmpty == false { detail = day }
                     }
                     .id(week)
                 }
@@ -273,50 +274,52 @@ private struct DayCell: View {
 
 // MARK: - One day
 
-/// The selected day's releases under the weeks: a card per title, side by side, each opening its page.
-private struct DayCards: View {
+/// One day's releases in the drawer: a card per title, each opening its page.
+private struct DayDetail: View {
     let day: Date
     let entries: [CalendarEntry]
     let onOpen: (MediaItem) -> Void
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            Text(ReleaseCalendar.fullDayWithoutYear(day))
-                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.Palette.textSecondary)
-                .padding(.horizontal, Theme.Spacing.m)
-                .accessibilityAddTraits(.isHeader)
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: Theme.Spacing.s) {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(spacing: Theme.Spacing.s) {
                     ForEach(entries) { entry in
                         Button { onOpen(entry.title) } label: { DayCard(entry: entry) }
                             .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, Theme.Spacing.m)
+                .padding(Theme.Spacing.m)
             }
-            .scrollIndicators(.hidden)
-            // A horizontal scroll view takes all the height it is offered: the cards' own.
-            .frame(height: DayCard.height)
+            .navigationTitle(ReleaseCalendar.fullDayWithoutYear(day))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Fermer", systemImage: "xmark") { dismiss() }
+                        .labelStyle(.iconOnly)
+                }
+            }
         }
-        .padding(.vertical, Theme.Spacing.s)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial)
     }
 }
 
 private struct DayCard: View {
-    static let height: CGFloat = 135
-
     let entry: CalendarEntry
 
     var body: some View {
-        RemoteImage(url: entry.title.backgroundURL ?? entry.title.posterURL, maxPixel: 720,
-                    placeholderSymbol: entry.isEpisode ? "tv" : "film")
-            .frame(width: 240, height: Self.height)
+        // The width is the drawer's: the picture fills it (the Color.clear sets the size, the picture never does).
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: 180)
+            .background {
+                RemoteImage(url: entry.title.backgroundURL ?? entry.title.posterURL, maxPixel: 900,
+                            placeholderSymbol: entry.isEpisode ? "tv" : "film")
+            }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.title.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(entry.detail).font(.caption).lineLimit(1).opacity(0.8)
+                    Text(entry.title.name).font(.headline).lineLimit(1)
+                    Text(entry.detail).font(.subheadline).lineLimit(1).opacity(0.8)
                 }
                 .foregroundStyle(Color.white)
                 .padding(Theme.Spacing.s)

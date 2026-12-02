@@ -10,15 +10,29 @@ struct MobileRootView: View {
     @Environment(CloudSyncEngine.self) private var syncEngine
 
     @State private var showsProfiles = false
+    @State private var selectedTab: AppTab = .home
+    /// Raised each time the Recherche tab is chosen: the search field takes focus and the keyboard opens.
+    @State private var searchRequest = 0
+
+    /// Choosing Recherche raises the search request, so the keyboard opens (a re-tap too, where the platform sends it).
+    private var tabSelection: Binding<AppTab> {
+        Binding(
+            get: { selectedTab },
+            set: { newValue in
+                if newValue == .search { searchRequest += 1 }
+                selectedTab = newValue
+            }
+        )
+    }
 
     var body: some View {
         @Bindable var playback = playback
-        TabView {
+        TabView(selection: tabSelection) {
             tab(.home) { MobileHomeView(scope: nil) }
             tab(.movies) { MobileHomeView(scope: .movie) }
             tab(.series) { MobileHomeView(scope: .series) }
             tab(.myList) { MobileMyListView() }
-            tab(.search) { MobileSearchView() }
+            tab(.search) { MobileSearchView(focusRequest: searchRequest) }
         }
         // The player opens at once and searches for a source inside itself.
         .fullScreenCover(isPresented: Binding(
@@ -110,8 +124,8 @@ struct MobileRootView: View {
         }
     }
 
-    private func tab(_ destination: AppTab, @ViewBuilder content: @escaping () -> some View) -> some TabContent<Never> {
-        Tab(destination.title, systemImage: destination.symbol) { MobileStack(content: content) }
+    private func tab(_ destination: AppTab, @ViewBuilder content: @escaping () -> some View) -> some TabContent<AppTab> {
+        Tab(destination.title, systemImage: destination.symbol, value: destination) { MobileStack(content: content) }
     }
 }
 
@@ -300,7 +314,10 @@ private struct MobileUpcomingCard: View {
 }
 
 struct MobileSearchView: View {
+    /// Raised by the tab bar when Recherche is chosen (0 until then).
+    let focusRequest: Int
     @State private var model = SearchViewModel()
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         ScrollView {
@@ -336,6 +353,11 @@ struct MobileSearchView: View {
             }
         }
         .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Films, séries, acteurs, studios")
+        .searchFocused($searchFocused)
+        // Choosing the tab opens the search: `initial` covers a view built after the tap (tabs are made on first use).
+        .onChange(of: focusRequest, initial: true) { _, request in
+            if request > 0 { searchFocused = true }
+        }
         .navigationTitle(AppTab.search.title)
         .task { await model.loadSuggestions() }
     }
