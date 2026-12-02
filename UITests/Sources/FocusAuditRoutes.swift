@@ -7,6 +7,8 @@ final class FocusAuditRoutes: XCTestCase {
     private let remote = XCUIRemote.shared
     private var route = ""
     private var step = 0
+    /// Off while walking a page for reachability: explaining each edge reads every control, seconds per press.
+    private var explainsEdges = true
 
     private struct Focus: Equatable {
         let label: String
@@ -488,6 +490,82 @@ final class FocusAuditRoutes: XCTestCase {
         sleep(1)
     }
 
+    /// Owner report (2026-12-03): with one source, « Actualiser » could not be reached. Every control of the picker
+    /// must be, whatever the number of sources.
+    func testRoute20SourcePickerReachesEverything() {
+        for (fixture, name) in [("one", "une"), ("few", "quelques"), ("worst", "beaucoup")] {
+            launch(nil, route: "sources-\(name)", extra: ["-plaidDebugTitle", "movie:tt1254207", "-plaidDebugSources", fixture])
+            sleep(8)
+            auditReachability()
+        }
+    }
+
+    /// Every page a viewer stays on: nothing on screen may be out of the remote's reach.
+    func testRoute21EveryControlIsReachable() {
+        let pages: [(tab: String?, route: String, extra: [String])] = [
+            ("home", "accueil-atteignable", []),
+            (nil, "fiche-atteignable", ["-plaidDebugTitle", "movie:tt1254207"]),
+            (nil, "serie-atteignable", ["-plaidDebugTitle", "series:tt0903747"]),
+            ("myList", "ma-liste-atteignable", ["-plaidDebugFollow", Self.airingSeries]),
+            ("myList", "calendrier-atteignable", ["-plaidDebugFollow", Self.airingSeries, "-plaidDebugCalendar", "YES"]),
+            ("settings", "reglages-atteignable", []),
+        ]
+        for page in pages {
+            launch(page.tab, route: page.route, extra: page.extra)
+            sleep(6)
+            auditReachability()
+        }
+    }
+
+    // MARK: - Reachability
+
+    /// Walks the page as a viewer would, twice: every row to its ends then the next row, then every column to its ends
+    /// then the next column. Fails for each enabled control on screen at the start that the focus never reached
+    /// (`UNREACHABLE`). The rail is left out: route 9 covers it.
+    /// shortcut: a control reachable only through an unusual path (left, up, left) can be reported; a true search of the
+    /// focus graph would need a relaunch per branch, too slow to run.
+    private func auditReachability(maxLines: Int = 12, maxRun: Int = 12) {
+        let targets = controlsOnScreen()
+        var reached = Set<String>()
+        func note() { if let label = focus()?.label, !label.isEmpty { reached.insert(label) } }
+        /// To the end of a line and back, then one step across; again until the page ends, in both directions.
+        func walk(along: [XCUIRemote.Button], across: [XCUIRemote.Button]) {
+            for step in across {
+                for _ in 0..<maxLines {
+                    for direction in along {
+                        for _ in 0..<maxRun {
+                            guard press(direction) else { break }
+                            note()
+                        }
+                    }
+                    guard press(step) else { break }
+                    note()
+                }
+            }
+        }
+        note()
+        explainsEdges = false
+        walk(along: [.right, .left], across: [.down, .up])
+        walk(along: [.down, .up], across: [.right, .left])
+        explainsEdges = true
+        let missed = targets.subtracting(reached).sorted()
+        for label in missed { log("UNREACHABLE", label) }
+        if !missed.isEmpty { shot("\(route)-inatteignable") }
+        XCTAssertTrue(missed.isEmpty, "\(route): out of the remote's reach: \(missed.joined(separator: ", "))")
+    }
+
+    /// Labels of the enabled buttons and fields wholly on screen and on top (not under a cover), outside the rail.
+    private func controlsOnScreen() -> Set<String> {
+        let screen = app.windows.firstMatch.frame
+        let elements = app.buttons.allElementsBoundByIndex + app.textFields.allElementsBoundByIndex
+        return Set(elements.compactMap { element in
+            guard element.exists, element.isEnabled, element.isHittable, !element.label.isEmpty else { return nil }
+            let frame = element.frame
+            guard !frame.isEmpty, screen.contains(frame), frame.maxX > Self.railWidth else { return nil }
+            return element.label
+        })
+    }
+
     // MARK: - Remote
 
     private func launch(_ tab: String?, route: String, extra: [String] = []) {
@@ -504,7 +582,9 @@ final class FocusAuditRoutes: XCTestCase {
         for _ in 0..<count { press(button) }
     }
 
-    private func press(_ button: XCUIRemote.Button) {
+    /// Whether the focus moved.
+    @discardableResult
+    private func press(_ button: XCUIRemote.Button) -> Bool {
         let before = focus()
         remote.press(button)
         usleep(700_000)
@@ -513,7 +593,14 @@ final class FocusAuditRoutes: XCTestCase {
         let name = Self.name(button)
         if before == after, let from = before {
             // The system keyboard is one element: moves between its keys are invisible from here.
-            guard from.label != "Clavier" else { return log("KEYBOARD", "\(step) \(name) inside the keyboard") }
+            guard from.label != "Clavier" else {
+                log("KEYBOARD", "\(step) \(name) inside the keyboard")
+                return false
+            }
+            guard explainsEdges else {
+                log("EDGE", "\(step) \(name) from \(from.text)")
+                return false
+            }
             let targets = candidates(from: from, toward: button)
             if let aligned = targets.first(where: \.aligned) {
                 log("TRAP", "\(step) \(name) from \(from.text) although \(aligned.text) is straight that way")
@@ -524,8 +611,10 @@ final class FocusAuditRoutes: XCTestCase {
             } else {
                 log("EDGE", "\(step) \(name) from \(from.text)")
             }
+            return false
         } else {
             log("MOVE", "\(step) \(name) \(before?.text ?? "-") -> \(after?.text ?? "-")")
+            return before != after
         }
     }
 
@@ -552,7 +641,8 @@ final class FocusAuditRoutes: XCTestCase {
         let origin = from.frame
         return elements.compactMap { element in
             // The screen can change between the query and the read (a panel closing): skip what is gone.
-            guard element.exists, element.isEnabled else { return nil }
+            // Not hittable: under a cover, so not where a move can land.
+            guard element.exists, element.isEnabled, element.isHittable else { return nil }
             let frame = element.frame
             guard !frame.isEmpty, screen.contains(frame), frame != origin, frame.maxX > Self.railWidth else { return nil }
             let overlapsColumn = frame.maxX > origin.minX && frame.minX < origin.maxX

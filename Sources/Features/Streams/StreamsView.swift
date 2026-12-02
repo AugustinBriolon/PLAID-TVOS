@@ -37,12 +37,18 @@ struct StreamsView: View {
         GeometryReader { area in
             let layout = SourcePickerLayout(available: area.size.width)
             HStack(alignment: .top, spacing: layout.gap) {
+                // Each column is a focus section as tall as the screen: « left » from any source reaches the sidebar
+                // even when nothing in it faces the source (one source at the top, « Actualiser » at the bottom).
                 sidebar
                     .frame(width: layout.sidebarWidth, height: area.size.height, alignment: .topLeading)
+                    .focusSection()
                 content
                     .frame(width: layout.listWidth, height: area.size.height, alignment: .top)
+                    .focusSection()
             }
             .frame(width: area.size.width, height: area.size.height, alignment: .topLeading)
+            // The page opens on the best source, not on the first filter of the sidebar.
+            .defaultFocus($focusedRowID, model.visibleRows.first?.id)
         }
         .background { background }
         .task { await model.load(type: type, videoID: videoID, extensions: extensions.activeURLs) }
@@ -175,7 +181,6 @@ struct StreamsView: View {
                 .padding(.horizontal, Theme.Spacing.s)
             }
             .scrollClipDisabled()
-            .defaultFocus($focusedRowID, model.visibleRows.first?.id)
         }
     }
 
