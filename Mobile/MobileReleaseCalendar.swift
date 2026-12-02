@@ -301,25 +301,3 @@ private struct DayDetail: View {
         }
     }
 }
-
-/// The calendar button at the trailing end of the « Prochains épisodes » title: thin Liquid Glass from iOS 26.
-struct MobileCalendarButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Theme.Spacing.xxs) {
-                Image(systemName: "calendar")
-                Image(systemName: "arrow.right")
-            }
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, Theme.Spacing.s)
-            .frame(minHeight: 44)
-            .contentShape(Capsule())
-        }
-        .modifier(CalendarGlass())
-        .foregroundStyle(Theme.Palette.textPrimary)
-        .accessibilityLabel("Calendrier des sorties")
-        .accessibilityHint("Ouvre le calendrier de votre liste")
-    }
-}

@@ -84,57 +84,70 @@ struct MyListView: View {
         }
     }
 
+    /// The page's title row is always here, empty list or not: the calendar must stay reachable with nothing to show.
     @ViewBuilder
     private var list: some View {
-        Group {
-            if library.myList.isEmpty {
-                StateView(kind: .empty(
-                    symbol: AppTab.myList.symbol,
-                    title: "Votre liste est vide",
-                    message: "Ajoutez des films et des séries avec le bouton « Ma liste » pour les retrouver ici."
-                ))
-            } else {
-                ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                        Text("Ma liste")
-                            .font(Theme.Typography.pageTitle).tracking(Theme.Typography.displayTracking)
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Group {
+                if library.myList.isEmpty {
+                    StateView(kind: .empty(
+                        symbol: AppTab.myList.symbol,
+                        title: "Votre liste est vide",
+                        message: "Ajoutez des films et des séries avec le bouton « Ma liste » pour les retrouver ici."
+                    ))
+                } else {
+                    ScrollView(.vertical) {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                            if !upcomingEpisodes.isEmpty {
+                                ShelfRow("Prochains épisodes", items: upcomingEpisodes) { entry in
+                                    NavigationLink(value: entry.title) { UpcomingEpisodeCard(entry: entry) }
+                                        .buttonStyle(CardFocusStyle(onFocus: { backdrop.focus(entry.title) }))
+                                }
+                            }
+                            LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Spacing.xl) {
+                                ForEach(library.myList) { item in
+                                    NavigationLink(value: item) { PosterCard(item: item) }
+                                        .buttonStyle(CardFocusStyle(onFocus: {
+                                            backdrop.focus(item)
+                                            lastFocusedItemID = item.id
+                                            if focusRestoreTarget == item.id {
+                                                focusRestoreTarget = nil
+                                                focusRestoreTask?.cancel()
+                                            }
+                                        }))
+                                        .focused($focusedItemID, equals: item.id)
+                                        .contextMenu {
+                                            Button("Retirer de Ma liste", systemImage: "xmark.circle", role: .destructive) {
+                                                removeFromMyList(item)
+                                            }
+                                        }
+                                }
+                            }
                             .padding(.horizontal, Theme.Spacing.gutter)
-                        if !upcomingEpisodes.isEmpty {
-                            ShelfRow("Prochains épisodes", items: upcomingEpisodes, accessory: {
-                                CalendarButton { showsCalendar = true }
-                            }) { entry in
-                                NavigationLink(value: entry.title) { UpcomingEpisodeCard(entry: entry) }
-                                    .buttonStyle(CardFocusStyle(onFocus: { backdrop.focus(entry.title) }))
-                            }
+                            .focusSection()
                         }
-                        LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Spacing.xl) {
-                            ForEach(library.myList) { item in
-                                NavigationLink(value: item) { PosterCard(item: item) }
-                                    .buttonStyle(CardFocusStyle(onFocus: {
-                                        backdrop.focus(item)
-                                        lastFocusedItemID = item.id
-                                        if focusRestoreTarget == item.id {
-                                            focusRestoreTarget = nil
-                                            focusRestoreTask?.cancel()
-                                        }
-                                    }))
-                                    .focused($focusedItemID, equals: item.id)
-                                    .contextMenu {
-                                        Button("Retirer de Ma liste", systemImage: "xmark.circle", role: .destructive) {
-                                            removeFromMyList(item)
-                                        }
-                                    }
-                            }
-                        }
-                        .padding(.horizontal, Theme.Spacing.gutter)
-                        .focusSection()
+                        .padding(.vertical, Theme.Spacing.l)
                     }
-                    .padding(.vertical, Theme.Spacing.l)
+                    .scrollIndicators(.hidden)
                 }
-                .scrollIndicators(.hidden)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// « Ma liste » and the calendar at its far right. A full-width focus section: « up » from any card reaches the icon.
+    private var header: some View {
+        HStack(alignment: .center) {
+            Text("Ma liste")
+                .font(Theme.Typography.pageTitle).tracking(Theme.Typography.displayTracking)
+            Spacer(minLength: Theme.Spacing.l)
+            CalendarButton { showsCalendar = true }
+        }
+        .padding(.horizontal, Theme.Spacing.gutter)
+        .padding(.top, Theme.Spacing.l)
+        .focusSection()
     }
 
     /// Everything in Ma liste, and the series in progress: what the calendar follows.

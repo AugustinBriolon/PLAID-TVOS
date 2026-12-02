@@ -231,12 +231,8 @@ struct MobileMyListView: View {
         ScrollView {
             if !upcoming.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                    HStack {
-                        Text("Prochains épisodes").font(.title3.weight(.bold))
-                        Spacer(minLength: Theme.Spacing.s)
-                        MobileCalendarButton { showsCalendar = true }
-                    }
-                    .padding(.horizontal, Theme.Spacing.m)
+                    Text("Prochains épisodes").font(.title3.weight(.bold))
+                        .padding(.horizontal, Theme.Spacing.m)
                     ScrollView(.horizontal) {
                         LazyHStack(spacing: Theme.Spacing.s) {
                             ForEach(upcoming) { entry in
@@ -270,6 +266,14 @@ struct MobileMyListView: View {
             }
         }
         .navigationTitle(AppTab.myList.title)
+        // Always here, empty list or not: the calendar is the page's own tool, not a row's accessory.
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showsCalendar = true } label: { Image(systemName: "calendar") }
+                    .accessibilityLabel("Calendrier des sorties")
+                    .accessibilityHint("Ouvre le calendrier de votre liste")
+            }
+        }
     }
 }
 

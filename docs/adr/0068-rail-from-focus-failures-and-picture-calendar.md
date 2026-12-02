@@ -35,6 +35,11 @@ Accepted. Amends [ADR 0010](0010-custom-icon-rail-navigation.md) (rail entry and
   release of the month (`ReleaseCalendar.openingDay`). **iPhone:** the day's picture replaces the coloured dots, and
   the day sheet shows each release's backdrop and kind.
 - **Saga order:** picking an order focuses its first title with retries, as the rebuilt row did not exist yet.
+- **The calendar is always reachable (2026-12-02).** It is an icon at the far right of the « Ma liste » title row on
+  Apple TV and in the navigation bar on iPhone, shown with an empty list or no upcoming episode. It used to sit on the
+  « Prochains épisodes » row, which only exists when an episode is announced.
+- **Réglages: « left » always returns to the sections list.** The list is a full-height focus section: from a setting
+  lower than its last entry nothing lay to the left at that height, so « left » did nothing (or opened the rail).
 
 ## Measured on the Apple TV 4K simulator (tvOS 27.2), 2026-12-01
 
@@ -44,6 +49,7 @@ Accepted. Amends [ADR 0010](0010-custom-icon-rail-navigation.md) (rail entry and
 | Ma liste, 10 × « down » from the rail's Ma liste icon | leaves the rail at the last icon, walks the page | stays on the last icon |
 | Ma liste, 10 × « up » in the rail | leaves the rail (from a page card) | stays on Accueil |
 | Saga Star Wars, pick « Ordre de l'histoire » | focus back on « Ordre de sortie » | first title of the story order |
+| Réglages, « left » from the pane's rows, 5 sections × 8 rows (route 16) | refused from the Extensions rows (below the list's last entry) | returns to the list every time |
 | Full audit routes 1, 2, 3, 5, 9, 10, 11, 13 | — | no trap |
 
 ## Consequences
