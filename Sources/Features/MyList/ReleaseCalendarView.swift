@@ -65,7 +65,7 @@ struct ReleaseCalendarView: View {
         .onAppear {
             shownDay = firstDayOfMonth
             ring = RemoteRingInput { spin($0) }
-            showsRingHint = ringHints < 3
+            showsRingHint = ringHints < 3 && RemoteRingInput.isAvailable
             ringHints += 1
         }
         .onDisappear {
@@ -88,11 +88,19 @@ struct ReleaseCalendarView: View {
     private var header: some View {
         HStack(spacing: Theme.Spacing.s) {
             // Holds the focus while the ring turns: everything else is disabled, so a swipe cannot wander the grid.
-            Text(ReleaseCalendar.monthTitle(month))
-                .font(Theme.Typography.pageTitle).tracking(Theme.Typography.displayTracking)
-                .foregroundStyle(isSpinning ? Theme.Palette.accent : Theme.Palette.textPrimary)
-                .focusable(isSpinning)
-                .focused($titleFocused)
+            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                Text(ReleaseCalendar.monthTitle(month))
+                    .font(Theme.Typography.pageTitle).tracking(Theme.Typography.displayTracking)
+                    .foregroundStyle(isSpinning ? Theme.Palette.accent : Theme.Palette.textPrimary)
+                    .focusable(isSpinning)
+                    .focused($titleFocused)
+                if showsRingHint {
+                    // Readable from the couch, and next to what it changes.
+                    Label("Faites un cercle sur le pavé pour changer de mois", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+                        .font(Theme.Typography.body)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                }
+            }
             Spacer(minLength: 0)
             Group {
                 if !isOnThisMonth {
@@ -151,6 +159,9 @@ struct ReleaseCalendarView: View {
     private func spin(_ radians: Double) {
         let steps = stepper.add(radians)
         guard steps != 0 else { return }
+        // Found it: the hint has done its job.
+        showsRingHint = false
+        ringHints = 3
         if !isSpinning {
             isSpinning = true
             titleFocused = true
@@ -230,11 +241,6 @@ struct ReleaseCalendarView: View {
                 emptyAgenda
             }
             Spacer(minLength: 0)
-            if showsRingHint {
-                Label("Faites un cercle sur le pavé pour changer de mois", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
-                    .font(Theme.Typography.caption)
-                    .foregroundStyle(Theme.Palette.textTertiary)
-            }
         }
         .padding(.top, Theme.Spacing.xl)
         .disabled(isSpinning)

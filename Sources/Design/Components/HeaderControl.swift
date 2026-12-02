@@ -64,35 +64,38 @@ extension View {
     }
 }
 
-/// A search field in the title row's own capsule: a magnifier, the text, and « × » inside it when there is some.
-/// Clicking opens the system keyboard.
+/// A search in the title row: the same capsule as its neighbours, showing the text searched (or what to search for).
+/// Clicking opens the system's text prompt and its keyboard: a button and an alert, not a text field dressed up as one,
+/// so focus, VoiceOver and the keyboard are the platform's own (ADR 0071).
 struct HeaderSearchField: View {
     @Binding var text: String
     let prompt: String
     var width: CGFloat = 480
-    @FocusState private var isFocused: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isEditing = false
+    @State private var draft = ""
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.xs) {
-            Image(systemName: "magnifyingglass")
-            Text(text.isEmpty ? prompt : text)
-                .lineLimit(1)
-                .opacity(text.isEmpty ? 0.6 : 1)
-            Spacer(minLength: 0)
+        Button {
+            draft = text
+            isEditing = true
+        } label: {
+            HStack(spacing: Theme.Spacing.xs) {
+                Image(systemName: "magnifyingglass")
+                Text(text.isEmpty ? prompt : text)
+                    .lineLimit(1)
+                    .opacity(text.isEmpty ? 0.6 : 1)
+                Spacer(minLength: 0)
+            }
+            .headerControl()
+            .frame(width: width)
         }
-        .foregroundStyle(isFocused ? Color.black : Theme.Palette.textPrimary)
-        .headerControl()
-        .frame(width: width)
-        .headerSurface(isFocused: isFocused)
-        // The system field draws its own dark platter inside the capsule: kept for focus and the keyboard, not shown.
-        .overlay {
-            TextField(prompt, text: $text)
-                .focused($isFocused)
-                .opacity(0.02)
-                .accessibilityLabel(prompt)
+        .buttonStyle(HeaderControlStyle())
+        .accessibilityLabel(prompt)
+        .accessibilityValue(text)
+        .alert(prompt, isPresented: $isEditing) {
+            TextField(prompt, text: $draft)
+            Button("Rechercher") { text = draft.trimmingCharacters(in: .whitespaces) }
+            Button("Annuler", role: .cancel) {}
         }
-        .scaleEffect(Theme.Motion.scale(focused: isFocused, pressed: false, focusScale: 1.06, reduceMotion: reduceMotion))
-        .animation(Theme.Motion.focus, value: isFocused)
     }
 }

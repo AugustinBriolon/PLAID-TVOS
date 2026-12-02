@@ -401,6 +401,48 @@ final class FocusAuditRoutes: XCTestCase {
         }
     }
 
+    /// Ma liste, « Rechercher dans Ma liste » (ADR 0071): a real button, right of « Calendrier », that opens the system's
+    /// text prompt. The prompt is cancelled: nothing is searched or saved.
+    func testRoute17MyListSearchPrompt() {
+        launch("myList", route: "ma-liste-recherche")
+        sleep(6)
+        let search = "Rechercher dans Ma liste"
+        var presses = 0
+        while focus()?.label != search, presses < 10 {
+            if focus()?.label == "Calendrier des sorties" { press(.right) } else { press(.up) }
+            presses += 1
+        }
+        XCTAssertEqual(focus()?.label, search, "the search button never took focus in the title row")
+        remote.press(.select)
+        sleep(3)
+        shot("ma-liste-recherche-saisie")
+        XCTAssertTrue(app.alerts.firstMatch.exists || app.textFields.firstMatch.exists, "the search prompt did not open")
+        remote.press(.menu)
+        sleep(2)
+        XCTAssertEqual(focus()?.label, search, "cancelling the prompt did not give the focus back to the button")
+    }
+
+    /// A misspelt search (ADR 0069): « down » from the keyboard must land on a filter, not on the correction.
+    func testRoute18CorrectionKeepsTheFocusPath() {
+        launch("search", route: "correction", extra: ["-plaidDebugSearch", "Hunnger Game"])
+        sleep(20)
+        shot("correction")
+        let pills = ["Tout", "Films", "Séries", "Personnes"]
+        var presses = 0
+        while !pills.contains(focus()?.label ?? ""), presses < 4 {
+            press(.down)
+            presses += 1
+        }
+        // The keyboard has two rows: one « down » inside it, the next onto the filter under the focused key.
+        XCTAssertLessThanOrEqual(presses, 2, "« down » from the keyboard needed more than two presses to reach a filter")
+        XCTAssertTrue(pills.contains(focus()?.label ?? ""), "no filter took focus below the keyboard (focus: \(focus()?.text ?? "-"))")
+        // The way back to the typed text is the last chip of the filter row.
+        sweep(.right, 5)
+        XCTAssertEqual(focus()?.label, "Rechercher « Hunnger Game »")
+        press(.down)
+        shot("correction-resultats")
+    }
+
     // MARK: - Editor (never saved)
 
     private func openEditorIfSafe() {

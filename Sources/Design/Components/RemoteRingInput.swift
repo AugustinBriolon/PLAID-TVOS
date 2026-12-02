@@ -26,6 +26,15 @@ final class RemoteRingInput {
         connectObserver = nil
     }
 
+    /// A remote with a clickpad is connected (the simulator has none: the hint is shown there to be seen).
+    static var isAvailable: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        GCController.controllers().contains { $0.microGamepad != nil }
+        #endif
+    }
+
     var isRotating: Bool { Date().timeIntervalSince(lastRotationAt) < 0.35 }
 
     private func attach(_ controller: GCController) {

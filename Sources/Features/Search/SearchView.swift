@@ -75,18 +75,13 @@ struct SearchView: View {
         }
     }
 
-    /// A misspelt query was searched as the name it most likely meant (ADR 0069): say so, and offer the text as typed.
+    /// A misspelt query was searched as the name it most likely meant (ADR 0069): said in plain text, out of the focus path.
+    /// The way back to the typed text is a chip at the end of the filter row (« Rechercher « spiederman » »).
     private func correction(_ corrected: String) -> some View {
-        HStack(spacing: Theme.Spacing.m) {
-            (Text("Résultats pour ") + Text("« \(corrected) »").fontWeight(.bold))
-                .font(Theme.Typography.body)
-                .foregroundStyle(Theme.Palette.textPrimary)
-            Button("Rechercher « \(model.trimmedQuery) »") { model.searchAsTyped() }
-                .buttonStyle(ChipButtonStyle(isSelected: false))
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, Theme.Spacing.gutter)
-        .focusSection()
+        (Text("Résultats pour ") + Text("« \(corrected) »").fontWeight(.bold))
+            .font(Theme.Typography.body)
+            .foregroundStyle(Theme.Palette.textPrimary)
+            .padding(.horizontal, Theme.Spacing.gutter)
     }
 
     /// Tout · Films · Séries · Personnes, the chosen one filled (ADR 0046).
@@ -96,6 +91,10 @@ struct SearchView: View {
                 Button(choice.rawValue) { model.filter = choice }
                     .buttonStyle(PillButtonStyle(kind: choice == model.filter ? .primary : .secondary))
                     .accessibilityAddTraits(choice == model.filter ? .isSelected : [])
+            }
+            if model.results.correctedQuery != nil {
+                Button("Rechercher « \(model.trimmedQuery) »") { model.searchAsTyped() }
+                    .buttonStyle(ChipButtonStyle(isSelected: false))
             }
         }
         .padding(.horizontal, Theme.Spacing.gutter)
