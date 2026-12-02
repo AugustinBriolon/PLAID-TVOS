@@ -329,14 +329,13 @@ private struct DaySection: View {
                     .buttonStyle(ReleaseRowStyle())
             }
         }
-        // Already out: still there, quieter.
-        .opacity(day < today ? 0.55 : 1)
     }
 }
 
 /// One release: its picture, its name, and the episode or « Sortie du film ».
 private struct ReleaseRow: View {
     let entry: CalendarEntry
+    @Environment(LibraryStore.self) private var library
 
     var body: some View {
         HStack(spacing: Theme.Spacing.s) {
@@ -346,6 +345,7 @@ private struct ReleaseRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 // A hairline in pure white: the picture keeps an edge on the dark canvas, without a tint.
                 .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1) }
+                .overlay { if library.isWatched(entry) { WatchedMark() } }
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title.name)
                     .font(.body.weight(.semibold))

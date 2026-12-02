@@ -28,6 +28,10 @@ sheet) for a handful of releases a month, most cells empty, and nothing readable
   follows the finger, keeps its momentum, springs back from a short drag, and the arrows turn the same pages. A first
   version slid the grid only once the finger was lifted; the owner asked for the real thing. The list under it fades,
   and the pages are as tall as the month on screen has weeks.
+- **Past releases are not dimmed; watched ones carry a check**: the owner wants last month as readable as this one.
+  A watched episode or film wears the white check over its picture, the same mark as the series' episode list
+  (`WatchedMark`). `LibraryStore.isWatched(_: CalendarEntry)` matches an episode by title, season and number, because
+  its progress id depends on the add-on that played it.
 - **An empty month is not a dead end**: it says so and offers « Prochaine sortie ».
 - **A release opens its page**; an episode opens the series on its season (`OpenTitleAction` takes a season).
 - **Search « Voir tout » pages lose their emblem** (the magnifier in a box on Apple TV): a search has no brand to show.

@@ -460,6 +460,18 @@ private struct MobileMetaLine: View {
     }
 }
 
+/// The check over the picture of a watched episode or film, in the episode list and the calendar.
+struct WatchedMark: View {
+    var body: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .font(.title3)
+            .foregroundStyle(.white)
+            .shadow(radius: 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .accessibilityLabel("Vu")
+    }
+}
+
 private struct MobileEpisodeRow: View {
     let episode: VideoItem
     var progress: PlaybackProgress?
@@ -482,11 +494,7 @@ private struct MobileEpisodeRow: View {
                     MobileProgressTrack(fraction: progress.fraction)
                         .padding(4)
                 } else if isWatched {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(.white)
-                        .shadow(radius: 4)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    WatchedMark()
                 }
             }
             .frame(width: 128, height: 72)

@@ -233,6 +233,20 @@ public final class LibraryStore {
         titleIDs.contains { progressByID[$0].map { $0.video == nil && $0.isFinished } ?? false }
     }
 
+    /// Whether a release in the calendar was watched: the film finished or marked seen, or the episode finished,
+    /// matched by season and number since its id depends on the add-on that played it.
+    public func isWatched(_ entry: CalendarEntry) -> Bool {
+        switch entry.kind {
+        case .movie:
+            return isSeen(anyOf: [entry.title.id])
+        case .episode(let season, let number, _):
+            return progressByID.values.contains {
+                $0.item.id == entry.title.id && $0.isFinished
+                    && $0.video.map { $0.season == season && $0.episodeNumber == number } == true
+            }
+        }
+    }
+
     /// A title seen elsewhere: stored as a finished play of the title, so it syncs, leaves the suggestions and seeds
     /// them like a film watched to the end. Episode marks of a series are left as they are.
     public func markSeen(_ item: MediaItem) {

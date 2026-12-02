@@ -80,6 +80,24 @@ struct LibraryStoreTests {
         #expect(store.allProgress.isEmpty)
     }
 
+    @Test func calendarReleasesKnowWhetherTheyWereWatched() {
+        let store = makeStore()
+        let series = MediaItem(id: "tmdb:1416", name: "Grey's Anatomy", type: .series)
+        let day = Date(timeIntervalSince1970: 0)
+        let seventh = CalendarEntry(title: series, kind: .episode(season: 23, number: 7, name: nil), date: day)
+        let eighth = CalendarEntry(title: series, kind: .episode(season: 23, number: 8, name: nil), date: day)
+        // Played through an add-on: its id is IMDb's, only the season and number match the calendar.
+        store.updateProgress(item: series, video: VideoItem(id: "tt0413573:23:7", season: 23, episode: 7), position: 95, duration: 100)
+        store.updateProgress(item: series, video: VideoItem(id: "tt0413573:23:8", season: 23, episode: 8), position: 10, duration: 100)
+        #expect(store.isWatched(seventh))
+        #expect(!store.isWatched(eighth)) // started, not finished
+        let film = MediaItem(id: "tmdb:603", name: "Matrix", type: .movie)
+        let release = CalendarEntry(title: film, kind: .movie, date: day)
+        #expect(!store.isWatched(release))
+        store.markSeen(film)
+        #expect(store.isWatched(release))
+    }
+
     @Test func playbackChoicesPersistPerProfileAndAreErasedWithIt() {
         let store = makeStore()
         store.rememberPlayback(for: "tt1") { $0.sourceKey = "Film.mkv"; $0.subtitleTitle = "Français" }

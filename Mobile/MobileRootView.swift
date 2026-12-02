@@ -438,9 +438,11 @@ struct MobileSearchView: View {
 
 #if DEBUG
 /// `PLAID_DEBUG_CALENDAR=1` (with `PLAID_DEBUG_FOLLOW`): opens the calendar over whatever tab is showing, to look at it
-/// on a fresh simulator that has no tap tool. Debug builds only.
+/// on a fresh simulator that has no tap tool. `PLAID_DEBUG_WATCHED=tmdb:1416:23:7` marks those episodes watched.
+/// Debug builds only.
 private struct DebugCalendar: ViewModifier {
     @Environment(ProfileStore.self) private var profiles
+    @Environment(LibraryStore.self) private var library
     @State private var calendar = ReleaseCalendarModel()
     @State private var shows = false
 
@@ -450,6 +452,13 @@ private struct DebugCalendar: ViewModifier {
                 guard ProcessInfo.processInfo.environment["PLAID_DEBUG_CALENDAR"] != nil else { return }
                 let ids = (ProcessInfo.processInfo.environment["PLAID_DEBUG_FOLLOW"] ?? "").split(separator: ",")
                 let items = ids.map { MediaItem(id: String($0), name: "", type: $0.hasPrefix("tmdb:157") || $0.hasPrefix("tmdb:2") ? .movie : .series) }
+                for mark in (ProcessInfo.processInfo.environment["PLAID_DEBUG_WATCHED"] ?? "").split(separator: ",") {
+                    let parts = mark.split(separator: ":")
+                    guard parts.count == 4, let season = Int(parts[2]), let number = Int(parts[3]) else { continue }
+                    let series = MediaItem(id: "\(parts[0]):\(parts[1])", name: "", type: .series)
+                    library.updateProgress(item: series, video: VideoItem(id: String(mark), season: season, episode: number),
+                                           position: 1, duration: 1)
+                }
                 await calendar.load(items: items, profileID: profiles.activeID)
                 shows = true
             }
