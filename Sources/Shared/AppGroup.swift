@@ -18,6 +18,8 @@ public enum StorageKey {
     public static let untouchedDefaultProfile = "profiles.untouchedDefault.v1"
     /// Fingerprints of the rows the last sync push sent (ADR 0053).
     public static let pushDelta = "sync.pushDelta.v1"
+    /// How many times the calendar showed its « turn your finger » hint (ADR 0069): three, then never again.
+    public static let calendarRingHints = "calendar.ringHints.v1"
 
     public static func myList(_ profileID: UUID) -> String { "library.\(profileID.uuidString).myList.v1" }
     public static func progress(_ profileID: UUID) -> String { "library.\(profileID.uuidString).progress.v1" }

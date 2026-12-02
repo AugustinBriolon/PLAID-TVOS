@@ -60,6 +60,7 @@ struct SearchView: View {
                 StateView(kind: .error(message) { model.retry() }).frame(height: 500)
             default:
                 if model.hasResults {
+                    if let corrected = model.results.correctedQuery { correction(corrected) }
                     filterPills
                     found
                 } else {
@@ -72,6 +73,20 @@ struct SearchView: View {
                 }
             }
         }
+    }
+
+    /// A misspelt query was searched as the name it most likely meant (ADR 0069): say so, and offer the text as typed.
+    private func correction(_ corrected: String) -> some View {
+        HStack(spacing: Theme.Spacing.m) {
+            (Text("Résultats pour ") + Text("« \(corrected) »").fontWeight(.bold))
+                .font(Theme.Typography.body)
+                .foregroundStyle(Theme.Palette.textPrimary)
+            Button("Rechercher « \(model.trimmedQuery) »") { model.searchAsTyped() }
+                .buttonStyle(ChipButtonStyle(isSelected: false))
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.Spacing.gutter)
+        .focusSection()
     }
 
     /// Tout · Films · Séries · Personnes, the chosen one filled (ADR 0046).

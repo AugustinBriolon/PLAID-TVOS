@@ -9,6 +9,8 @@ struct MyListView: View {
     @State private var calendar = ReleaseCalendarModel()
     @Environment(ProfileStore.self) private var profiles
     @State private var showsCalendar = false
+    /// What « Rechercher dans Ma liste » holds: the grid shows only the titles it names.
+    @State private var filterText = ""
     @FocusState private var focusedItemID: String?
     @State private var lastFocusedItemID: String?
     @State private var pendingNeighborID: String?
@@ -99,14 +101,15 @@ struct MyListView: View {
                 } else {
                     ScrollView(.vertical) {
                         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                            if !upcomingEpisodes.isEmpty {
+                            if !upcomingEpisodes.isEmpty, filterText.isEmpty {
                                 ShelfRow("Prochains épisodes", items: upcomingEpisodes) { entry in
                                     NavigationLink(value: entry.title) { UpcomingEpisodeCard(entry: entry) }
                                         .buttonStyle(CardFocusStyle(onFocus: { backdrop.focus(entry.title) }))
                                 }
                             }
+                            if shownItems.isEmpty { noMatch }
                             LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Spacing.xl) {
-                                ForEach(library.myList) { item in
+                                ForEach(shownItems) { item in
                                     NavigationLink(value: item) { PosterCard(item: item) }
                                         .buttonStyle(CardFocusStyle(onFocus: {
                                             backdrop.focus(item)
@@ -144,9 +147,37 @@ struct MyListView: View {
                 .font(Theme.Typography.pageTitle).tracking(Theme.Typography.displayTracking)
             Spacer(minLength: Theme.Spacing.l)
             CalendarButton { showsCalendar = true }
+            searchField
         }
         .padding(.horizontal, Theme.Spacing.gutter)
         .padding(.top, Theme.Spacing.l)
+        .focusSection()
+    }
+
+    /// The list as the search leaves it (ADR 0069).
+    private var shownItems: [MediaItem] { LibraryFilter.matching(library.myList, query: filterText) }
+
+    /// Right of « Calendrier », in the same capsule: clicking opens the system keyboard.
+    private var searchField: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            HeaderSearchField(text: $filterText, prompt: "Rechercher dans Ma liste")
+            if !filterText.isEmpty {
+                Button { filterText = "" } label: { Image(systemName: "xmark").headerControl(square: true) }
+                    .buttonStyle(HeaderControlStyle())
+                    .accessibilityLabel("Effacer la recherche")
+            }
+        }
+    }
+
+    /// Nothing in the list answers the search: say so, and offer the whole catalog (the Search tab, with the text).
+    private var noMatch: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            Text("Aucun titre de Ma liste pour « \(filterText.trimmingCharacters(in: .whitespaces)) »")
+                .font(Theme.Typography.rowTitle)
+            Button("Chercher dans tout le catalogue") { VoiceSearch.shared.term = filterText }
+                .buttonStyle(ChipButtonStyle(isSelected: false))
+        }
+        .padding(.horizontal, Theme.Spacing.gutter)
         .focusSection()
     }
 

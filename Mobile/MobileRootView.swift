@@ -214,6 +214,7 @@ struct MobileMyListView: View {
     @Environment(ProfileStore.self) private var profiles
     @State private var calendar = ReleaseCalendarModel()
     @State private var showsCalendar = false
+    @State private var filterText = ""
 
     private var followedTitles: [MediaItem] {
         var inProgress = library.continueWatching(type: .series).map(\.item)
@@ -227,7 +228,8 @@ struct MobileMyListView: View {
     }
 
     var body: some View {
-        let upcoming = calendar.upcoming(today: ReleaseCalendar.day(of: Date()))
+        // A search shows only the matching titles, without the row of upcoming episodes above them.
+        let upcoming = filterText.isEmpty ? calendar.upcoming(today: ReleaseCalendar.day(of: Date())) : []
         ScrollView {
             if !upcoming.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
@@ -245,7 +247,7 @@ struct MobileMyListView: View {
                 }
                 .padding(.vertical, Theme.Spacing.s)
             }
-            MobilePosterGrid(items: library.myList, context: "myList")
+            MobilePosterGrid(items: LibraryFilter.matching(library.myList, query: filterText), context: "myList")
         }
         .task(id: followedTitles.map(\.id)) { await calendar.load(items: followedTitles, profileID: profiles.activeID) }
         .sheet(isPresented: $showsCalendar) {
@@ -258,7 +260,9 @@ struct MobileMyListView: View {
         }
         #endif
         .overlay {
-            if library.myList.isEmpty {
+            if !filterText.isEmpty, !library.myList.isEmpty, LibraryFilter.matching(library.myList, query: filterText).isEmpty {
+                ContentUnavailableView.search(text: filterText)
+            } else if library.myList.isEmpty {
                 ContentUnavailableView(
                     "Votre liste est vide", systemImage: AppTab.myList.symbol,
                     description: Text("Ajoutez des films et des séries avec le bouton « Ma liste » pour les retrouver ici.")
@@ -266,6 +270,7 @@ struct MobileMyListView: View {
             }
         }
         .navigationTitle(AppTab.myList.title)
+        .searchable(text: $filterText, prompt: "Rechercher dans Ma liste")
         // Always here, empty list or not: the calendar is the page's own tool, not a row's accessory.
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -303,6 +308,16 @@ struct MobileSearchView: View {
                 if model.trimmedQuery.isEmpty {
                     section("Suggestions", model.suggestions)
                 } else if model.hasResults {
+                    if let corrected = model.results.correctedQuery {
+                        // A misspelt query was searched as the name it most likely meant (ADR 0069).
+                        VStack(alignment: .leading, spacing: 2) {
+                            (Text("Résultats pour ") + Text("« \(corrected) »").bold())
+                                .font(.subheadline)
+                            Button("Rechercher « \(model.trimmedQuery) » à la place") { model.searchAsTyped() }
+                                .font(.subheadline)
+                        }
+                        .padding(.horizontal, Theme.Spacing.m)
+                    }
                     Picker("Afficher", selection: $model.filter) {
                         ForEach(SearchFilter.allCases) { Text($0.rawValue).tag($0) }
                     }

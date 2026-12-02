@@ -265,6 +265,26 @@ struct SearchViewModelTests {
         #expect(model.state == .idle)
     }
 
+    @Test func aMisspeltQueryShowsWhatItMeantAndCanBeSearchedAsTyped() async {
+        var service = StubService()
+        service.searchResults = [.movie: [movie("sm", "Spider-Man"), movie("odd", "Spiederman, le pastiche")]]
+        service.corrections = ["spiederman": "Spider-Man"]
+        let model = SearchViewModel(service: service, debounce: .zero)
+        model.query = "spiederman"
+        await model.waitForPendingSearch()
+        #expect(model.results.correctedQuery == "Spider-Man")
+        #expect(model.movies.map(\.id) == ["sm"])
+        // « Rechercher « spiederman » »: the typed text, uncorrected.
+        model.searchAsTyped()
+        await model.waitForPendingSearch()
+        #expect(model.results.correctedQuery == nil)
+        #expect(model.movies.map(\.id) == ["odd"])
+        // A new query corrects again.
+        model.query = "spiederman "
+        await model.waitForPendingSearch()
+        #expect(model.results.correctedQuery == "Spider-Man")
+    }
+
     @Test func newerQueryWins() async {
         var service = StubService()
         service.searchResults = [.movie: [movie("1", "Alien"), movie("2", "Aliens")]]

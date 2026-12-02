@@ -144,3 +144,18 @@ struct RingTracker {
         radiusRange = radius.map { $0...$0 }
     }
 }
+
+/// Turns the ring's continuous rotation into whole steps (ADR 0069): one per `stepAngle`, clockwise positive. Turning
+/// back starts a new count, so a reversal answers at once instead of first undoing what was left over.
+struct RingStepper {
+    var stepAngle = Double.pi / 2
+    private var accumulated = 0.0
+
+    mutating func add(_ radians: Double) -> Int {
+        if accumulated != 0, (accumulated > 0) != (radians > 0) { accumulated = 0 }
+        accumulated += radians
+        let steps = Int(accumulated / stepAngle)
+        accumulated -= Double(steps) * stepAngle
+        return steps
+    }
+}

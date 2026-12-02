@@ -152,3 +152,20 @@ struct PlaybackProbeTests {
         #expect(probe.stalledTime == 2.5)
     }
 }
+
+struct RingStepperTests {
+    @Test func aQuarterTurnIsOneStepEachWay() {
+        var stepper = RingStepper()
+        #expect(stepper.add(.pi / 4) == 0)
+        #expect(stepper.add(.pi / 4 + 0.01) == 1)
+        #expect(stepper.add(.pi) == 2)
+        #expect(stepper.add(-.pi / 2 - 0.01) == -1)
+    }
+
+    @Test func turningBackAnswersAtOnce() {
+        var stepper = RingStepper()
+        // Most of a quarter turn clockwise, then back: the leftover does not delay the first step back.
+        #expect(stepper.add(1.4) == 0)
+        #expect(stepper.add(-1.6) == -1)
+    }
+}

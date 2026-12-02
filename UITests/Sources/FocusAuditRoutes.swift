@@ -331,12 +331,14 @@ final class FocusAuditRoutes: XCTestCase {
         launch("myList", route: "ma-liste", extra: ["-plaidDebugFollow", Self.airingSeries])
         sleep(6)
         let calendar = "Calendrier des sorties"
+        let search = "Rechercher dans Ma liste"
+        let header = [calendar, search]
         var presses = 0
         while !(focus()?.frame.height ?? 999 < 400), presses < 4 { press(.up); presses += 1 }
         guard focus()?.label != calendar else { return XCTFail("no « Prochains épisodes » row under the button") }
         for card in 0..<3 {
             press(.up)
-            XCTAssertEqual(focus()?.label, calendar, "up from upcoming card \(card + 1) did not reach the calendar button")
+            XCTAssertTrue(header.contains(focus()?.label ?? ""), "up from upcoming card \(card + 1) did not reach the title row")
             press(.down)
             press(.right)
         }
@@ -350,15 +352,24 @@ final class FocusAuditRoutes: XCTestCase {
         XCTAssertLessThan(focus()?.frame.minX ?? 999, Self.railWidth, "a run up the rail left it")
         press(.right)
         XCTAssertGreaterThan(focus()?.frame.minX ?? 0, Self.railWidth, "right from the rail left the focus in it")
-        // The calendar.
-        while focus()?.label != calendar, presses < 12 { press(.up); presses += 1 }
+        // The title row: « Rechercher dans Ma liste » right of « Calendrier » (ADR 0069).
+        while !header.contains(focus()?.label ?? ""), presses < 12 { press(.up); presses += 1 }
+        if focus()?.label == search { press(.left) }
+        XCTAssertEqual(focus()?.label, calendar)
+        press(.right)
+        XCTAssertEqual(focus()?.label, search, "the search field is not right of « Calendrier »")
+        press(.left)
+        // The calendar: every day takes focus, a day without a release included (ADR 0069).
         guard select(whenFocusIs: calendar) else { return }
         sleep(4)
         shot("calendrier")
-        sweep(.right, 3)
-        shot("calendrier-agenda")
-        log("AGENDA", focus()?.text ?? "-")
-        sweep(.left, 8)
+        var freeDays = 0
+        for _ in 0..<6 {
+            press(.right)
+            if focus()?.label.hasSuffix("aucune sortie") == true { freeDays += 1 }
+        }
+        XCTAssertGreaterThan(freeDays, 0, "no day without a release took focus walking a week")
+        shot("calendrier-jour-libre")
         sweep(.down, 3)
         sweep(.up, 6)
         shot("calendrier-haut")

@@ -2,7 +2,8 @@ import SwiftUI
 
 /// « Calendrier des sorties »: a month of the followed titles' releases and, beside it, what comes out on the focused day.
 /// A day with a release shows the title's picture and nothing else (the agenda names it); the page takes the picture of
-/// the focused day. Only those days take focus, so a few clicks cross the whole month.
+/// the focused day. Every day takes focus, so the month is explored day by day; a circle of the finger on the clickpad
+/// turns the months (ADR 0069).
 struct ReleaseCalendarView: View {
     let entries: [CalendarEntry]
     /// The viewer chose an entry's title: the page closes and the title opens.
@@ -16,6 +17,14 @@ struct ReleaseCalendarView: View {
     /// The day the agenda shows: the last day focused in the grid, kept while the focus is in the agenda.
     @State private var shownDay: Date?
     @FocusState private var focusedEntry: String?
+    @State private var ring: RemoteRingInput?
+    @State private var stepper = RingStepper()
+    /// The ring is turning: the month changes under the viewer's finger, the days and buttons wait for it to stop.
+    @State private var isSpinning = false
+    @State private var spinEnd: Task<Void, Never>?
+    @FocusState private var titleFocused: Bool
+    @AppStorage(StorageKey.calendarRingHints) private var ringHints = 0
+    @State private var showsRingHint = false
 
     init(entries: [CalendarEntry], today: Date = ReleaseCalendar.day(of: Date()), onOpen: @escaping (MediaItem) -> Void) {
         self.entries = entries
@@ -23,6 +32,9 @@ struct ReleaseCalendarView: View {
         _today = State(initialValue: today)
         _month = State(initialValue: ReleaseCalendar.monthStart(of: today))
     }
+
+    /// Lifts a focused day without covering the gap to its neighbours.
+    static let dayFocusScale: CGFloat = 1.04
 
     private var airing: [Date: [CalendarEntry]] { ReleaseCalendar.byDay(entries) }
     private var shown: [CalendarEntry] { shownDay.flatMap { airing[$0] } ?? [] }
@@ -50,10 +62,21 @@ struct ReleaseCalendarView: View {
         }
         .onExitCommand { dismiss() }
         .defaultFocus($focusedDay, firstDayOfMonth)
-        .onAppear { shownDay = firstDayOfMonth }
+        .onAppear {
+            shownDay = firstDayOfMonth
+            ring = RemoteRingInput { spin($0) }
+            showsRingHint = ringHints < 3
+            ringHints += 1
+        }
+        .onDisappear {
+            ring?.stop()
+            ring = nil
+            // The ring took the clickpad's only touch callback: give it back to the cards' tilt.
+            RemoteTiltModel.shared.start()
+        }
         .onChange(of: month) {
             shownDay = firstDayOfMonth
-            focusedDay = firstDayOfMonth
+            if !isSpinning { focusedDay = firstDayOfMonth }
         }
         .onChange(of: focusedDay) { _, day in
             if let day { shownDay = day }
@@ -64,33 +87,39 @@ struct ReleaseCalendarView: View {
 
     private var header: some View {
         HStack(spacing: Theme.Spacing.s) {
+            // Holds the focus while the ring turns: everything else is disabled, so a swipe cannot wander the grid.
             Text(ReleaseCalendar.monthTitle(month))
                 .font(Theme.Typography.pageTitle).tracking(Theme.Typography.displayTracking)
-                .contentTransition(.opacity)
+                .foregroundStyle(isSpinning ? Theme.Palette.accent : Theme.Palette.textPrimary)
+                .focusable(isSpinning)
+                .focused($titleFocused)
             Spacer(minLength: 0)
-            if !isOnThisMonth {
-                Button("Aujourd'hui") { month = ReleaseCalendar.monthStart(of: today) }
-                    .buttonStyle(ChipButtonStyle(isSelected: false))
+            Group {
+                if !isOnThisMonth {
+                    Button { month = ReleaseCalendar.monthStart(of: today) } label: { Text("Aujourd'hui").headerControl() }
+                        .buttonStyle(HeaderControlStyle())
+                }
+                monthButton("chevron.left", label: "Mois précédent", step: -1)
+                monthButton("chevron.right", label: "Mois suivant", step: 1)
             }
-            monthButton("chevron.left", label: "Mois précédent", step: -1)
-            monthButton("chevron.right", label: "Mois suivant", step: 1)
+            .disabled(isSpinning)
         }
         // Full width: « up » from any day of the first week reaches the buttons at the far right.
+        // No transition on the month's name: it changes at once, as in Apple's Calendar.
         .focusSection()
-        .animation(reduceMotion ? nil : Theme.Motion.fade, value: month)
     }
 
     /// Always live: months with nothing in them are still months, as in Apple's Calendar.
     private func monthButton(_ symbol: String, label: String, step: Int) -> some View {
         Button { month = ReleaseCalendar.month(step, from: month) } label: {
-            Image(systemName: symbol).font(.system(size: 26, weight: .semibold)).frame(width: 52, height: 52)
+            Image(systemName: symbol).headerControl(square: true)
         }
-        .buttonStyle(ChipButtonStyle(isSelected: false))
+        .buttonStyle(HeaderControlStyle())
         .accessibilityLabel(label)
     }
 
-    /// Focus lands on the next release of the month, else its first one.
-    private var firstDayOfMonth: Date? {
+    /// Focus lands on the next release of the month, else its first one, else today or the 1st.
+    private var firstDayOfMonth: Date {
         ReleaseCalendar.openingDay(of: month, among: Array(airing.keys), today: today)
     }
 
@@ -114,6 +143,27 @@ struct ReleaseCalendarView: View {
             }
         }
         .focusSection()
+        .disabled(isSpinning)
+    }
+
+    /// One circle step: the next or previous month. The first step parks the focus on the month's name; half a second
+    /// after the last one, the focus comes back to the month's opening day.
+    private func spin(_ radians: Double) {
+        let steps = stepper.add(radians)
+        guard steps != 0 else { return }
+        if !isSpinning {
+            isSpinning = true
+            titleFocused = true
+        }
+        month = ReleaseCalendar.month(steps, from: month)
+        spinEnd?.cancel()
+        spinEnd = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            isSpinning = false
+            await Task.yield()
+            focusedDay = firstDayOfMonth
+        }
     }
 
     @ViewBuilder
@@ -124,12 +174,17 @@ struct ReleaseCalendarView: View {
             Button { open(items) } label: {
                 DayTile(number: number, entries: items, isToday: isToday, isPast: date < today)
             }
-            .buttonStyle(CardFocusStyle(showsRing: true, focusScale: 1.1, maxTiltDegrees: 0))
+            // A small lift: the focus engine moves from the scaled frame, and a bigger one covered the next day, which
+            // « right » then skipped.
+            .buttonStyle(CardFocusStyle(showsRing: true, focusScale: Self.dayFocusScale, maxTiltDegrees: 0))
             .focused($focusedDay, equals: date)
             .accessibilityLabel("\(ReleaseCalendar.dayLabel(date, today: today)), \(items.map { "\($0.title.name) \($0.detail)" }.joined(separator: ", "))")
         } else {
-            EmptyDay(number: number, isToday: isToday)
-                .accessibilityHidden(true)
+            // Nothing to open, but the day is there to land on: the agenda says it is free and what comes next.
+            Button {} label: { EmptyDay(number: number, isToday: isToday) }
+                .buttonStyle(EmptyDayStyle())
+                .focused($focusedDay, equals: date)
+                .accessibilityLabel("\(ReleaseCalendar.fullDayWithoutYear(date)), aucune sortie")
         }
     }
 
@@ -169,13 +224,48 @@ struct ReleaseCalendarView: View {
                 .scrollClipDisabled()
                 .scrollIndicators(.hidden)
                 .focusSection()
+            } else if let shownDay, !entries.isEmpty {
+                freeDay(shownDay)
             } else {
                 emptyAgenda
             }
             Spacer(minLength: 0)
+            if showsRingHint {
+                Label("Faites un cercle sur le pavé pour changer de mois", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.textTertiary)
+            }
         }
         .padding(.top, Theme.Spacing.xl)
+        .disabled(isSpinning)
         .animation(reduceMotion ? nil : Theme.Motion.fade, value: shownDay)
+    }
+
+    /// A day without a release: say so, and offer the next one after it.
+    private func freeDay(_ day: Date) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                Text(ReleaseCalendar.dayLabel(day, today: today))
+                    .font(Theme.Typography.rowTitle)
+                    .contentTransition(.opacity)
+                Text("Aucune sortie ce jour-là")
+                    .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textSecondary)
+            }
+            if let next = airing.keys.filter({ $0 > day }).min() {
+                Button("Sortie suivante · \(ReleaseCalendar.fullDayWithoutYear(next))") { go(to: next) }
+                    .buttonStyle(ChipButtonStyle(isSelected: false))
+            }
+        }
+        .focusSection()
+    }
+
+    /// Focus on a day, turning the month first when it is in another one.
+    private func go(to day: Date) {
+        if Calendar.utc.isDate(day, equalTo: month, toGranularity: .month) {
+            focusedDay = day
+        } else {
+            month = ReleaseCalendar.monthStart(of: day)
+        }
     }
 
     /// An empty month is not a dead end: say why, and offer the next release.
@@ -188,9 +278,7 @@ struct ReleaseCalendarView: View {
                  : "Les mois suivants ou précédents en contiennent peut-être.")
                 .font(Theme.Typography.body).foregroundStyle(Theme.Palette.textSecondary)
             if let next = nextRelease, !Calendar.utc.isDate(next, equalTo: month, toGranularity: .month) {
-                Button("Prochaine sortie · \(ReleaseCalendar.fullDayWithoutYear(next))") {
-                    month = ReleaseCalendar.monthStart(of: next)
-                }
+                Button("Prochaine sortie · \(ReleaseCalendar.fullDayWithoutYear(next))") { go(to: next) }
                 .buttonStyle(ChipButtonStyle(isSelected: false))
             }
         }
@@ -240,20 +328,45 @@ private struct DayTile: View {
     }
 }
 
-/// A day without a release: its number alone, faint, so the days with pictures are what the eye finds.
+/// A day without a release: its number alone, faint, so the days with pictures are what the eye finds. Focused, it
+/// becomes a white tile like every focused control.
 private struct EmptyDay: View {
     let number: Int
     let isToday: Bool
+    @Environment(\.isFocused) private var isFocused
 
     var body: some View {
         Text("\(number)")
             .font(Theme.Typography.cardTitle.monospacedDigit())
-            .foregroundStyle(isToday ? Color.black : Theme.Palette.textTertiary)
+            .foregroundStyle(isToday || isFocused ? Color.black : Theme.Palette.textTertiary)
             .padding(.horizontal, Theme.Spacing.xs)
             .background { if isToday { Capsule().fill(Color.white) } }
             .padding(Theme.Spacing.xs)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .frame(height: DayTile.height, alignment: .top)
+    }
+}
+
+private struct EmptyDayStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { EmptyDayBody(configuration: configuration) }
+}
+
+private struct EmptyDayBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        configuration.label
+            .background {
+                if isFocused {
+                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).fill(Color.white)
+                }
+            }
+            .scaleEffect(Theme.Motion.scale(focused: isFocused, pressed: configuration.isPressed,
+                                            focusScale: ReleaseCalendarView.dayFocusScale, reduceMotion: reduceMotion))
+            .animation(Theme.Motion.focus, value: isFocused)
+            .animation(Theme.Motion.press, value: configuration.isPressed)
     }
 }
 

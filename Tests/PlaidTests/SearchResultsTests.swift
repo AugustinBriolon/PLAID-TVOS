@@ -39,6 +39,13 @@ struct SearchResultsTests {
         #expect(SearchResults.relevanceTier(query: "spirited away", name: "Le Voyage de Chihiro", originalName: "Spirited Away") == 0)
     }
 
+    @Test func punctuationAndALeadingArticleDoNotHideTheName() {
+        #expect(SearchResults.relevanceTier(query: "spiderman", name: "Spider-Man", originalName: nil) == 0)
+        #expect(SearchResults.relevanceTier(query: "spiderman", name: "Spider-Man : No Way Home", originalName: nil) == 1)
+        #expect(SearchResults.relevanceTier(query: "odyssee", name: "L'Odyssée", originalName: nil) == 0)
+        #expect(SearchResults.relevanceTier(query: "batman", name: "The Batman", originalName: nil) == 0)
+    }
+
     @Test func aFamousTitleBeatsAnObscureExactName() {
         let chihiro = SearchResults.relevanceScore(tier: 3, popularity: 90)  // known under another French title
         let documentary = SearchResults.relevanceScore(tier: 0, popularity: 2)

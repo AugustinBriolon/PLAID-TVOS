@@ -959,11 +959,13 @@ extension TMDBService {
     /// `search/multi` (ADR 0046): films and series in TMDB's order of relevance, the people it matched, and whether
     /// a person came first.
     public func searchMulti(query: String, language: String, apiKey: String) async throws
-        -> (titles: [MediaItem], people: [SearchPerson], firstIsPerson: Bool) {
+        -> (titles: [MediaItem], people: [SearchPerson], firstIsPerson: Bool, closestTier: Int) {
         let page: TMDBPageResponse<TMDBMultiItem> = try await getJSON("search/multi", query: ["query": query, "include_adult": "false"],
                                                                       language: language, apiKey: apiKey)
         var ranked: [(item: MediaItem, tier: Int, popularity: Double)] = []
         var people: [SearchPerson] = []
+        /// How close the best name came to the query (`SearchResults.relevanceTier`): 3 means none resembles it.
+        var closestTier = 3
         for item in page.results {
             let tier = SearchResults.relevanceTier(query: query, name: item.title ?? item.name ?? "", originalName: item.original_title ?? item.original_name)
             switch item.media_type {
@@ -981,6 +983,7 @@ extension TMDBService {
                 guard let name = item.name else { continue }
                 let photo = item.profile_path.map { "https://image.tmdb.org/t/p/w276_and_h350_face\($0)" }
                 people.append(SearchPerson(member: CastMember(id: "\(item.id)", name: name, photo: photo), department: item.known_for_department))
+                closestTier = min(closestTier, tier)
             default:
                 continue
             }
@@ -992,7 +995,8 @@ extension TMDBService {
             return SearchResults.relevanceScore(tier: $0.tier, popularity: $0.popularity)
                 > SearchResults.relevanceScore(tier: $1.tier, popularity: $1.popularity)
         }.map(\.item)
-        return (titles, people, page.results.first?.media_type == "person")
+        closestTier = min(closestTier, ranked.map(\.tier).min() ?? 3)
+        return (titles, people, page.results.first?.media_type == "person", closestTier)
     }
 
     /// `search/company`: studios and producers, as hubs that open their catalog page.

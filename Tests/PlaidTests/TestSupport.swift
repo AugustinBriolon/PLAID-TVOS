@@ -18,6 +18,8 @@ struct StubService: MediaProviding {
     var trending: [String: [MediaItem]] = [:]
     /// Returned by `fetchCuratedTitles` when their id is asked for.
     var curated: [MediaItem] = []
+    /// Misspelt query → what it meant, for `searchAll(query:correcting:)`.
+    var corrections: [String: String] = [:]
 
     static func catalogKey(_ type: MediaType, _ genre: String?) -> String { "\(type.rawValue)/\(genre ?? "top")" }
 
@@ -29,6 +31,18 @@ struct StubService: MediaProviding {
 
     func fetchCuratedTitles(tmdbIDs: [Int], type: MediaType, language: String) async -> [MediaItem] {
         tmdbIDs.compactMap { id in curated.first { $0.id == "tmdb:\(id)" && $0.type == type } }
+    }
+
+    func searchAll(query: String, correcting: Bool) async throws -> SearchResults {
+        let titles = { (term: String) async throws in
+            try await searchCatalog(type: .movie, query: term) + searchCatalog(type: .series, query: term)
+        }
+        if correcting, let corrected = corrections[query] {
+            var results = SearchResults(titles: try await titles(corrected))
+            results.correctedQuery = corrected
+            return results
+        }
+        return SearchResults(titles: try await titles(query))
     }
 
     func searchCatalog(type: MediaType, query: String) async throws -> [MediaItem] {

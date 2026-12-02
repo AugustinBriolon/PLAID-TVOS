@@ -15,8 +15,14 @@ enum SearchFilter: String, CaseIterable, Identifiable {
 @Observable
 final class SearchViewModel {
     var query = "" {
-        didSet { if query != oldValue { scheduleSearch() } }
+        didSet {
+            guard query != oldValue else { return }
+            searchesAsTyped = false
+            scheduleSearch()
+        }
     }
+    /// The viewer asked for the text as typed, not the correction (« Rechercher « spiederman » »), until the query changes.
+    private(set) var searchesAsTyped = false
     var filter: SearchFilter = .all
     private(set) var results = SearchResults()
     private(set) var suggestions: [MediaItem] = []
@@ -70,6 +76,12 @@ final class SearchViewModel {
     /// « Réessayer » after a failed search: the query has not changed, so `didSet` would not search again.
     func retry() { scheduleSearch() }
 
+    /// « Rechercher « spiederman » » under a corrected search: the typed text, without correcting it.
+    func searchAsTyped() {
+        searchesAsTyped = true
+        scheduleSearch()
+    }
+
     private func scheduleSearch() {
         searchTask?.cancel()
         let term = trimmedQuery
@@ -88,7 +100,7 @@ final class SearchViewModel {
     private func search(_ term: String) async {
         state = .loading
         do {
-            let found = try await service.searchAll(query: term)
+            let found = try await service.searchAll(query: term, correcting: !searchesAsTyped)
             guard !Task.isCancelled, term == trimmedQuery else { return }
             results = found
             state = .loaded

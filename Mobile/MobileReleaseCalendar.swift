@@ -69,10 +69,9 @@ struct MobileReleaseCalendar: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             VStack(spacing: 0) {
+                // Changes at once while scrolling, as in Apple's Calendar: no transition on the month and year.
                 Text(ReleaseCalendar.monthTitle(shownMonth))
                     .font(.headline)
-                    .contentTransition(.numericText())
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: shownMonth)
                 if isLoading || missingCount > 0 {
                     Text(isLoading ? "Mise à jour…" : "\(missingCount) titre\(missingCount > 1 ? "s" : "") sans date")
                         .font(.caption2).foregroundStyle(Theme.Palette.textTertiary)

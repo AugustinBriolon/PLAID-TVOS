@@ -55,6 +55,10 @@ public struct SearchResults: Sendable, Equatable {
         self.spotlight = spotlight
     }
 
+    /// What the search looked for instead of the typed query, when that one was misspelt (« Spider-Man » for
+    /// « spiederman »).
+    public var correctedQuery: String?
+
     public var isEmpty: Bool { titles.isEmpty && people.isEmpty && studios.isEmpty && spotlight == nil }
 
     /// Case and accent folded, so « bong joon-ho » finds « Bong Joon-ho ».
@@ -68,10 +72,13 @@ public struct SearchResults: Sendable, Equatable {
     public static func relevanceTier(query: String, name: String, originalName: String?) -> Int {
         let wanted = fold(query)
         guard !wanted.isEmpty else { return 3 }
+        let compactWanted = QueryCorrection.compact(query)
         return [name, originalName].compactMap { $0 }.map { candidate -> Int in
             let folded = fold(candidate)
-            if folded == wanted { return 0 }
-            if folded.hasPrefix(wanted) { return 1 }
+            // Punctuation, spaces and a leading article aside: « spiderman » is « Spider-Man », « odyssee » « L'Odyssée ».
+            let compact = QueryCorrection.compact(candidate)
+            if folded == wanted || (!compactWanted.isEmpty && compact == compactWanted) { return 0 }
+            if folded.hasPrefix(wanted) || (compactWanted.count >= 3 && compact.hasPrefix(compactWanted)) { return 1 }
             if " \(folded) ".contains(" \(wanted) ") || folded.contains(" \(wanted)") { return 2 }
             return 3
         }.min() ?? 3

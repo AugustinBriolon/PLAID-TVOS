@@ -78,8 +78,9 @@ public protocol MediaProviding: Sendable {
     func fetchByNetwork(networkID: Int, language: String, page: Int) async -> DiscoverPage
     func fetchCollection(collectionID: Int, language: String) async -> SagaCollection?
     func fetchCuratedTitles(tmdbIDs: [Int], type: MediaType, language: String) async -> [MediaItem]
-    /// Films, series, people and studios for one query (ADR 0046).
-    func searchAll(query: String) async throws -> SearchResults
+    /// Films, series, people and studios for one query (ADR 0046). `correcting`: a misspelt query is searched as the
+    /// name it most likely meant, said in `correctedQuery` (ADR 0069); false searches the text exactly as typed.
+    func searchAll(query: String, correcting: Bool) async throws -> SearchResults
 }
 
 public extension MediaProviding {
@@ -109,8 +110,12 @@ public extension MediaProviding {
     func fetchCollection(collectionID: Int, language: String) async -> SagaCollection? { nil }
     func fetchCuratedTitles(tmdbIDs: [Int], type: MediaType, language: String) async -> [MediaItem] { [] }
 
-    /// Films then series from the per-type search, for services without a combined one.
     func searchAll(query: String) async throws -> SearchResults {
+        try await searchAll(query: query, correcting: true)
+    }
+
+    /// Films then series from the per-type search, for services without a combined one.
+    func searchAll(query: String, correcting: Bool) async throws -> SearchResults {
         async let movies = searchCatalog(type: .movie, query: query)
         async let series = searchCatalog(type: .series, query: query)
         return SearchResults(titles: try await movies + series)
@@ -136,7 +141,7 @@ public struct MediaService: MediaProviding {
         return try await tmdbService.search(type: type, query: trimmed, language: await language(), apiKey: AppPreferences.tmdbApiKey)
     }
 
-    public func searchAll(query: String) async throws -> SearchResults {
+    public func searchAll(query: String, correcting: Bool) async throws -> SearchResults {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return SearchResults() }
         let language = await language()
@@ -145,6 +150,14 @@ public struct MediaService: MediaProviding {
         // A failed studio search must not hide the titles.
         async let companies = (try? tmdbService.searchCompanies(query: term, language: language, apiKey: key)) ?? []
         let found = try await multi
+        // No name resembles the query: it is likely misspelt. Search what it most likely meant, if that finds anything.
+        if correcting, found.closestTier > 2, let corrected = await correction(for: term, language: language, key: key) {
+            var fixed = try await searchAll(query: corrected, correcting: false)
+            if !fixed.isEmpty {
+                fixed.correctedQuery = corrected
+                return fixed
+            }
+        }
         let studios = await companies
         var results = SearchResults(titles: found.titles, people: found.people, studios: Array(studios.prefix(10)))
         if let person = SearchResults.namedPerson(term, people: found.people, firstResultIsPerson: found.firstIsPerson),
@@ -177,6 +190,28 @@ public struct MediaService: MediaProviding {
             }
         }
         return results
+    }
+
+    /// The name a misspelt query most likely meant: the app's own index of known names, else shorter queries TMDB can
+    /// answer (`QueryCorrection.probes`) and the closest name among their answers (a title too recent for the index).
+    private func correction(for term: String, language: String, key: String) async -> String? {
+        // The names the app carries first (ADR 0070): no request, and the only way to « Hunger » from « hunnger ».
+        if let known = SearchIndex.bundled?.correct(term) { return known }
+        let probes = QueryCorrection.probes(for: term)
+        guard !probes.isEmpty else { return nil }
+        let answers = await withTaskGroup(of: (Int, [String]).self) { group in
+            for (index, probe) in probes.enumerated() {
+                group.addTask { [tmdbService] in
+                    let found = try? await tmdbService.searchMulti(query: probe, language: language, apiKey: key)
+                    return (index, (found?.titles.map(\.name) ?? []) + (found?.people.map(\.member.name) ?? []))
+                }
+            }
+            var byProbe: [Int: [String]] = [:]
+            for await (index, names) in group { byProbe[index] = names }
+            // Probe order, so a tie goes to the longest probe's best answer.
+            return probes.indices.flatMap { byProbe[$0] ?? [] }
+        }
+        return QueryCorrection.best(for: term, among: answers)
     }
 
     public func fetchDetails(type: MediaType, id: String) async throws -> MediaDetail {

@@ -11,8 +11,9 @@ struct ReleaseCalendarTests {
         #expect(ReleaseCalendar.openingDay(of: day("2026-12-01"), among: days, today: day("2026-12-04")) == day("2026-12-06"))
         // Every release of the month is past: its first one.
         #expect(ReleaseCalendar.openingDay(of: day("2026-12-01"), among: days, today: day("2027-02-01")) == day("2026-12-01"))
-        // Nothing that month.
-        #expect(ReleaseCalendar.openingDay(of: day("2026-11-01"), among: days, today: day("2026-12-04")) == nil)
+        // Nothing that month: today when the month holds it, else its 1st.
+        #expect(ReleaseCalendar.openingDay(of: day("2026-11-01"), among: days, today: day("2026-12-04")) == day("2026-11-01"))
+        #expect(ReleaseCalendar.openingDay(of: day("2027-03-01"), among: days, today: day("2027-03-09")) == day("2027-03-09"))
     }
 
     @Test func weeksStartOnMonday() {
