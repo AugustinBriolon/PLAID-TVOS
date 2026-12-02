@@ -15,8 +15,8 @@ struct MobileReleaseCalendar: View {
     /// value (today's week) is where the list opens, with no scroll to a row that is not laid out yet.
     @State private var scrolledWeek: Date?
     @State private var topWeek: Date
+    /// The day tapped: its releases show as cards under the weeks, the month stays in view.
     @State private var selected: Date?
-    @State private var detail: Date?
     private let today: Date
 
     init(entries: [CalendarEntry], isLoading: Bool, missingCount: Int = 0, today: Date = ReleaseCalendar.day(of: Date())) {
@@ -57,15 +57,8 @@ struct MobileReleaseCalendar: View {
             .background(Theme.Palette.canvas)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
-            .overlay(alignment: .bottomTrailing) { todayButton }
-            .sheet(item: $detail) { day in
-                DayDetail(day: day, entries: byDay[day] ?? [], today: today) { item in
-                    detail = nil
-                    dismiss()
-                    openTitle?(item)
-                }
-                .presentationDetents([.medium, .large])
-            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+            .sensoryFeedback(.selection, trigger: selected)
         }
         .presentationDragIndicator(.visible)
     }
@@ -117,7 +110,23 @@ struct MobileReleaseCalendar: View {
         .accessibilityHidden(true)
     }
 
-    /// « Aujourd'hui », bottom right, in glass: back to this week from wherever the scroll went.
+    /// The selected day's cards, with « Aujourd'hui » above them, bottom right, in glass.
+    private var bottomBar: some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            todayButton
+            if let day = selected, let items = byDay[day], !items.isEmpty {
+                DayCards(day: day, entries: items) { item in
+                    dismiss()
+                    openTitle?(item)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: selected)
+    }
+
+    /// Back to this week from wherever the scroll went.
     @ViewBuilder
     private var todayButton: some View {
         Button { scroll(to: ReleaseCalendar.weekStart(of: today)) } label: {
@@ -139,16 +148,15 @@ struct MobileReleaseCalendar: View {
             LazyVStack(spacing: 0) {
                 ForEach(weeks, id: \.self) { week in
                     WeekRow(week: week, today: today, byDay: byDay, selected: selected) { day in
-                        selected = day
-                        if byDay[day]?.isEmpty == false { detail = day }
+                        // Tapping the selected day again puts the cards away.
+                        selected = selected == day ? nil : day
                     }
                     .id(week)
                 }
             }
             .scrollTargetLayout()
         }
-        // Room under the last row for the floating button: nothing is ever hidden behind it.
-        .contentMargins(.bottom, 72, for: .scrollContent)
+        .contentMargins(.bottom, Theme.Spacing.s, for: .scrollContent)
         .scrollPosition(id: $scrolledWeek, anchor: .top)
         .scrollTargetBehavior(.viewAligned)
         .onChange(of: scrolledWeek) { _, week in if let week { topWeek = week } }
@@ -266,38 +274,58 @@ private struct DayCell: View {
 
 // MARK: - One day
 
-private struct DayDetail: View {
+/// The selected day's releases under the weeks: a card per title, side by side, each opening its page.
+private struct DayCards: View {
     let day: Date
     let entries: [CalendarEntry]
-    let today: Date
     let onOpen: (MediaItem) -> Void
 
     var body: some View {
-        NavigationStack {
-            List(entries) { entry in
-                Button { onOpen(entry.title) } label: {
-                    HStack(spacing: Theme.Spacing.s) {
-                        RemoteImage(url: entry.title.backgroundURL ?? entry.title.posterURL, maxPixel: 360,
-                                    placeholderSymbol: entry.isEpisode ? "tv" : "film")
-                            .frame(width: 120, height: 68)
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(entry.isEpisode ? "NOUVEL ÉPISODE" : "SORTIE DU FILM")
-                                .font(.caption2.weight(.bold)).tracking(0.8).foregroundStyle(Theme.Palette.accent)
-                            Text(entry.title.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.Palette.textPrimary)
-                            Text(entry.detail).font(.caption).foregroundStyle(Theme.Palette.textSecondary)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.Palette.textTertiary)
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            Text(ReleaseCalendar.fullDayWithoutYear(day))
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.Palette.textSecondary)
+                .padding(.horizontal, Theme.Spacing.m)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: Theme.Spacing.s) {
+                    ForEach(entries) { entry in
+                        Button { onOpen(entry.title) } label: { DayCard(entry: entry) }
+                            .buttonStyle(.plain)
                     }
-                    .frame(minHeight: 76)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .padding(.horizontal, Theme.Spacing.m)
             }
-            .listStyle(.plain)
-            .navigationTitle(ReleaseCalendar.fullDay(day))
-            .navigationBarTitleDisplayMode(.inline)
+            .scrollIndicators(.hidden)
+            // A horizontal scroll view takes all the height it is offered: the cards' own.
+            .frame(height: DayCard.height)
         }
+        .padding(.vertical, Theme.Spacing.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial)
+    }
+}
+
+private struct DayCard: View {
+    static let height: CGFloat = 135
+
+    let entry: CalendarEntry
+
+    var body: some View {
+        RemoteImage(url: entry.title.backgroundURL ?? entry.title.posterURL, maxPixel: 720,
+                    placeholderSymbol: entry.isEpisode ? "tv" : "film")
+            .frame(width: 240, height: Self.height)
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.title.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(entry.detail).font(.caption).lineLimit(1).opacity(0.8)
+                }
+                .foregroundStyle(Color.white)
+                .padding(Theme.Spacing.s)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.Gradients.cardScrim)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Ouvre la fiche")
     }
 }

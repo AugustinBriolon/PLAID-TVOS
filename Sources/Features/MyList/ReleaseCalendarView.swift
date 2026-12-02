@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// « Calendrier des sorties »: a month grid where every day with a release shows that title's picture, and beside it
-/// the focused day's releases as cards that open their title. The whole page takes the picture of the focused day.
-/// Days with a release are the only ones that take focus, so a few clicks cross the whole month.
+/// « Calendrier des sorties »: a month of the followed titles' releases and, beside it, what comes out on the focused day.
+/// A day with a release shows the title's picture and nothing else (the agenda names it); the page takes the picture of
+/// the focused day. Only those days take focus, so a few clicks cross the whole month.
 struct ReleaseCalendarView: View {
     let entries: [CalendarEntry]
     /// The viewer chose an entry's title: the page closes and the title opens.
@@ -26,6 +26,8 @@ struct ReleaseCalendarView: View {
 
     private var airing: [Date: [CalendarEntry]] { ReleaseCalendar.byDay(entries) }
     private var shown: [CalendarEntry] { shownDay.flatMap { airing[$0] } ?? [] }
+    private var nextRelease: Date? { airing.keys.filter { $0 >= today }.min() }
+    private var isOnThisMonth: Bool { Calendar.utc.isDate(month, equalTo: today, toGranularity: .month) }
 
     var body: some View {
         // The cover is the safe area (1760 × 960 pt): the month takes the left, the day the right, both its full height.
@@ -61,15 +63,17 @@ struct ReleaseCalendarView: View {
     // MARK: Month
 
     private var header: some View {
-        HStack(spacing: Theme.Spacing.m) {
+        HStack(spacing: Theme.Spacing.s) {
             Text(ReleaseCalendar.monthTitle(month))
                 .font(Theme.Typography.pageTitle).tracking(Theme.Typography.displayTracking)
                 .contentTransition(.opacity)
             Spacer(minLength: 0)
+            if !isOnThisMonth {
+                Button("Aujourd'hui") { month = ReleaseCalendar.monthStart(of: today) }
+                    .buttonStyle(ChipButtonStyle(isSelected: false))
+            }
             monthButton("chevron.left", label: "Mois précédent", step: -1)
             monthButton("chevron.right", label: "Mois suivant", step: 1)
-            Button("Aujourd'hui") { month = ReleaseCalendar.monthStart(of: today) }
-                .buttonStyle(ChipButtonStyle(isSelected: false))
         }
         // Full width: « up » from any day of the first week reaches the buttons at the far right.
         .focusSection()
@@ -124,7 +128,7 @@ struct ReleaseCalendarView: View {
             .focused($focusedDay, equals: date)
             .accessibilityLabel("\(ReleaseCalendar.dayLabel(date, today: today)), \(items.map { "\($0.title.name) \($0.detail)" }.joined(separator: ", "))")
         } else {
-            EmptyDayTile(number: number, isToday: isToday)
+            EmptyDay(number: number, isToday: isToday)
                 .accessibilityHidden(true)
         }
     }
@@ -140,15 +144,17 @@ struct ReleaseCalendarView: View {
 
     // MARK: Agenda
 
+    @ViewBuilder
     private var agenda: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            Text("Calendrier des sorties")
-                .font(Theme.Typography.caption.weight(.semibold)).textCase(.uppercase).tracking(2)
-                .foregroundStyle(Theme.Palette.textTertiary)
             if let shownDay, !shown.isEmpty {
-                Text(ReleaseCalendar.dayLabel(shownDay, today: today))
-                    .font(Theme.Typography.rowTitle)
-                    .contentTransition(.opacity)
+                VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                    Text(ReleaseCalendar.dayLabel(shownDay, today: today))
+                        .font(Theme.Typography.rowTitle)
+                        .contentTransition(.opacity)
+                    Text(shown.count == 1 ? "1 sortie" : "\(shown.count) sorties")
+                        .font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textSecondary)
+                }
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                         ForEach(shown) { entry in
@@ -164,15 +170,35 @@ struct ReleaseCalendarView: View {
                 .scrollIndicators(.hidden)
                 .focusSection()
             } else {
-                Text("Rien ne sort ce mois-ci.").font(Theme.Typography.body).foregroundStyle(Theme.Palette.textSecondary)
+                emptyAgenda
             }
             Spacer(minLength: 0)
         }
+        .padding(.top, Theme.Spacing.xl)
         .animation(reduceMotion ? nil : Theme.Motion.fade, value: shownDay)
+    }
+
+    /// An empty month is not a dead end: say why, and offer the next release.
+    private var emptyAgenda: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            Text(entries.isEmpty ? "Rien à suivre pour l'instant" : "Aucune sortie ce mois-ci")
+                .font(Theme.Typography.rowTitle)
+            Text(entries.isEmpty
+                 ? "Ajoutez des films et des séries à Ma liste : leurs dates de sortie apparaissent ici."
+                 : "Les mois suivants ou précédents en contiennent peut-être.")
+                .font(Theme.Typography.body).foregroundStyle(Theme.Palette.textSecondary)
+            if let next = nextRelease, !Calendar.utc.isDate(next, equalTo: month, toGranularity: .month) {
+                Button("Prochaine sortie · \(ReleaseCalendar.fullDayWithoutYear(next))") {
+                    month = ReleaseCalendar.monthStart(of: next)
+                }
+                .buttonStyle(ChipButtonStyle(isSelected: false))
+            }
+        }
+        .focusSection()
     }
 }
 
-/// A day with a release: the title's picture, the day's number over it, and how many more come out that day.
+/// A day with a release: the title's picture, the day's number over it, and « +N » when more come out that day.
 private struct DayTile: View {
     static let height: CGFloat = 112
 
@@ -190,75 +216,62 @@ private struct DayTile: View {
                 RemoteImage(url: first.flatMap { $0.title.backgroundURL ?? $0.title.posterURL }, maxPixel: 320 * Theme.pixelScale)
                     .saturation(isPast ? 0.2 : 1)
             }
-            .overlay { Theme.Gradients.cardScrim.opacity(0.9) }
+            .overlay { Theme.Gradients.cardScrim.opacity(0.6) }
             .overlay(alignment: .topLeading) {
+                // A chip behind the number: readable over any picture, a bright one included.
                 Text("\(number)")
                     .font(Theme.Typography.cardTitle.monospacedDigit())
                     .foregroundStyle(isToday ? Color.black : Theme.Palette.textPrimary)
                     .padding(.horizontal, Theme.Spacing.xs)
-                    .background { if isToday { Capsule().fill(Color.white) } }
+                    .background(Capsule().fill(isToday ? Color.white : Color.black.opacity(0.55)))
                     .padding(Theme.Spacing.xs)
             }
-            .overlay(alignment: .bottomLeading) {
-                HStack(spacing: Theme.Spacing.xxs) {
-                    Text(first?.title.name ?? "")
-                        .lineLimit(1)
-                    if entries.count > 1 {
-                        Spacer(minLength: 0)
-                        Text("+\(entries.count - 1)")
-                            .padding(.horizontal, Theme.Spacing.xxs + 2)
-                            .background(Capsule().fill(Theme.Palette.accent))
-                    }
+            .overlay(alignment: .bottomTrailing) {
+                if entries.count > 1 {
+                    Text("+\(entries.count - 1)")
+                        .font(Theme.Typography.badge)
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                        .padding(.horizontal, Theme.Spacing.xs)
+                        .background(Capsule().fill(Theme.Palette.accent))
+                        .padding(Theme.Spacing.xs)
                 }
-                .font(Theme.Typography.badge)
-                .foregroundStyle(Theme.Palette.textPrimary)
-                .padding(Theme.Spacing.xs)
             }
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
     }
 }
 
-/// A day without a release: only its number, faint, so the days with pictures stand out.
-private struct EmptyDayTile: View {
+/// A day without a release: its number alone, faint, so the days with pictures are what the eye finds.
+private struct EmptyDay: View {
     let number: Int
     let isToday: Bool
 
     var body: some View {
         Text("\(number)")
             .font(Theme.Typography.cardTitle.monospacedDigit())
-            .foregroundStyle(isToday ? Theme.Palette.textPrimary : Theme.Palette.textTertiary)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .foregroundStyle(isToday ? Color.black : Theme.Palette.textTertiary)
+            .padding(.horizontal, Theme.Spacing.xs)
+            .background { if isToday { Capsule().fill(Color.white) } }
             .padding(Theme.Spacing.xs)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
             .frame(height: DayTile.height, alignment: .top)
-            .background(Theme.Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-            .overlay {
-                if isToday {
-                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                        .strokeBorder(Theme.Palette.textSecondary, lineWidth: 2)
-                }
-            }
     }
 }
 
-/// One release of the shown day: the title's picture, its name, the episode and what kind of release it is.
+/// One release of the shown day: its picture, name, episode and, when known, a short synopsis.
 private struct AgendaCard: View {
     let entry: CalendarEntry
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.m) {
-            RemoteImage(url: entry.title.backgroundURL ?? entry.title.posterURL, maxPixel: 256 * Theme.pixelScale)
-                .frame(width: 256, height: 144)
+        HStack(alignment: .top, spacing: Theme.Spacing.m) {
+            RemoteImage(url: entry.title.backgroundURL ?? entry.title.posterURL, maxPixel: 232 * Theme.pixelScale)
+                .frame(width: 232, height: 130)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge, style: .continuous))
             VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                Text(entry.isEpisode ? "NOUVEL ÉPISODE" : "SORTIE DU FILM")
-                    .font(Theme.Typography.badge).tracking(1.5)
-                    .foregroundStyle(Theme.Palette.accent)
                 Text(entry.title.name).font(Theme.Typography.cardTitle).lineLimit(2)
-                if let code = entry.code {
-                    Text(code).font(Theme.Typography.caption.monospacedDigit()).foregroundStyle(Theme.Palette.textSecondary)
-                }
-                if let name = entry.episodeName {
-                    Text(name).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textSecondary).lineLimit(2)
+                Text(entry.detail).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textSecondary).lineLimit(2)
+                if let synopsis = entry.title.description, !synopsis.isEmpty {
+                    Text(synopsis).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.textTertiary).lineLimit(3)
+                        .padding(.top, Theme.Spacing.xxs)
                 }
             }
             Spacer(minLength: 0)

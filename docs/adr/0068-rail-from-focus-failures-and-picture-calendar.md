@@ -38,6 +38,11 @@ Accepted. Amends [ADR 0010](0010-custom-icon-rail-navigation.md) (rail entry and
 - **The calendar is always reachable (2026-12-02).** It is an icon at the far right of the « Ma liste » title row on
   Apple TV and in the navigation bar on iPhone, shown with an empty list or no upcoming episode. It used to sit on the
   « Prochains épisodes » row, which only exists when an episode is announced.
+- **Calendar, second pass (2026-12-02).** Apple TV: the button reads « Calendrier » beside its icon; a release day shows
+  the picture alone with a chip behind its number (readable over any artwork), days without a release are bare numbers;
+  the agenda gives the day, its count, and one card per release with a synopsis when known; an empty month says why and
+  offers « Prochaine sortie »; « Aujourd'hui » only shows away from the current month. iPhone: tapping a day shows its
+  cards under the weeks (the month stays in view) instead of a sheet over them; tapping it again puts them away.
 - **Réglages: « left » always returns to the sections list.** The list is a full-height focus section: from a setting
   lower than its last entry nothing lay to the left at that height, so « left » did nothing (or opened the rail).
 

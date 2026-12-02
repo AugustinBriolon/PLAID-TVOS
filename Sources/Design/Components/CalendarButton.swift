@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The calendar of releases, as an icon: the thin glass control at the end of the « Ma liste » title row. Liquid Glass
+/// The calendar of releases, an icon and its name: the thin glass control at the end of the « Ma liste » title row. Liquid Glass
 /// from tvOS 26, a translucent capsule before.
 struct CalendarButton: View {
     let action: () -> Void
@@ -8,9 +8,13 @@ struct CalendarButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "calendar")
-                .font(.system(size: 30, weight: .semibold))
-                .frame(width: 84, height: 64)
+            HStack(spacing: Theme.Spacing.xs) {
+                Image(systemName: "calendar")
+                Text("Calendrier")
+            }
+            .font(.system(size: 28, weight: .semibold))
+            .padding(.horizontal, Theme.Spacing.m)
+            .frame(height: 64)
         }
         .buttonStyle(ThinGlassStyle(reduceMotion: reduceMotion))
         .accessibilityLabel("Calendrier des sorties")
