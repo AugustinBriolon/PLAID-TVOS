@@ -101,6 +101,8 @@ struct SubscriptionPaywallView: View {
                 .buttonStyle(PillButtonStyle())
                 .focused($focus, equals: .close)
         }
+        // Full width: « up » from the periods, at the far left, reaches « Fermer » at the far right.
+        .focusSection()
     }
 
     /// A white highlight slides between the two periods; the yearly one shows its real saving.

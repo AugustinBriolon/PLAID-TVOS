@@ -52,6 +52,6 @@ struct AwardedMediaCard: View {
             .frame(width: size.width, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(entry.item.name), \(entry.primaryDistinction.shortCeremonyLabel) \(entry.primaryDistinction.year)")
+        .accessibilityLabel("\(entry.item.name), \(entry.primaryDistinction.shortCeremonyLabel) \(String(entry.primaryDistinction.year))")
     }
 }

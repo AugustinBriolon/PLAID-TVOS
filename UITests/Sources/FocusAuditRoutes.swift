@@ -502,38 +502,71 @@ final class FocusAuditRoutes: XCTestCase {
 
     // Every page a viewer stays on: nothing on screen may be out of the remote's reach. One test per page, so a lost
     // connection to the Apple TV costs one page, not the run.
-    func testRoute21aHomeIsReachable() { reach("home", "accueil-atteignable") }
-    func testRoute21bFilmIsReachable() { reach(nil, "fiche-atteignable", ["-plaidDebugTitle", "movie:tt1254207"]) }
-    func testRoute21cSeriesIsReachable() { reach(nil, "serie-atteignable", ["-plaidDebugTitle", "series:tt0903747"]) }
-    func testRoute21dMyListIsReachable() { reach("myList", "ma-liste-atteignable", ["-plaidDebugFollow", Self.airingSeries]) }
+    func testRoute21aHomeIsReachable() { reach("home", "accueil-atteignable", screens: 4) }
+    func testRoute21bFilmIsReachable() { reach(nil, "fiche-atteignable", ["-plaidDebugTitle", "movie:tt1254207"], screens: 3) }
+    func testRoute21cSeriesIsReachable() { reach(nil, "serie-atteignable", ["-plaidDebugTitle", "series:tt0903747"], screens: 3) }
+    func testRoute21dMyListIsReachable() {
+        reach("myList", "ma-liste-atteignable", ["-plaidDebugFollow", Self.airingSeries], screens: 2)
+    }
     func testRoute21eCalendarIsReachable() {
         reach("myList", "calendrier-atteignable", ["-plaidDebugFollow", Self.airingSeries, "-plaidDebugCalendar", "YES"])
     }
     func testRoute21fSettingsIsReachable() { reach("settings", "reglages-atteignable") }
-    func testRoute21gSearchIsReachable() { reach("search", "recherche-atteignable", ["-plaidDebugSearch", "dune"]) }
+    func testRoute21gSearchIsReachable() { reach("search", "recherche-atteignable", ["-plaidDebugSearch", "dune"], screens: 2) }
+    func testRoute21hFilmsTabIsReachable() { reach("movies", "films-atteignable", screens: 3) }
+    func testRoute21iSeriesTabIsReachable() { reach("series", "series-atteignable", screens: 3) }
+    func testRoute21jProfilesIsReachable() { reach("profiles", "profils-atteignable") }
+    func testRoute21kPaywallIsReachable() { reach(nil, "tarifs-atteignable", ["-plaidDebugPaywall", "YES"]) }
+    func testRoute21lSagaIsReachable() { reach(nil, "saga-atteignable", ["-plaidDebugTitle", "saga:10"], screens: 2) }
 
-    private func reach(_ tab: String?, _ route: String, _ extra: [String] = []) {
+    /// The player, paused so its controls stay: the controls, then the audio and subtitle panels. Played as a bare
+    /// link, so nothing reaches the profile's history; opening a panel changes nothing.
+    func testRoute21mPlayerIsReachable() {
+        launch(nil, route: "lecteur-atteignable", extra: ["-plaidDebugPlayURL", "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv"])
+        sleep(14)
+        guard select(whenFocusIs: "Pause") else { return }
+        sleep(1)
+        press(.down)
+        auditReachability(wake: .down)
+        for panel in ["Audio", "Sous-titres"] {
+            guard steer(to: panel, wake: .down), select(whenFocusIs: panel) else { continue }
+            sleep(2)
+            route = "lecteur-\(panel.lowercased())-atteignable"
+            auditReachability()
+            remote.press(.menu)
+            sleep(1)
+        }
+        for _ in 0..<3 where app.state == .runningForeground && app.buttons["Audio"].exists { remote.press(.menu); sleep(1) }
+    }
+
+    private func reach(_ tab: String?, _ route: String, _ extra: [String] = [], screens: Int = 1) {
         launch(tab, route: route, extra: extra)
         sleep(8)
-        // The system keyboard is one element whose inner moves cannot be seen: walk from under it.
-        for _ in 0..<6 where focus()?.label == "Clavier" { remote.press(.down); usleep(700_000) }
-        auditReachability()
+        auditReachability(screens: screens)
     }
 
     // MARK: - Reachability
 
     /// Goes to every enabled control on screen as a viewer would: towards it, one press at a time. Fails for each one
-    /// the focus cannot be brought to (`UNREACHABLE`). The rail is left out: route 9 covers it.
+    /// the focus cannot be brought to (`UNREACHABLE`). Then moves down and does it again for what came on screen, as
+    /// many times as `screens`. The rail is left out: route 9 covers it.
     /// shortcut: steering is greedy (the longer way first, then the other), so a control behind a detour no viewer
     /// would guess is reported too; that is the point.
-    private func auditReachability() {
-        let targets = controlsOnScreen().sorted()
-        let start = focus()?.label
+    private func auditReachability(screens: Int = 1, wake: XCUIRemote.Button? = nil) {
+        var checked = Set<String>(), missed: [String] = []
         explainsEdges = false
-        // A page can change under the focus (a settings pane follows its menu): a control that is gone is looked
-        // for again from where the page opened.
-        let missed = targets.filter { label in
-            !steer(to: label) && !(start.map { steer(to: $0) } == true && steer(to: label))
+        for screen in 0..<screens {
+            let start = focus()?.label
+            // A page can change under the focus (a settings pane follows its menu): a control that is gone is looked
+            // for again from where this screen started.
+            for label in controlsOnScreen().subtracting(checked).sorted() {
+                checked.insert(label)
+                if !steer(to: label, wake: wake) && !(start.map { steer(to: $0, wake: wake) } == true && steer(to: label, wake: wake)) {
+                    missed.append(label)
+                }
+            }
+            // Further down the page, if there is one.
+            guard screen + 1 < screens, (0..<3).map({ _ in press(.down) }).contains(true) else { break }
         }
         explainsEdges = true
         for label in missed { log("UNREACHABLE", label) }
@@ -541,30 +574,77 @@ final class FocusAuditRoutes: XCTestCase {
         XCTAssertTrue(missed.isEmpty, "\(route): out of the remote's reach: \(missed.joined(separator: ", "))")
     }
 
-    /// Brings the focus to the control with this label, pressing towards where it is now (pages scroll under the focus).
-    private func steer(to label: String, maxPresses: Int = 30) -> Bool {
+    /// Brings the focus to the control with this label, pressing towards where it is now (pages scroll under the
+    /// focus): the longer way first, and only moves that bring the focus closer are kept, the others are undone.
+    /// `wake` is pressed when the control is not there any more (the player's controls hide when idle).
+    private func steer(to label: String, maxPresses: Int = 60, wake: XCUIRemote.Button? = nil) -> Bool {
+        var visited = Set<String>()
         for _ in 0..<maxPresses {
-            guard let from = focus() else { return false }
+            guard let from = focus() else { return gaveUp(label, "nothing has the focus") }
             if from.label == label { return true }
+            visited.insert(from.label)
             // The system keyboard is one element whose inner moves cannot be seen: leave it by its bottom row.
             if from.label == "Clavier" {
                 remote.press(.down)
                 usleep(700_000)
                 continue
             }
-            // The rail's icons carry the names of pages (« Ma liste »): the control meant is the one in the page.
-            let named = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex
-            guard let frame = named.lazy.filter(\.exists).map(\.frame).first(where: { !Self.isInRail($0) }) else { return false }
-            let dx = frame.midX - from.frame.midX, dy = frame.midY - from.frame.midY
-            // No press along an axis the two already share.
-            let sameColumn = frame.maxX > from.frame.minX && frame.minX < from.frame.maxX
-            let sameRow = frame.maxY > from.frame.minY && frame.minY < from.frame.maxY
-            let horizontal: XCUIRemote.Button? = sameColumn ? nil : (dx > 0 ? .right : .left)
-            let vertical: XCUIRemote.Button? = sameRow ? nil : (dy > 0 ? .down : .up)
-            let order = (abs(dx) >= abs(dy) ? [horizontal, vertical] : [vertical, horizontal]).compactMap { $0 }
-            guard order.contains(where: { press($0) && stayedInPage() }) else { return false }
+            guard let frame = frame(of: label) else {
+                guard let wake else { return gaveUp(label, "it is not on the page any more (focus on \(from.text))") }
+                remote.press(wake)
+                usleep(700_000)
+                continue
+            }
+            // A card is one focusable element that holds others (its title, a badge): being on the card is being there.
+            if from.frame.contains(CGPoint(x: frame.midX, y: frame.midY)), from.frame.width < 1900 { return true }
+            let gap = Self.gap(from.frame, frame)
+            let horizontal: XCUIRemote.Button? = gap.width == 0 ? nil : (frame.midX > from.frame.midX ? .right : .left)
+            let vertical: XCUIRemote.Button? = gap.height == 0 ? nil : (frame.midY > from.frame.midY ? .down : .up)
+            let order = (gap.width >= gap.height ? [horizontal, vertical] : [vertical, horizontal]).compactMap { $0 }
+            let closer = order.contains { button in
+                guard press(button), stayedInPage() else { return false }
+                guard let now = focus(), let target = self.frame(of: label) else { return true }
+                let after = Self.gap(now.frame, target)
+                // Closer, or somewhere new: a list scrolls under a focus that stays in place.
+                if now.label == label || after.width + after.height < gap.width + gap.height || !visited.contains(now.label) {
+                    return true
+                }
+                press(Self.opposite(button))
+                return false
+            }
+            guard closer else {
+                return gaveUp(label, "at [\(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))], no press from \(from.text) brings the focus closer")
+            }
         }
+        return gaveUp(label, "still not there after \(maxPresses) presses")
+    }
+
+    private func gaveUp(_ label: String, _ reason: String) -> Bool {
+        log("STEER", "\(label): \(reason)")
         return false
+    }
+
+    /// Where the control with this label is, in the page: the rail's icons carry the names of pages (« Ma liste »).
+    private func frame(of label: String) -> CGRect? {
+        let named = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex
+        return named.lazy.filter(\.exists).map(\.frame).first { !Self.isInRail($0) }
+    }
+
+    /// How far apart two frames are on each axis, centre to centre; zero when one's centre lies within the other
+    /// (a focused card is drawn larger and overlaps its neighbours: overlapping is not being in line).
+    private static func gap(_ lhs: CGRect, _ rhs: CGRect) -> CGSize {
+        let inColumn = (lhs.minX...lhs.maxX).contains(rhs.midX) || (rhs.minX...rhs.maxX).contains(lhs.midX)
+        let inRow = (lhs.minY...lhs.maxY).contains(rhs.midY) || (rhs.minY...rhs.maxY).contains(lhs.midY)
+        return CGSize(width: inColumn ? 0 : abs(lhs.midX - rhs.midX), height: inRow ? 0 : abs(lhs.midY - rhs.midY))
+    }
+
+    private static func opposite(_ button: XCUIRemote.Button) -> XCUIRemote.Button {
+        switch button {
+        case .up: .down
+        case .down: .up
+        case .left: .right
+        default: .left
+        }
     }
 
     /// The rail is not the page: a move that opened it is undone and does not count.
@@ -574,7 +654,11 @@ final class FocusAuditRoutes: XCTestCase {
         return false
     }
 
-    private static func isInRail(_ frame: CGRect) -> Bool { frame.minX < 60 && frame.maxX <= 260 }
+    /// The rail's icons: within its width when it is closed, from 10 pt of the edge when it is open. The player's
+    /// « Audio » button, 42 pt from the edge and wider than the rail, is not one of them.
+    private static func isInRail(_ frame: CGRect) -> Bool {
+        frame.maxX <= railWidth || (frame.minX < 30 && frame.maxX <= 260)
+    }
 
     /// Labels of the enabled buttons and fields wholly on screen and on top (not under a cover), outside the rail.
     private func controlsOnScreen() -> Set<String> {

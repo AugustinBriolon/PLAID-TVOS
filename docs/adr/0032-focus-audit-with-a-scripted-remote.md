@@ -86,5 +86,18 @@ What it found and what was fixed:
 - Calendar (ADR 0073): « left » from the list returned to the day facing the release on screen, not the day it came
   from, and « right » from a day entered the list on another day's release. Both now follow the day.
 
-Limits: only the controls on screen when a page opens are checked (rows further down are not), and the rail is left
-to route 9.
+Extended the same day to what lies below the first screen and to the remaining pages: the script moves down and
+checks what came on screen (up to four screens on the home page), and covers the Films and Séries tabs, Profils, the
+paywall, a saga, and the paused player with its audio and subtitle panels. Thirteen pages pass on Apple TV Augustin.
+It also found:
+
+- Paywall: « Fermer », top right, could only be reached from the third offer. The header is a full-width focus
+  section, so « up » from the billing periods reaches it.
+- Award cards read « Oscar 2 026 » to VoiceOver: the year was formatted as a number.
+
+Steering rules that turned false alarms into a usable check: a move is kept when it closes the gap to the control
+or lands somewhere new (a list scrolls under a focus that stays in place), otherwise it is undone; being on a card
+counts as being on what it holds; the player's controls are woken when they hide.
+
+Limits: a page is followed down a fixed number of screens, not to its end; rows are checked for the cards on screen,
+not for those further right; the rail is left to route 9.
