@@ -76,7 +76,7 @@ Why (App Review gate, guidelines of 2026-10-16, checked 2026-12-03):
 - 5.2.2: titles, names, dates and pictures come from TMDB, as on the title pages. See « Open with TMDB » below.
 
 > Search (Recherche tab): results are shown as rows, films first, then series, then the works of a person or studio
-> the query names, people and studios; each row ends with « Voir tout », which opens the full list. A misspelt query
+> the query names, people and studios; each row has « Voir tout » on its title line, which opens the full list. A misspelt query
 > (« hunnger game ») is corrected against a list of well-known titles and names shipped in the app, and the page says
 > which query was understood, with a button to search the typed text as is. The correction happens on the device.
 >
