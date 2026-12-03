@@ -10,8 +10,6 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Card: View, Accessor
     @ViewBuilder let card: (Data.Element) -> Card
     /// A card the row opens scrolled to (an episode reached from the calendar).
     var scrollTarget: ID?
-    /// A last tile after the cards: « Voir tout » (ADR 0072).
-    var trailing: AnyView?
 
     init(_ title: String, items: Data, id: KeyPath<Data.Element, ID>, @ViewBuilder accessory: () -> Accessory,
          @ViewBuilder card: @escaping (Data.Element) -> Card) {
@@ -21,6 +19,9 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Card: View, Accessor
         self.accessory = accessory()
         self.card = card
     }
+
+    /// The focus is on one of the row's cards or on its accessory.
+    @FocusState private var isActive: Bool
 
     private static var trailingOverscan: CGFloat { 90 }
 
@@ -40,7 +41,6 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Card: View, Accessor
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .bottom, spacing: Theme.Spacing.cardGap) {
                         ForEach(items, id: id) { card($0) }
-                        if let trailing { trailing }
                     }
                     .padding(.leading, Theme.Spacing.gutter)
                     .padding(.trailing, Theme.Spacing.gutter + Self.trailingOverscan)
@@ -61,17 +61,18 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Card: View, Accessor
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
+        .focused($isActive)
+        .environment(\.shelfRowIsActive, isActive)
     }
 }
 
-extension ShelfRow {
-    /// A tile after the last card, such as « Voir tout ».
-    func trailingTile(@ViewBuilder _ tile: () -> some View) -> Self {
-        var row = self
-        row.trailing = AnyView(tile())
-        return row
-    }
+extension EnvironmentValues {
+    /// Whether the focus is in the enclosing row: « Voir tout » takes the focus only then, so coming down a page
+    /// lands on a row's cards, never on the link above them.
+    @Entry var shelfRowIsActive = true
+}
 
+extension ShelfRow {
     /// The row opens scrolled to the card with this id.
     func scrolled(to target: ID?) -> Self {
         var row = self

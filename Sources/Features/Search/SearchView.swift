@@ -110,31 +110,31 @@ struct SearchView: View {
                 }
             }
         case .people:
-            ShelfRow("Personnes", items: model.results.people) { person in
+            ShelfRow("Personnes", items: model.results.people) {
+                SeeAllLink(value: PeopleSearchRoute(query: model.answeredQuery))
+            } card: { person in
                 NavigationLink(value: person.member) {
                     CastCard(member: CastMember(id: person.member.id, name: person.member.name, character: person.role, photo: person.member.photo))
                 }
                 .buttonStyle(PlainFocusStyle())
             }
-            .trailingTile { SeeAllTile(value: PeopleSearchRoute(query: model.answeredQuery), size: SeeAllTile<PeopleSearchRoute>.personSize) }
         case .studios:
-            ShelfRow("Studios", items: Array(model.results.studios.prefix(10))) { hub in
+            ShelfRow("Studios", items: Array(model.results.studios.prefix(10))) {
+                SeeAllLink(value: StudiosSearchRoute(query: model.answeredQuery, studios: model.results.studios))
+            } card: { hub in
                 NavigationLink(value: hub) { BrandHubCard(hub: hub) }
                     .buttonStyle(CardFocusStyle(showsRing: true))
-            }
-            .trailingTile {
-                SeeAllTile(value: StudiosSearchRoute(query: model.answeredQuery, studios: model.results.studios),
-                           size: Theme.Card.brandHubSize)
             }
         }
     }
 
     private func titles(_ title: String, _ items: [MediaItem], seeAll: some Hashable) -> some View {
-        ShelfRow(title, items: items) { item in
+        ShelfRow(title, items: items) {
+            SeeAllLink(value: seeAll)
+        } card: { item in
             NavigationLink(value: item) { PosterCard(item: item) }
                 .buttonStyle(CardFocusStyle())
         }
-        .trailingTile { SeeAllTile(value: seeAll) }
     }
 }
 

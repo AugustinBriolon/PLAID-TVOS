@@ -47,3 +47,17 @@ Accepted. Supersedes the « Tout · Films · Séries · Personnes » filter of
 - A « Voir tout » grid follows TMDB's order for `search/movie`, not the row's ranking (popularity × closeness of name):
   the first titles of the grid can differ from the row's.
 - The rows show what `search/multi` returned (its first page): « Voir tout » is where the rest is.
+
+## Amendment (2026-12-03): « Voir tout » on the title line, on Apple TV too
+
+The row ended on a tile the size of a card, with an arrow in a circle: the owner found it heavy and asked for the
+iPhone's place, the end of the row's title line. `SeeAllLink` replaces `SeeAllTile`: the words and a chevron at rest,
+nothing around them; the white capsule of every focused control under the remote.
+
+A link above the cards would catch the focus on the way down a page (« down » from the keyboard would land on it, not
+on the first film). So it takes the focus only while its row has it (`shelfRowIsActive`): « up » from any card
+reaches it, « down » a page goes from cards to cards. It also keeps the focus when it was the last thing focused in
+its row, so coming back from the page it opened lands on it again. Checked by route 13 of the focus audit.
+
+Given up: reaching « Voir tout » by going right past the last card. Known wart: after leaving the link upwards, it
+can take the focus on the way back down until a card of its row is focused.

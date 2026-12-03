@@ -1,10 +1,5 @@
 import SwiftUI
 
-extension SeeAllTile {
-    /// The size of a person's card (`CastCard`), for the « Personnes » row.
-    static var personSize: CGSize { CGSize(width: 170, height: 230) }
-}
-
 /// « Voir tout » of a search's people: every person TMDB finds, page by page as the grid scrolls (ADR 0072).
 struct PeopleSearchView: View {
     @State private var model: PeopleSearchViewModel

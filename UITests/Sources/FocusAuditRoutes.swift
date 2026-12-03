@@ -267,7 +267,8 @@ final class FocusAuditRoutes: XCTestCase {
         shot("tarifs-periode")
     }
 
-    /// Search results as rows (ADR 0072): films then series, each ending on « Voir tout », which opens the row's own grid.
+    /// Search results as rows (ADR 0072): films then series, each with « Voir tout » on its title line, which opens the
+    /// row's own grid.
     func testRoute13SearchResults() {
         launch("search", route: "rangees", extra: ["-plaidDebugSearch", "dune"])
         sleep(10)
@@ -282,12 +283,19 @@ final class FocusAuditRoutes: XCTestCase {
             press(.down)
             presses += 1
         }
-        var steps = 0
-        while focus()?.label != "Voir tout", steps < 25 {
-            press(.right)
-            steps += 1
-        }
-        XCTAssertEqual(focus()?.label, "Voir tout", "the Films row does not end on « Voir tout »")
+        // Down from the keyboard lands on a film, not on the link above the films; « up » from a film reaches it.
+        XCTAssertNotEqual(focus()?.label, "Voir tout", "down from the keyboard landed on « Voir tout », not on a film")
+        press(.right)
+        press(.up)
+        XCTAssertEqual(focus()?.label, "Voir tout", "up from a film does not reach « Voir tout »")
+        shot("rangees-voir-tout-focus")
+        press(.down)
+        XCTAssertNotEqual(focus()?.label, "Voir tout", "down from « Voir tout » did not return to the films")
+        // Down the page: from the films to the series' cards, not to the series' link.
+        press(.down)
+        XCTAssertNotEqual(focus()?.label, "Voir tout", "down from the films landed on the series' « Voir tout »")
+        press(.up)
+        XCTAssertEqual(focus()?.label, "Voir tout", "up from a series does not reach its « Voir tout »")
         guard select(whenFocusIs: "Voir tout") else { return }
         sleep(8)
         shot("rangees-voir-tout")
