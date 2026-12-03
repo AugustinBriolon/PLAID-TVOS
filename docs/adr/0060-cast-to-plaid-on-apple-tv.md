@@ -49,6 +49,14 @@ Accepted.
   sound only (libVLC is not AVPlayer); the player then says so and points to screen mirroring for the picture. In the background the video track is turned off (iOS kills an app drawing on the GPU there)
   unless it is on the AirPlay screen.
 
+- Amended 2026-12-03 (owner: no picture after coming back to the app, then a cut in the sound, then a slow picture):
+  the video track now stays on for the first 3 minutes in the background. libVLC's video output stops drawing by
+  itself while the app is not active and its VideoToolbox decoder restarts its session, so nothing reaches the GPU.
+  Measured on an iPhone 16 Pro with a 10 s key-frame interval: picture back in 0.13 to 0.24 s and the sound untouched,
+  against 2.4 s (up to 10 s) for a track turned back on, which waits for the next key frame. After 3 minutes the
+  track is turned off, so a film left playing in a pocket does not decode pictures for hours; coming back then
+  seeks to the current position (picture in 0.3 s, the sound cuts for an instant).
+
 - Amended 2026-11-27 (a tester's cast stayed on the TV's Cast screen, nothing on the phone): libVLC's log exists
   only in Debug builds, so a failed Chromecast left no trace. While a cast runs, the engine adds a logger to its
   libVLC instance; `CastDiagnostics` keeps the last 1 500 lines from the cast chain (Chromecast output, conversion,
