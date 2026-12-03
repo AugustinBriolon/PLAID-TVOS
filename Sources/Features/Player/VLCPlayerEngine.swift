@@ -215,8 +215,12 @@ final class VLCPlayerEngine: NSObject {
     /// The picture takes a moment to come back after the background.
     @ObservationIgnored private var pictureBackAt = Date.distantPast
 
-    /// iOS kills an app that draws on the GPU in the background: the picture stops there, the sound goes on.
+    /// Turns the video track off for a long stay in the background (`NowPlaying`), and back on: the sound goes on.
     func setVideoHidden(_ hidden: Bool) {
+        #if DEBUG
+        Self.debugMark("VIDEO hidden \(hidden) clock \(currentTime) \(audioStats)")
+        if !hidden { markPictureBack() }
+        #endif
         if hidden {
             guard hiddenVideoTrack == nil, player.currentVideoTrackIndex >= 0 else { return }
             hiddenVideoTrack = player.currentVideoTrackIndex
@@ -227,9 +231,27 @@ final class VLCPlayerEngine: NSObject {
             pictureBackAt = Date()
             // A decoder restarted mid-stream draws nothing before the next key frame, and nothing at all while
             // paused: seeking to the current position restarts it on a key frame.
+            // While playing this cuts the sound for an instant; waiting for the key frame took up to 10 s.
             if player.isSeekable { player.time = player.time }
         }
     }
+
+    #if DEBUG
+    /// Marks how long the next picture takes to reach the screen, and what the sound lost meanwhile.
+    private func markPictureBack() {
+        let shown = player.media?.statistics.displayedPictures ?? 0
+        let start = Date()
+        Task { @MainActor in
+            for _ in 0..<300 {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard (player.media?.statistics.displayedPictures ?? 0) > shown else { continue }
+                let delay = String(format: "%.2f", Date().timeIntervalSince(start))
+                return Self.debugMark("PICTURE back after \(delay) s, clock \(currentTime) \(audioStats)")
+            }
+            Self.debugMark("PICTURE not back after 15 s \(audioStats)")
+        }
+    }
+    #endif
 
     #if os(iOS)
     /// Sends playback to a Chromecast, or back here with nil. libVLC remuxes the Matroska file and converts the sound

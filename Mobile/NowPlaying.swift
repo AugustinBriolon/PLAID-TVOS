@@ -63,9 +63,31 @@ final class NowPlaying {
         }
     }
 
-    /// The video on the AirPlay screen keeps playing in the background; on the phone's own screen it may not.
+    /// How long the picture keeps being decoded in the background: back within that time, it is there at once and
+    /// the sound never stops (measured on an iPhone 16 Pro: 0.13 s, against 2 to 10 s for a track turned back on).
+    /// libVLC's video output stops drawing by itself while the app is not active. After that the track is turned
+    /// off, so a film left playing in a pocket does not decode pictures for hours.
+    private static var backgroundVideoGrace: Duration {
+        #if DEBUG
+        // `PLAID_DEBUG_BACKGROUND_VIDEO_GRACE=5`: seconds, to test the track turned off without waiting.
+        if let seconds = ProcessInfo.processInfo.environment["PLAID_DEBUG_BACKGROUND_VIDEO_GRACE"].flatMap(Int.init) {
+            return .seconds(seconds)
+        }
+        #endif
+        return .seconds(180)
+    }
+
+    private var videoOff: Task<Void, Never>?
+
+    /// The video on the AirPlay screen keeps playing in the background whatever the time.
     private func backgroundChanged(_ inBackground: Bool) {
-        controller.engine.setVideoHidden(inBackground && !ExternalDisplay.shared.isActive)
+        videoOff?.cancel()
+        guard inBackground, !ExternalDisplay.shared.isActive else { return controller.engine.setVideoHidden(false) }
+        videoOff = Task { [weak self] in
+            try? await Task.sleep(for: Self.backgroundVideoGrace)
+            guard !Task.isCancelled else { return }
+            self?.controller.engine.setVideoHidden(true)
+        }
     }
 
     func update() {
@@ -104,6 +126,7 @@ final class NowPlaying {
         commandTargets = []
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
+        videoOff?.cancel()
         controller.engine.setVideoHidden(false)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
