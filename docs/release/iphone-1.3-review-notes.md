@@ -65,3 +65,43 @@ Why (App Review gate): ten viewer-facing changes, checked against the guidelines
 > - **Spoiler hiding.** « Masquer les spoilers » blurs episodes not started yet.
 > - **Profile code.** A profile can be protected by a four-digit code, kept on this device only.
 > - **Upcoming episodes.** Ma liste shows the next announced episodes of followed series, with dates from TMDB.
+
+## Search and release calendar (builds from 2026-12-03, iPhone, iPad and Apple TV)
+
+Why (App Review gate, guidelines of 2026-10-16, checked 2026-12-03):
+- 2.3.1: both are visible in the app and described below.
+- 2.5.2: the spelling list is data shipped in the app, not code; nothing is downloaded to change the app.
+- 5.1.1: nothing new leaves the device. The typed query goes to TMDB, as it already did. Whether an episode was
+  watched is read from the profile's own history, on the device.
+- 5.2.2: titles, names, dates and pictures come from TMDB, as on the title pages. See « Open with TMDB » below.
+
+> Search (Recherche tab): results are shown as rows, films first, then series, then the works of a person or studio
+> the query names, people and studios; each row ends with « Voir tout », which opens the full list. A misspelt query
+> (« hunnger game ») is corrected against a list of well-known titles and names shipped in the app, and the page says
+> which query was understood, with a button to search the typed text as is. The correction happens on the device.
+>
+> Release calendar (Ma liste > Calendrier): a month of the release dates of the titles the viewer follows (their
+> list and the series they are watching), with the month's releases listed by day. A release opens the title's page;
+> an episode opens the series on that season. Releases already watched on this profile carry a check. Dates come
+> from TMDB. The calendar only shows dates: it plays nothing and sends no notification.
+
+## Open with TMDB (owner decision, before any external or App Store submission)
+
+Read on 2026-12-03 from TMDB's API Terms of Use (last updated 2023-10-20) and FAQ:
+
+- **Commercial use.** The free API licence does not cover commercial use, and charging users for an app that uses
+  TMDB is given as an example of it; that needs a separate written agreement (sales@themoviedb.org, subject
+  « Commercial API Use », or themoviedb.org/api-for-business). Plaid has paid plans and no such agreement is recorded
+  in this repository. This predates the search index and concerns the whole app; Apple can ask for the authorisation
+  under 5.2.2.
+- **The shipped spelling list** (`Sources/Resources/SearchIndex.tsv`, 35,925 names with a popularity number). The
+  terms forbid caching TMDB information for longer than six months and making derivatives of TMDB content, and list
+  « collecting data sets containing TMDB Content » as a commercial use. A list shipped in the app is not named, but
+  falls under those words. Until it is covered by an agreement: rebuild it before every release
+  (`python3 -I scripts/search-index/build.py`; the release script warns when it is older than five months), and
+  mention it when writing to TMDB. Removing it brings back « Aucun résultat » on a typo in the middle of a word
+  (ADR 0070).
+- **Attribution.** The apps show « Ce produit utilise l’API TMDB sans être approuvé ni certifié par TMDB. » in
+  Réglages > À propos, which is the FAQ's wording and placement. The API terms ask for a slightly longer notice
+  (« uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB ») shown prominently,
+  and for the TMDB logo: check both when the agreement is discussed.

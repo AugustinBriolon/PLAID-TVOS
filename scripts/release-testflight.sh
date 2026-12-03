@@ -22,6 +22,13 @@ IPA="$ARTIFACTS/Plaid-$PLATFORM.ipa"
 mkdir -p "$ARTIFACTS"
 rm -rf "$ARCHIVE" "$IPA"
 
+# TMDB's terms forbid keeping its data longer than six months: the spelling list shipped in the app (ADR 0070) is
+# rebuilt before that (docs/release/iphone-1.3-review-notes.md, « Open with TMDB »).
+INDEX_AGE_DAYS=$(( ( $(date +%s) - $(git log -1 --format=%ct -- Sources/Resources/SearchIndex.tsv) ) / 86400 ))
+if [ "$INDEX_AGE_DAYS" -gt 150 ]; then
+  echo "WARNING: SearchIndex.tsv is $INDEX_AGE_DAYS days old; rebuild it: python3 -I scripts/search-index/build.py" >&2
+fi
+
 xcodegen generate
 
 # Cloud signing with the App Store Connect API key asc already uses (.asc/config.json, git-ignored): an Apple ID
