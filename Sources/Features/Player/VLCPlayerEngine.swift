@@ -225,6 +225,9 @@ final class VLCPlayerEngine: NSObject {
             player.currentVideoTrackIndex = track
             hiddenVideoTrack = nil
             pictureBackAt = Date()
+            // A decoder restarted mid-stream draws nothing before the next key frame, and nothing at all while
+            // paused: seeking to the current position restarts it on a key frame.
+            if player.isSeekable { player.time = player.time }
         }
     }
 
