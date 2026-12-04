@@ -18,7 +18,7 @@ final class VLCPlayerEngine: NSObject {
     private(set) var phase: Phase = .idle {
         didSet {
             #if os(iOS)
-            if let castName, phase != oldValue { CastDiagnostics.shared.note("phase \(phase) on \(castName)") }
+            if let diagnosedDevice, phase != oldValue { CastDiagnostics.shared.note("phase \(phase) on \(diagnosedDevice)") }
             #endif
         }
     }
@@ -260,24 +260,33 @@ final class VLCPlayerEngine: NSObject {
     func cast(to renderer: VLCRendererItem?) {
         guard let url = currentURL else { return }
         let resume = currentTime
-        endAirPlayVideo()
+        endAirPlayVideo("switched to a Chromecast")
         player.stop()
         if isCasting { endCastSession(renderer == nil ? "back on this device" : "switched to another device") }
         player.setRendererItem(renderer)
         castName = renderer?.name
         if let renderer {
             let video = renderer.flags & Int32(VLCRendererPlay.playsVideo.rawValue) != 0
-            CastDiagnostics.shared.beginSession()
+            beginDiagnostic(device: "Cast « \(renderer.name) »")
             CastDiagnostics.shared.note("cast to « \(renderer.name) » (\(renderer.type), video \(video)) at \(Int(resume)) s: \(url)")
             attachCastLogger()
         }
         open(url, startAt: resume)
     }
 
-    /// Ends the running cast's diagnostic: noted, sent to the server (ADR 0060), libVLC's log detached.
+    /// The Chromecast or AirPlay screen the running diagnostic is about, as its report names it.
+    @ObservationIgnored private var diagnosedDevice: String?
+
+    private func beginDiagnostic(device: String) {
+        diagnosedDevice = device
+        CastDiagnostics.shared.beginSession()
+    }
+
+    /// Ends the running cast's diagnostic (Chromecast or AirPlay video): noted and sent to the server (ADR 0060).
     private func endCastSession(_ reason: String) {
         CastDiagnostics.shared.note("\(reason), phase \(phase)")
-        var report = Report(kind: .cast, message: "Cast « \(castName ?? "?") » : \(reason), phase \(phase)")
+        var report = Report(kind: .cast, message: "\(diagnosedDevice ?? "Cast « ? »") : \(reason), phase \(phase)")
+        diagnosedDevice = nil
         report.lines = CastDiagnostics.shared.endSession()
         guard report.lines.count > 1 else { return } // already sent: only this closing note is left
         // Best effort, like crash reports: a diagnostic that cannot be sent stays in the export file.
@@ -289,28 +298,28 @@ final class VLCPlayerEngine: NSObject {
     /// outside a cast.
     private static let castLogger = CastLogger()
 
-    /// The sound goes to an AirPlay device (the player's view says so): the picture follows as AirPlay video as soon
-    /// as the film plays, and comes back to the phone when the route does.
-    var prefersAirPlayVideo = false {
+    /// The AirPlay device the sound goes to, when the picture should follow (the player's view says so): it goes as
+    /// AirPlay video as soon as the film plays, and comes back to the phone when the route does.
+    var airPlayVideoTarget: String? {
         didSet {
-            guard prefersAirPlayVideo != oldValue else { return }
+            guard (airPlayVideoTarget != nil) != (oldValue != nil) else { return }
             airPlayVideoFailed = false
-            if prefersAirPlayVideo { beginAirPlayVideoIfReady() } else { leaveAirPlayVideo() }
+            if airPlayVideoTarget != nil { beginAirPlayVideoIfReady() } else { leaveAirPlayVideo("back on this device") }
         }
     }
     /// The TV refused the stream, or the film cannot be converted: the phone keeps the picture until the route changes.
     private(set) var airPlayVideoFailed = false
     @ObservationIgnored private var airPlay: AirPlayVideoPlayback?
-    #if DEBUG
     @ObservationIgnored private var lastAirPlayState: AirPlayVideoPlayback.State?
-    #endif
 
     /// Needs the film open in libVLC first: its length and sound tracks come from there. Retried on every clock
     /// update: a route change that lands while libVLC still buffers must not leave the sound alone on the TV.
     func beginAirPlayVideoIfReady() {
-        guard prefersAirPlayVideo, !airPlayVideoFailed, airPlay == nil, !isCasting, duration > 0,
+        guard let target = airPlayVideoTarget, !airPlayVideoFailed, airPlay == nil, !isCasting, duration > 0,
               phase == .playing || phase == .paused || phase == .opening, currentTime > 0 || phase == .playing,
               let url = currentURL else { return }
+        beginDiagnostic(device: "AirPlay « \(target) »")
+        CastDiagnostics.shared.note("AirPlay video to « \(target) » at \(Int(currentTime)) s, audio track \(airPlayAudioTrack.map(String.init) ?? "default"): \(url)")
         let wasPaused = phase == .paused
         player.stop()
         let playback = AirPlayVideoPlayback(source: url)
@@ -324,27 +333,33 @@ final class VLCPlayerEngine: NSObject {
 
     private var airPlayAudioTrack: Int32? { selectedAudioID >= 0 ? selectedAudioID : nil }
 
-    private func leaveAirPlayVideo() {
+    private func leaveAirPlayVideo(_ reason: String) {
         guard airPlay != nil, let url = currentURL else { return }
         let resume = currentTime
-        endAirPlayVideo()
+        endAirPlayVideo(reason)
         open(url, startAt: resume)
     }
 
-    private func endAirPlayVideo() {
-        airPlay?.stop()
-        airPlay = nil
+    /// `reason` goes to the diagnostic the session sends as it ends.
+    private func endAirPlayVideo(_ reason: String) {
+        guard let airPlay else { return }
+        airPlay.stop()
+        self.airPlay = nil
         isOnAirPlayVideo = false
+        lastAirPlayState = nil
+        endCastSession(reason)
     }
 
     private func airPlayChanged() {
         guard let airPlay else { return }
-        #if DEBUG
         if airPlay.state != lastAirPlayState {
             lastAirPlayState = airPlay.state
-            Self.debugMark("AIRPLAY VIDEO \(airPlay.state) film time \(Int(airPlay.filmTime)) \(airPlay.debugSummary)")
+            let line = "AirPlay video \(airPlay.state) film time \(Int(airPlay.filmTime)) \(airPlay.summary)"
+            CastDiagnostics.shared.note(line)
+            #if DEBUG
+            Self.debugMark(line)
+            #endif
         }
-        #endif
         switch airPlay.state {
         case .starting:
             phase = .opening
@@ -355,7 +370,7 @@ final class VLCPlayerEngine: NSObject {
             phase = .ended
         case .failed:
             airPlayVideoFailed = true
-            leaveAirPlayVideo()
+            leaveAirPlayVideo(airPlay.failure?.summary ?? "failed")
         }
     }
 
@@ -370,7 +385,7 @@ final class VLCPlayerEngine: NSObject {
     func open(_ url: URL, startAt seconds: Double?, options: [String] = []) {
         #if os(iOS)
         // Another film, or this one again: libVLC opens it first, then it goes back to the AirPlay screen.
-        endAirPlayVideo()
+        endAirPlayVideo("another film opened")
         #endif
         didNotifyPlaying = false
         currentOptions = options
@@ -403,7 +418,7 @@ final class VLCPlayerEngine: NSObject {
     func stop() {
         player.stop()
         #if os(iOS)
-        endAirPlayVideo()
+        endAirPlayVideo("player closed")
         if isCasting { endCastSession("player closed") }
         #endif
         phase = .idle
@@ -707,8 +722,12 @@ extension VLCPlayerEngine: VLCMediaPlayerDelegate {
 
 #if os(iOS)
 /// Hands libVLC's lines to `CastDiagnostics`, which keeps the cast ones. libVLC calls it on its own threads.
-private final class CastLogger: NSObject, VLCLogging {
-    var level: VLCLogLevel = .debug
+final class CastLogger: NSObject, VLCLogging {
+    var level: VLCLogLevel
+
+    init(level: VLCLogLevel = .debug) {
+        self.level = level
+    }
 
     func handleMessage(_ message: String, logLevel level: VLCLogLevel, context: VLCLogContext?) {
         CastDiagnostics.shared.record(module: context?.module ?? "?", level: Int(level.rawValue), message: message)

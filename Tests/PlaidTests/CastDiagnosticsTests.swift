@@ -87,6 +87,23 @@ struct CastDiagnosticsTests {
         #expect(body["lines"] as? [String] == ["a", "b"])
     }
 
+    @Test func anAirPlayFailureSaysWhichStepFailed() {
+        #expect(AirPlayVideoFailure.conversion("ConversionTimedOut()").summary == "conversion failed: ConversionTimedOut()")
+        #expect(AirPlayVideoFailure.playerRefused("AVFoundationErrorDomain -11800").summary
+                == "player refused the stream: AVFoundationErrorDomain -11800")
+        #expect(AirPlayVideoFailure.pictureNotTaken(afterSeconds: 8).summary == "TV did not take the picture within 8 s")
+    }
+
+    @Test func anAirPlayFailureKeepsOnlyTheHostOfTheStream() {
+        let log = diagnostics()
+        log.beginSession()
+        let error = "CoreMediaErrorDomain -12938; log CoreMediaErrorDomain 404 http://192.168.1.12:50123/ABC-DEF/playlist.m3u8"
+        log.note(AirPlayVideoFailure.playerRefused(error).summary)
+        let sent = log.endSession().joined()
+        #expect(sent.contains("404 http://192.168.1.12:50123/…"))
+        #expect(!sent.contains("ABC-DEF"))
+    }
+
     @Test func libVLCLinesOutsideACastAreDropped() {
         let log = diagnostics()
         log.record(module: "chromecast", level: 0, message: "before the cast")

@@ -8,6 +8,8 @@ final class AirPlayVideoPlayback {
     enum State { case starting, playing, paused, ended, failed }
 
     private(set) var state: State = .starting
+    /// Why the state is `.failed`.
+    private(set) var failure: AirPlayVideoFailure?
     /// Called about twice a second, and whenever the state changes.
     var onChange: (() -> Void)?
 
@@ -83,7 +85,7 @@ final class AirPlayVideoPlayback {
                 timeBase = started.isWholeFilm ? 0 : seconds
                 load(started, at: started.isWholeFilm ? seconds : nil)
             } catch {
-                if mine == attempt { set(.failed) }
+                if mine == attempt { fail(.conversion(String(describing: error))) }
             }
         }
     }
@@ -173,7 +175,7 @@ final class AirPlayVideoPlayback {
 
     private func refresh() {
         guard !isStarting, state != .ended, state != .failed, let item = player.currentItem else { return }
-        guard item.status != .failed else { return set(.failed) }
+        guard item.status != .failed else { return fail(.playerRefused(Self.describeError(of: item))) }
         guard item.status == .readyToPlay else { return }
         readySince = readySince ?? Date()
         hasBeenExternal = hasBeenExternal || player.isExternalPlaybackActive
@@ -181,17 +183,28 @@ final class AirPlayVideoPlayback {
         // Only before the TV ever took it: a Samsung TV reports no external playback while paused, and a TV that
         // really leaves changes the sound route, which the player's view already follows.
         if !hasBeenExternal, Date().timeIntervalSince(readySince ?? Date()) > Self.externalPlaybackDelay {
-            return set(.failed)
+            return fail(.pictureNotTaken(afterSeconds: Int(Self.externalPlaybackDelay)))
         }
         set(wantsToPlay ? .playing : .paused)
     }
 
-    #if DEBUG
-    /// What the Apple player says of the stream, for the engine's debug log.
-    var debugSummary: String {
-        "external \(player.isExternalPlaybackActive) whole film \(session?.isWholeFilm == true) error \(player.currentItem?.error?.localizedDescription ?? "-")"
+    /// What the Apple player says of the stream, for the cast diagnostic.
+    var summary: String {
+        let error = player.currentItem.map(Self.describeError(of:)) ?? "-"
+        return "external \(player.isExternalPlaybackActive) whole film \(session?.isWholeFilm == true) error \(error)"
     }
-    #endif
+
+    /// The item's error and the latest entry of its error log: the HTTP status the TV or the player got, if any.
+    private static func describeError(of item: AVPlayerItem) -> String {
+        let error = (item.error as NSError?).map { "\($0.domain) \($0.code) \($0.localizedDescription)" } ?? "-"
+        guard let event = item.errorLog()?.events.last else { return error }
+        return "\(error); log \(event.errorDomain) \(event.errorStatusCode) \(event.errorComment ?? "")"
+    }
+
+    private func fail(_ failure: AirPlayVideoFailure) {
+        self.failure = failure
+        set(.failed)
+    }
 
     private func itemEnded(_ item: AVPlayerItem?) {
         if let item, item === player.currentItem { set(.ended) }

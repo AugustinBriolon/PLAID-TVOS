@@ -23,12 +23,15 @@ final class AirPlayVideoConverter: @unchecked Sendable {
     /// a beep film; with them, 5 to 20 ms off, at the start and after a mid-film start).
     private static let library: VLCLibrary = {
         let library = VLCLibrary(options: ["--sout-mux-caching=5000", "--sout-avformat-reset-ts"])
+        // Warnings and errors only: the muxer's debug lines would push the useful ones out of the 300 a report keeps.
+        // Set once, before any conversion: changing `loggers` while libVLC stops froze the app (ADR 0060).
+        library.loggers = [CastLogger(level: .warning)]
         #if DEBUG
         // `PLAID_VLC_LOG=console`: libVLC's log of the conversions, as for the player's own instance.
         if ProcessInfo.processInfo.environment["PLAID_VLC_LOG"] == "console" {
             let logger = VLCConsoleLogger()
             logger.level = .debug
-            library.loggers = [logger]
+            library.loggers = (library.loggers ?? []) + [logger]
         }
         #endif
         return library
