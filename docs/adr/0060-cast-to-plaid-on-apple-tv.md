@@ -93,6 +93,15 @@ Accepted.
   on by default (an earlier choice to turn it off is kept); off, the AirPlay button sends the sound alone. A 4K HEVC
   film stutters on the Apple TV HD, which has no HEVC decoder: not a network matter. HEVC pictures keep libVLC's presentation times (only
   H.264 display order is read). For an Apple TV, « Lire sur… » and Plaid there remains the best way to play a film.
+- Amended 2026-12-04 (a tester heard the sound on his TV and saw no picture; no report existed): AirPlay video now
+  sends the same `cast` diagnostic as a Chromecast. A session starts when the conversion starts and ends, with its
+  reason, when the picture comes back to the phone, another film opens, a Chromecast takes over or the player
+  closes. The engine notes each state of the Apple player with its error and the latest entry of its error log;
+  the three failures that give the picture back while the sound stays on the TV are named (`AirPlayVideoFailure`):
+  the conversion failed or gave no first segment in 20 s, the Apple player refused the stream, or the TV did not
+  take the picture within 8 s. The conversion's own libVLC instance gets a logger at creation, warnings and errors
+  only, so the muxer's debug lines do not push the useful ones out of the 300 a report keeps. A route to AirPlay
+  with « Vidéo en AirPlay » off sends nothing: nothing fails there.
 
 ## Consequences
 
