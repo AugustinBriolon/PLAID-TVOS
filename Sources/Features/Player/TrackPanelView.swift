@@ -6,6 +6,8 @@ enum PlayerFocus: Hashable {
     case audioButton, subtitleButton, restartButton, nextEpisodeButton
     /// The two choices over the end credits (ADR 0064).
     case watchCredits, nextEpisodeCard
+    /// « Revenir à … » after « Recommencer ».
+    case undoRestart
     case audioTrack(Int32), subtitleTrack(Int32)
     case subtitleEarlier, subtitleLater
 }

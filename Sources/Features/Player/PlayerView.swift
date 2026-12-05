@@ -2,8 +2,9 @@ import SwiftUI
 
 /// Full-screen player: libVLC video surface with a 10-foot transport overlay.
 /// Remote: click = play/pause (or confirm a scrub), left/right = scrub preview (accelerates),
-/// circle on the clickpad ring = fast scrub, down = Audio / Sous-titres / Recommencer / Épisode suivant,
-/// Menu = cancel scrub, watch the credits, hide controls, close.
+/// circle on the clickpad ring = fast scrub, down = Épisode suivant / Audio / Sous-titres / Recommencer,
+/// Menu = cancel scrub, keep the restart, watch the credits, hide controls, close.
+/// After any of these buttons acts, the focus leaves it: a second click meant as « pause » repeated the action.
 struct PlayerView: View {
     let session: PlaybackSession
     @State private var controller: PlayerController
@@ -98,6 +99,18 @@ struct PlayerView: View {
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
             }
 
+            // After « Recommencer »: focused, so a second click by mistake only undoes the first (ADR 0074).
+            if let position = controller.restartUndoPosition, panel == nil, !scrubber.isActive {
+                Button("Revenir à \(Self.format(position))", systemImage: "arrow.uturn.forward", action: undoRestart)
+                    .buttonStyle(CreditsChoiceStyle())
+                    .focused($focus, equals: .undoRestart)
+                    .focusSection()
+                    .padding(.trailing, Theme.Spacing.gutter)
+                    .padding(.bottom, isOverlayVisible ? Self.controlsBandHeight + Theme.Spacing.m : Theme.Spacing.xl)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
+            }
+
             if panel != nil {
                 TrackPanelView(engine: engine, focus: $focus, selectAudio: controller.chooseAudio, selectSubtitle: controller.chooseSubtitle,
                                moveSubtitleDelay: controller.moveSubtitleDelay) { interact() }
@@ -111,6 +124,7 @@ struct PlayerView: View {
         .animation(overlayAnimation, value: isOverlayVisible)
         .animation(Theme.Motion.fade, value: controller.showsNextEpisode)
         .animation(Theme.Motion.fade, value: controller.showsSkipOpening)
+        .animation(Theme.Motion.fade, value: controller.restartUndoPosition == nil)
         .onAppear {
             controller.load(session)
             focus = .surface
@@ -173,6 +187,12 @@ struct PlayerView: View {
         // Moving between track rows is an interaction: keep the options visible while browsing.
         .onChange(of: focus) { _, newFocus in
             if panel != nil, newFocus != .surface { lastInteraction = Date() }
+            // Showing the controls from a click on the picture left the focus on nothing (measured): the next swipe
+            // then went nowhere and read as a remote that ignored a press.
+            if newFocus == nil, panel == nil, !controller.isAdvancing { moveFocus(to: .surface) }
+        }
+        .onChange(of: controller.restartUndoPosition == nil) { _, gone in
+            if gone, focus == .undoRestart { focus = .surface }
         }
         .onPlayPauseCommand(perform: primaryAction)
         .onExitCommand(perform: handleExit)
@@ -181,12 +201,13 @@ struct PlayerView: View {
             // A track list takes longer to read than the transport bar: it closed under the viewer after five seconds.
             do { try await Task.sleep(for: .seconds(panel == nil ? 5 : 15)) } catch { return }
             guard engine.phase == .playing, !scrubber.isActive else { return }
-            // Options and transport share the same idle timeout; a click beside the panel also peels it.
+            // Options and transport share the same idle timeout; a click beside the panel also peels it. A button keeps
+            // the controls up (the viewer may be reading them): the buttons that act hand the focus back instead.
             if panel != nil || surfaceFocused {
                 panel = nil
                 controlsVisible = false
                 moveFocus(to: .surface)
-            } else if isOnCreditsChoice {
+            } else if isOnCreditsChoice || focus == .undoRestart {
                 controlsVisible = false
             }
         }
@@ -222,12 +243,31 @@ struct PlayerView: View {
             Button("Regarder le générique", systemImage: "list.and.film", action: watchCredits)
                 .buttonStyle(CreditsChoiceStyle())
                 .focused($focus, equals: .watchCredits)
-            Button("Épisode suivant", systemImage: "forward.end.fill") { controller.playNextEpisode() }
-                .buttonStyle(CreditsChoiceStyle(progress: progress))
-                .focused($focus, equals: .nextEpisodeCard)
-                .accessibilityValue(controller.upNextCountdownValue)
+            if let next = controller.nextEpisode {
+                Button(UpNext.nextTitle(next), systemImage: "forward.end.fill", action: playNextEpisode)
+                    .buttonStyle(CreditsChoiceStyle(progress: progress))
+                    .focused($focus, equals: .nextEpisodeCard)
+                    .accessibilityLabel(UpNext.nextAccessibilityLabel(next))
+                    .accessibilityValue(controller.upNextCountdownValue)
+            }
         }
         .focusSection()
+    }
+
+    private func playNextEpisode() {
+        controller.playNextEpisode()
+        moveFocus(to: .surface)
+    }
+
+    private func restart() {
+        controller.restart()
+        interact()
+        moveFocus(to: controller.restartUndoPosition == nil ? .surface : .undoRestart)
+    }
+
+    private func undoRestart() {
+        controller.undoRestart()
+        moveFocus(to: .surface)
     }
 
     private func primaryAction() {
@@ -264,13 +304,10 @@ struct PlayerView: View {
             // The buttons may not exist yet (controls hidden): show them first, focus after layout.
             controlsVisible = true
             lastInteraction = Date()
-            // A hidden button cannot take focus: go to the first one that exists, or stay on the picture.
-            let target: PlayerFocus = hasSelectableTracks(engine.audioTracks) ? .audioButton
-                : hasSelectableTracks(engine.subtitleTracks) ? .subtitleButton : .restartButton
-            Task { @MainActor in
-                await Task.yield()
-                focus = target
-            }
+            // Controls already up: the focus engine moves down by itself, into `firstControl` (default focus). Hidden:
+            // there is nothing below yet, so ask once they exist. A single yield was not enough: the focus stayed on
+            // the picture and the next arrows scrubbed.
+            moveFocus(to: firstControl)
         default:
             interact()
         }
@@ -300,6 +337,9 @@ struct PlayerView: View {
             _ = scrubber.cancel()
             engine.play()
             interact()
+        } else if controller.restartUndoPosition != nil {
+            controller.dismissRestartUndo()
+            moveFocus(to: .surface)
         } else if controller.showsNextEpisode {
             watchCredits()
         } else if controlsVisible {
@@ -331,10 +371,20 @@ struct PlayerView: View {
     }
 
     /// The controls are disabled while the panel is open: let them come back before giving one the focus.
+    /// The focus engine sometimes refuses a request made while it is still settling (measured after a seek, and the
+    /// 80 ms wait itself took up to 700 ms while libVLC buffered): ask again, or the arrows that follow scrub the
+    /// picture instead of moving between the buttons.
     private func moveFocus(to target: PlayerFocus) {
+        // Read now, not when the task runs: under load the task ran up to a second later, after the focus engine had
+        // already moved (to « Recommencer »), and sent the focus elsewhere under the viewer's click.
+        let start = focus
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(80))
-            focus = target
+            for delay in [80, 250, 600, 1200] {
+                try? await Task.sleep(for: .milliseconds(delay))
+                // Taken, or the viewer has moved on meanwhile: leave the focus where it is.
+                if focus == target || (focus != start && focus != nil) { return }
+                focus = target
+            }
         }
     }
 
@@ -403,6 +453,14 @@ struct PlayerView: View {
                     .foregroundStyle(Theme.Palette.textSecondary)
             }
             HStack(spacing: Theme.Spacing.m) {
+                // First, right under the picture: on a series it is the button used most.
+                if showsNextEpisodeButton, let next = controller.nextEpisode {
+                    Button(UpNext.nextTitle(next), systemImage: "forward.end.fill", action: playNextEpisode)
+                        .buttonStyle(PillButtonStyle())
+                        .focused($focus, equals: .nextEpisodeButton)
+                        .accessibilityLabel(UpNext.nextAccessibilityLabel(next))
+                        .disabled(panel != nil)
+                }
                 // A button that opens nothing is not shown: disabled, it stayed on screen but could not take focus.
                 if hasSelectableTracks(engine.audioTracks) {
                     Button("Audio", systemImage: "speaker.wave.2") { openPanel(.audio) }
@@ -417,22 +475,15 @@ struct PlayerView: View {
                         .disabled(panel != nil)
                 }
                 Spacer(minLength: 0)
-                Button("Recommencer", systemImage: "arrow.counterclockwise") {
-                    controller.restart()
-                    interact()
-                }
-                .buttonStyle(PillButtonStyle())
-                .focused($focus, equals: .restartButton)
-                .disabled(panel != nil)
-                // Not twice on screen: over the credits the card already offers it.
-                if controller.nextEpisode != nil, !controller.showsNextEpisode {
-                    Button("Épisode suivant", systemImage: "forward.end.fill") { controller.playNextEpisode() }
-                        .buttonStyle(PillButtonStyle())
-                        .focused($focus, equals: .nextEpisodeButton)
-                        .disabled(panel != nil)
-                }
+                Button("Recommencer", systemImage: "arrow.counterclockwise", action: restart)
+                    .buttonStyle(PillButtonStyle())
+                    .focused($focus, equals: .restartButton)
+                    .disabled(panel != nil)
             }
             .focusSection()
+            // Down from the picture lands here, not on whichever button is nearest: that was « Recommencer », on the
+            // right, and a quick click restarted the episode.
+            .defaultFocus($focus, firstControl, priority: .userInitiated)
             .opacity(scrubber.isActive ? 0 : 1)
             .animation(Theme.Motion.panel, value: scrubber.isActive)
         }
@@ -475,6 +526,16 @@ struct PlayerView: View {
         }
         return isOverlayVisible ? Theme.Motion.overlayEntrance : Theme.Motion.overlayExit
     }
+
+    /// The first button of the controls, where down from the picture goes.
+    private var firstControl: PlayerFocus {
+        showsNextEpisodeButton ? .nextEpisodeButton
+            : hasSelectableTracks(engine.audioTracks) ? .audioButton
+            : hasSelectableTracks(engine.subtitleTracks) ? .subtitleButton : .restartButton
+    }
+
+    /// Not twice on screen: over the credits the card already offers it.
+    private var showsNextEpisodeButton: Bool { controller.nextEpisode != nil && !controller.showsNextEpisode }
 
     private func hasSelectableTracks(_ tracks: [MediaTrack]) -> Bool {
         tracks.contains { $0.id >= 0 }

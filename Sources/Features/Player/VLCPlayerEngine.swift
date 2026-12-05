@@ -649,6 +649,14 @@ final class VLCPlayerEngine: NSObject {
         player.pause()
     }
 
+    /// Whether `seek(to:)` can move: a source without byte ranges cannot, and must be opened again at the position.
+    var canSeek: Bool {
+        #if os(iOS)
+        if remote != nil { return true }
+        #endif
+        return player.isSeekable
+    }
+
     func seek(to seconds: Double) {
         #if os(iOS)
         noteFromPhone("seek to \(Int(seconds)) s")

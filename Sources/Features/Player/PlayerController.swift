@@ -78,9 +78,44 @@ final class PlayerController {
 
     func dismissUpNext() { upNextDismissed = true }
 
-    /// « Recommencer » in the controls.
+    /// « Recommencer » keeps the place it left this many seconds of playback, so a click by mistake costs nothing.
+    static let restartUndoWindow: Double = 8
+    /// Closer to the start than this, there is no place worth going back to.
+    static let restartUndoMinimum: Double = 10
+
+    /// Where « Recommencer » left, while « Revenir à … » is offered.
+    private(set) var restartedFrom: Double?
+    @ObservationIgnored private var restartedAtPlayed: Double = 0
+
+    /// The position « Revenir à … » goes back to, or nil once the window has passed.
+    var restartUndoPosition: Double? {
+        Self.restartUndoPosition(from: restartedFrom, playedSinceRestart: engine.playedSeconds - restartedAtPlayed)
+    }
+
+    nonisolated static func restartUndoPosition(from position: Double?, playedSinceRestart: Double) -> Double? {
+        guard let position, position >= restartUndoMinimum, playedSinceRestart < restartUndoWindow else { return nil }
+        return position
+    }
+
+    /// « Recommencer » in the controls. A source that cannot seek is opened again from the start: the seek did nothing.
     func restart() {
-        engine.seek(to: 0)
+        restartedFrom = engine.currentTime
+        move(to: 0)
+        restartedAtPlayed = engine.playedSeconds
+    }
+
+    /// « Revenir à … »: back where « Recommencer » left.
+    func undoRestart() {
+        guard let position = restartUndoPosition else { return }
+        restartedFrom = nil
+        move(to: position)
+    }
+
+    func dismissRestartUndo() { restartedFrom = nil }
+
+    private func move(to position: Double) {
+        guard engine.canSeek else { return startCandidate(at: position) }
+        engine.seek(to: position)
         engine.play()
     }
 
@@ -120,6 +155,7 @@ final class PlayerController {
         upNextDismissed = false
         upNextShownAt = nil
         isAdvancing = false
+        restartedFrom = nil
         session = newSession
         candidateIndex = 0
         // Pick the tracks the moment playback starts instead of on the next 1 s tick: every

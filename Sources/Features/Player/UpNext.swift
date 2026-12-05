@@ -107,6 +107,13 @@ enum UpNext {
         return "Lancement automatique dans \(Int(((1 - progress) * countdown).rounded(.up))) secondes"
     }
 
+    /// The « Épisode suivant » buttons name the episode: « Épisode suivant · S2:É5 ».
+    static func nextTitle(_ next: VideoItem) -> String { "Épisode suivant · \(next.code)" }
+
+    /// What VoiceOver reads instead of the short code.
+    static func nextAccessibilityLabel(_ next: VideoItem) -> String {
+        "Épisode suivant, saison \(next.season), épisode \(next.episodeNumber)" + (next.cleanName.map { " : \($0)" } ?? "")
+    }
 }
 
 extension Int {

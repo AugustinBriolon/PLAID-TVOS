@@ -80,4 +80,20 @@ struct UpNextCountdownTests {
         #expect(UpNext.countdownValue(0.5, countdown: 20) == "Lancement automatique dans 10 secondes")
         #expect(0.countdownTitle == "Désactivé" && 15.countdownTitle == "15 s")
     }
+
+    @Test func nextEpisodeButtonsNameTheEpisode() {
+        let next = VideoItem(id: "x", name: "Le retour", season: 2, number: 5)
+        #expect(UpNext.nextTitle(next) == "Épisode suivant · S2:É5")
+        #expect(UpNext.nextAccessibilityLabel(next) == "Épisode suivant, saison 2, épisode 5 : Le retour")
+        #expect(UpNext.nextAccessibilityLabel(VideoItem(id: "y", season: 1, number: 1)) == "Épisode suivant, saison 1, épisode 1")
+    }
+
+    @Test func restartCanBeUndoneForAFewSecondsOnly() {
+        #expect(PlayerController.restartUndoPosition(from: 1394, playedSinceRestart: 0) == 1394)
+        #expect(PlayerController.restartUndoPosition(from: 1394, playedSinceRestart: 7.9) == 1394)
+        #expect(PlayerController.restartUndoPosition(from: 1394, playedSinceRestart: 8) == nil)
+        // Near the start there is nothing to go back to; after an undo or a new episode, nothing either.
+        #expect(PlayerController.restartUndoPosition(from: 4, playedSinceRestart: 0) == nil)
+        #expect(PlayerController.restartUndoPosition(from: nil, playedSinceRestart: 0) == nil)
+    }
 }
