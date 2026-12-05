@@ -29,6 +29,18 @@ say what is converted, for whom and that nothing is kept; 5.1.1 asks the local n
 > playback stops. There is no download or export. It can be turned off in Réglages > Lecture > Vidéo en AirPlay; off,
 > AirPlay sends the sound only. The local network permission says so.
 
+## Chromecast timeline (builds from 2026-12-05)
+
+Why (App Review gate): a film sent to a Chromecast TV now uses the same rewrapped stream as AirPlay video, so the TV
+shows the film's length and can seek, instead of a live programme. 2.3.1: described below. 2.5.1: the Cast link uses
+Network.framework (TLS socket) and no SDK. 5.1.1: nothing new leaves the device; the cast diagnostic gains the TV's
+answers. 5.2.3: same conversion as AirPlay video, nothing saved. The local network purpose string names both.
+
+> Chromecast (iPhone/iPad, player > cast button > Lire sur): the film the viewer is already watching is sent to a
+> Chromecast TV as the same rewrapped stream as AirPlay video, read by the TV from the phone over the local network,
+> so the TV shows the film's timeline and its remote can pause and seek. Nothing is saved or downloaded: the
+> temporary parts are deleted when playback stops.
+
 ## Source picker (builds from 2026-12-01, iPhone, iPad and Apple TV)
 
 Why (App Review gate): the manual source picker now describes each source in plain words instead of its raw name.

@@ -110,6 +110,27 @@ Accepted.
   as `"streamType":"LIVE"` (checked in the MobileVLCKit binary), so the TV and Google Home show a live timeline
   with no seeking; pause and seeking work from Plaid's player on the phone. Lifting it means a patched libVLC, or
   the Google Cast SDK playing the whole-film HLS playlist AirPlay video already builds.
+- Amended 2026-12-05 (owner: the live timeline breaks the experience): a Chromecast TV now gets the whole-film HLS
+  playlist AirPlay video already builds, loaded as `"streamType":"BUFFERED"`, so the TV and Google Home show the
+  film's length and can seek. Changing libVLC's `LIVE` to `BUFFERED` would not have been enough: its stream is
+  converted as it goes and has no length. `ChromecastPlayback` speaks the Cast protocol itself (`CastMessage`: TLS
+  on port 8009, protobuf frames, JSON payloads; launch of the Default Media Receiver, LOAD, PLAY, PAUSE, SEEK,
+  STOP, heartbeat), with Network.framework: no SDK, no private API. Rejected: the Google Cast SDK (a closed
+  binary to ship and update for what is a handful of messages) and a patched libVLC (a build of our own to maintain).
+  - The TV's certificate is not checked: a Chromecast presents one signed by Google's device authority for a bare
+    IP, and only the session's playlist address travels on that link. libVLC does the same.
+  - The phone's media server now sends CORS headers and answers `OPTIONS`: a Chromecast plays HLS in a web player,
+    which refuses another origin's files without them (Shaka: error 1002, seen before the fix).
+  - libVLC still casts, as before and with its live timeline, when the whole-film stream cannot be used: the file
+    lists no keyframes, the TV's address is unknown, the device is a speaker, or the TV refuses the stream before
+    ever playing it (the cast report says why). It also casts the next film opened during a cast (next episode):
+    a film needs its length from libVLC before it can be planned. A stream that fails after it played means the TV
+    left: the film comes back to the phone.
+  - Checked without a Chromecast (none on the owner's network): the app's own stream played in the Shaka player in
+    Chromium (not live, 0–180 s seek range, a jump to 120 s decoded), and the sender ran in the simulator against a
+    stand-in receiver that decodes its frames with its own code (`scripts/cast-debug/`). Not checked: a real
+    receiver. Its answer is in every cast report (`Cast HLS: MEDIA_STATUS … streamType … duration … seek …`);
+    open points are 5.1 AAC and HEVC on a given TV, and how long a TV waits for a segment converted on demand.
 
 ## Consequences
 
