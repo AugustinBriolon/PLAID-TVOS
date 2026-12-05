@@ -14,16 +14,31 @@ public final class CastDiagnostics: @unchecked Sendable {
     /// Modules of the cast chain: the Chromecast output, its control and proxy, conversion and the local HTTP server.
     private static let castModules = ["chromecast", "cc_", "transcode", "http", "sout", "stream_out", "mux", "avformat"]
 
-    /// What the server keeps of one cast: its last 300 lines of 240 characters (backend `reports.ts`).
+    /// What the server keeps of one cast: 300 lines of 240 characters (backend `reports.ts`).
     public static let sessionCapacity = 300
     public static let sessionLineLength = 240
+    /// A cast's first lines say what was cast, to what and from where: they stay whatever comes after.
+    public static let sessionHead = 40
+    /// How many times a session keeps the same line (libVLC repeats some on every request); the rest is counted.
+    public static let repeatsKept = 2
+    private static let repeatsListed = 8
+    /// libVLC's requests to the film's own server, of which a film makes hundreds: the first ones show the link works.
+    public static let sourceRequestsKept = 12
 
     public let file: URL
     private let capacity: Int
     private let lock = NSLock()
     private var lines: [String] = []
     /// The current cast's lines, sent to the server when it ends (`endSession`); nil while nothing is cast.
-    private var session: [String]?
+    private var session: Session?
+
+    private struct Session {
+        var head: [String] = []
+        var tail: [String] = []
+        var dropped = 0
+        var seen: [String: Int] = [:]
+        var sourceRequests = 0
+    }
 
     public init(file: URL, capacity: Int = 1500) {
         self.file = file
@@ -34,7 +49,14 @@ public final class CastDiagnostics: @unchecked Sendable {
         level <= warningLevel || castModules.contains { module.localizedCaseInsensitiveContains($0) }
     }
 
-    /// Cuts every URL to `scheme://host:port`: the cast server's and the TV's addresses stay, paths and queries go.
+    /// Warnings libVLC prints at every start whatever the film: options and a sound meter its iOS build lacks. A dozen
+    /// of them filled the first lines of each report.
+    public static func isKnownNoise(_ message: String) -> Bool {
+        (message.hasPrefix("option ") && message.hasSuffix(" does not exist")) || message.hasPrefix("cannot add user audio meter")
+    }
+
+    /// Cuts every URL to `scheme://host:port` (the cast server's and the TV's addresses stay, paths and queries go)
+    /// and every request line to its method: libVLC logs `GET /<addon key>/…` for the film's own server.
     public static func redact(_ text: String) -> String {
         text.replacing(/[a-zA-Z][a-zA-Z0-9+.\-]*:\/\/[^\s"'<>]+/) { match in
             let raw = String(match.output)
@@ -45,13 +67,32 @@ public final class CastDiagnostics: @unchecked Sendable {
             let rest = raw.dropFirst("\(scheme)://".count).contains("/") ? "/…" : ""
             return "\(scheme)://\(host)\(port)\(rest)"
         }
+        .replacing(/\b(GET|HEAD|POST|PUT|OPTIONS) \/\S*/) { "\($0.output.1) /…" }
+    }
+
+    /// libVLC's request or response in one short line: the request line or status, and the few headers that tell
+    /// what was asked and answered. The rest (agents, dates, cache rules) filled reports and was cut mid-header.
+    public static func compactHTTP(_ message: String) -> String {
+        let parts = message.components(separatedBy: "  ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard parts.count > 1 else { return message }
+        let kept = ["host:", "range:", "content-type:", "content-length:", "content-range:", "location:"]
+        return ([parts[0]] + parts.dropFirst().filter { part in kept.contains { part.lowercased().hasPrefix($0) } }).joined(separator: "  ")
     }
 
     /// A line from libVLC, kept only during a cast and when it says something about it. The logger stays attached
     /// to libVLC after a cast: detaching it while the player stops froze the app (ADR 0060).
     public func record(module: String, level: Int, message: String) {
-        guard Self.keeps(module: module, level: level), lock.withLock({ session != nil }) else { return }
-        append("[\(module)] \(message)")
+        guard Self.keeps(module: module, level: level), !Self.isKnownNoise(message) else { return }
+        let isSourceRequest = level > Self.warningLevel && module.localizedCaseInsensitiveContains("http")
+        let allowed: Bool = lock.withLock {
+            guard session != nil else { return false }
+            guard isSourceRequest else { return true }
+            session?.sourceRequests += 1
+            if (session?.sourceRequests ?? 0) > Self.sourceRequestsKept { session?.dropped += 1; return false }
+            return true
+        }
+        guard allowed else { return }
+        append("[\(module)] \(isSourceRequest ? Self.compactHTTP(message) : message)")
     }
 
     /// A line from Plaid itself: the device picked, the source, the player's phase.
@@ -61,14 +102,23 @@ public final class CastDiagnostics: @unchecked Sendable {
 
     /// Starts collecting a new cast's lines; the export file keeps every cast.
     public func beginSession() {
-        lock.withLock { session = [] }
+        lock.withLock { session = Session() }
     }
 
-    /// The finished cast's lines, emptied so that a cast is sent once.
+    /// The finished cast's lines, emptied so that a cast is sent once: its first lines, how many were left out, its
+    /// last lines, then the lines that kept coming back.
     public func endSession() -> [String] {
         lock.withLock {
             defer { session = nil }
-            return (session ?? []).map { String($0.prefix(Self.sessionLineLength)) }
+            guard let session else { return [] }
+            let repeated = session.seen.filter { $0.value > Self.repeatsKept }.sorted { $0.value > $1.value }
+                .prefix(Self.repeatsListed).map { "### repeated \($0.value) times: \($0.key)" }
+            var room = Self.sessionCapacity - session.head.count - repeated.count
+            // The marker takes a line of its own as soon as anything is left out.
+            if session.dropped > 0 || session.tail.count > room { room -= 1 }
+            let dropped = session.dropped + max(session.tail.count - room, 0)
+            let marker = dropped > 0 ? ["### … \(dropped) lines left out"] : []
+            return (session.head + marker + session.tail.suffix(room) + repeated).map { String($0.prefix(Self.sessionLineLength)) }
         }
     }
 
@@ -84,14 +134,27 @@ public final class CastDiagnostics: @unchecked Sendable {
 
     private func append(_ line: String) {
         let stamp = Date().formatted(.iso8601.time(includingFractionalSeconds: true))
-        let entry = "\(stamp) \(Self.redact(line))"
+        let text = Self.redact(line)
+        let entry = "\(stamp) \(text)"
         lock.withLock {
             lines.append(entry)
             if lines.count > capacity { lines.removeFirst(lines.count - capacity) }
-            guard var current = session else { return }
-            current.append(entry)
-            if current.count > Self.sessionCapacity { current.removeFirst(current.count - Self.sessionCapacity) }
-            session = current
+            guard session != nil else { return }
+            session?.seen[text, default: 0] += 1
+            if (session?.seen[text] ?? 0) > Self.repeatsKept { return }
+            if (session?.head.count ?? 0) < Self.sessionHead { session?.head.append(entry); return }
+            session?.tail.append(entry)
+            if (session?.tail.count ?? 0) > Self.sessionCapacity {
+                session?.tail.removeFirst()
+                session?.dropped += 1
+            }
         }
+    }
+
+    /// A codec as libVLC numbers it (four characters packed in an integer, first one lowest): `h264`, `hevc`, `eac3`.
+    public static func fourCC(_ code: UInt32) -> String {
+        let characters = (0..<4).map { UInt8(truncatingIfNeeded: code >> (8 * UInt32($0))) }
+        let text = String(decoding: characters, as: UTF8.self).trimmingCharacters(in: .whitespaces)
+        return text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") } && !text.isEmpty ? text : String(code, radix: 16)
     }
 }

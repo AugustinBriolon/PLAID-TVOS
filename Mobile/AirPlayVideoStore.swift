@@ -149,6 +149,7 @@ final class AirPlayVideoStore: @unchecked Sendable {
         }
         if let restart {
             Self.debugLog("segment \(index) is not coming: conversion \(restart) starts there")
+            CastDiagnostics.shared.note("stream: segment \(index) is not coming, conversion \(restart) starts there")
             onRestart?(index, restart)
         }
         let came = wait(until: { ready.contains(index) })

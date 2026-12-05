@@ -8,6 +8,13 @@ final class LocalMediaServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "plaid.airplay-video.server")
     private let root: String
     private let answer: @Sendable (String) -> AirPlayVideoStore.Answer?
+    /// For the cast diagnostic; only touched on `queue`.
+    private var requests = 0
+    private var agents: Set<String> = []
+
+    /// A request the TV waited this long for is worth a line however many came before.
+    private static let slowAnswer: TimeInterval = 2
+    private static let firstRequestsNoted = 8
 
     /// - Parameter root: the secret first path component, e.g. `/3f2a…/`.
     init(root: String, answer: @escaping @Sendable (String) -> AirPlayVideoStore.Answer?) throws {
@@ -68,9 +75,22 @@ final class LocalMediaServer: @unchecked Sendable {
         }
         Self.debugLog("\(connection.endpoint) asks \(request.path.dropFirst(root.count)) \(request.range ?? "")")
         guard request.method != "OPTIONS" else { return send(HTTPResponseHead.preflight, on: connection, done: done) }
+        requests += 1
+        let isEarly = requests <= Self.firstRequestsNoted
+        if let agent = request.userAgent, agents.insert(agent).inserted {
+            CastDiagnostics.shared.note("stream asked by \(connection.endpoint): \(agent)")
+        }
         // Off the server's queue: an answer may wait many seconds for a segment being converted.
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            respond(to: request, with: answer(String(request.path.dropFirst(root.count))), on: connection, done: done)
+            let name = String(request.path.dropFirst(root.count))
+            let asked = Date()
+            let found = answer(name)
+            let waited = Date().timeIntervalSince(asked)
+            // The first requests show the TV reads the stream; after them, only what went wrong or made it wait.
+            if isEarly || found == nil || waited >= Self.slowAnswer {
+                CastDiagnostics.shared.note("stream: \(request.method) \(name) \(request.range ?? "") → \(found == nil ? "404" : "found") after \(String(format: "%.1f", waited)) s")
+            }
+            respond(to: request, with: found, on: connection, done: done)
         }
     }
 

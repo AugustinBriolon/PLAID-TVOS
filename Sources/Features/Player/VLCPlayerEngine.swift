@@ -273,7 +273,7 @@ final class VLCPlayerEngine: NSObject {
     func cast(to renderer: VLCRendererItem?) {
         guard let url = currentURL else { return }
         let resume = currentTime
-        let reason = renderer == nil ? "back on this device" : "switched to another device"
+        let reason = renderer == nil ? "back on this device (picked in « Lire sur »)" : "switched to another device"
         let wasOnStream = remote != nil
         endRemoteVideo(isCasting ? reason : "switched to a Chromecast")
         player.stop()
@@ -335,7 +335,49 @@ final class VLCPlayerEngine: NSObject {
 
     private func beginDiagnostic(device: String) {
         diagnosedDevice = device
-        CastDiagnostics.shared.beginSession()
+        _ = Self.appStateNotes
+        let log = CastDiagnostics.shared
+        log.beginSession()
+        // What the film is: a TV that shows nothing, or plays without sound, usually cannot take one of these.
+        log.note("film: \(filmFormat)")
+        // Every device found, not only the one picked: a TV missing from « Lire sur » is missing here too.
+        let finder = ChromecastFinder.shared
+        let devices = finder.devices.map { "\(finder.label(for: $0)) [\($0.type), \(URL(string: $0.iconURI)?.host ?? "?")]" }
+        log.note("devices found: \(devices.isEmpty ? "none" : devices.joined(separator: "; "))")
+    }
+
+    /// The tracks libVLC read in the film: codec and size of the picture, codec and channels of each sound track.
+    private var filmFormat: String {
+        let tracks = (player.media?.tracksInformation as? [[String: Any]] ?? []).compactMap { track -> String? in
+            let codec = CastDiagnostics.fourCC((track[VLCMediaTracksInformationCodec] as? NSNumber)?.uint32Value ?? 0)
+            switch track[VLCMediaTracksInformationType] as? String {
+            case VLCMediaTracksInformationTypeVideo:
+                return "video \(codec) \(track[VLCMediaTracksInformationVideoWidth] ?? "?")x\(track[VLCMediaTracksInformationVideoHeight] ?? "?")"
+            case VLCMediaTracksInformationTypeAudio:
+                return "audio \(codec) \(track[VLCMediaTracksInformationAudioChannelsNumber] ?? "?") ch \(track[VLCMediaTracksInformationLanguage] ?? "")"
+            default:
+                return nil
+            }
+        }
+        return "\(Int(duration)) s, \(tracks.isEmpty ? "tracks unknown" : tracks.joined(separator: ", "))"
+    }
+
+    /// Notes when the app leaves the screen or the phone locks, once for every player: a cast that dies half a minute
+    /// after one of these was not ended by the TV. Outside a cast the lines only reach the export file.
+    private static let appStateNotes: Void = {
+        for (name, text) in [(UIApplication.didEnterBackgroundNotification, "app in the background"),
+                             (UIApplication.willEnterForegroundNotification, "app back in the foreground"),
+                             (UIApplication.protectedDataWillBecomeUnavailableNotification, "phone locked"),
+                             (UIApplication.didReceiveMemoryWarningNotification, "memory warning")] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                CastDiagnostics.shared.note(text)
+            }
+        }
+    }()
+
+    /// A tap in the phone's player during a cast: what follows without one came from the TV or from Plaid itself.
+    private func noteFromPhone(_ action: String) {
+        if diagnosedDevice != nil { CastDiagnostics.shared.note("phone: \(action) at \(Int(currentTime)) s") }
     }
 
     /// Ends the running cast's diagnostic (Chromecast or AirPlay video): noted and sent to the server (ADR 0060).
@@ -345,8 +387,10 @@ final class VLCPlayerEngine: NSObject {
         diagnosedDevice = nil
         report.lines = CastDiagnostics.shared.endSession()
         guard report.lines.count > 1 else { return } // already sent: only this closing note is left
-        // Best effort, like crash reports: a diagnostic that cannot be sent stays in the export file.
-        Task { try? await AuthService.shared.send(report, platform: "ios") }
+        // A cast often ends with the network: what cannot leave now is kept for the next launch.
+        Task {
+            do { try await AuthService.shared.send(report, platform: "ios") } catch { PendingCastReports.shared.add(report) }
+        }
     }
 
     /// One logger for every player, attached at the first cast and never detached: setting `loggers` while libVLC
@@ -522,6 +566,7 @@ final class VLCPlayerEngine: NSObject {
     /// a few seconds before it reports "playing", and may report "paused" once more meanwhile.
     func play() {
         #if os(iOS)
+        noteFromPhone("play")
         if let remote {
             phase = .playing
             return remote.play()
@@ -534,6 +579,7 @@ final class VLCPlayerEngine: NSObject {
 
     func pause() {
         #if os(iOS)
+        noteFromPhone("pause")
         if let remote {
             phase = .paused
             return remote.pause()
@@ -548,6 +594,7 @@ final class VLCPlayerEngine: NSObject {
 
     func seek(to seconds: Double) {
         #if os(iOS)
+        noteFromPhone("seek to \(Int(seconds)) s")
         if let remote {
             currentTime = max(0, min(seconds, max(duration - 1, 0)))
             #if DEBUG

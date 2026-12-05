@@ -19,6 +19,7 @@ struct PlaidMobileApp: App {
     init() {
         URLCache.shared = URLCache(memoryCapacity: 50 * 1024 * 1024, diskCapacity: 300 * 1024 * 1024)
         CrashReporter.shared.start()
+        Task { await PendingCastReports.shared.resend { try await AuthService.shared.send($0, platform: "ios") } }
         let profiles = ProfileStore()
         let library = LibraryStore(profileID: profiles.activeID)
         let extensions = ExtensionStore(profileID: profiles.activeID)

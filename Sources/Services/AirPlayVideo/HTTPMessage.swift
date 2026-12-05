@@ -7,6 +7,8 @@ public struct HTTPRequestHead: Equatable, Sendable {
     public let path: String
     /// The `Range` header as sent, e.g. `bytes=0-99`.
     public let range: String?
+    /// Who asks: a TV's player names itself and its version.
+    public let userAgent: String?
 
     /// - Parameter head: the bytes before the blank line that ends the headers.
     public init?(_ head: Data) {
@@ -16,12 +18,16 @@ public struct HTTPRequestHead: Equatable, Sendable {
         guard request.count == 3, request[2].hasPrefix("HTTP/") else { return nil }
         method = String(request[0])
         path = String(request[1].prefix { $0 != "?" })
-        range = lines.dropFirst().lazy
-            .compactMap { line -> String? in
-                guard let colon = line.firstIndex(of: ":"), line[..<colon].lowercased() == "range" else { return nil }
-                return line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            }
-            .first
+        func header(_ name: String) -> String? {
+            lines.dropFirst().lazy
+                .compactMap { line -> String? in
+                    guard let colon = line.firstIndex(of: ":"), line[..<colon].lowercased() == name else { return nil }
+                    return line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                }
+                .first
+        }
+        range = header("range")
+        userAgent = header("user-agent")
     }
 }
 
