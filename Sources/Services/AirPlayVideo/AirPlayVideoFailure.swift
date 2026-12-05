@@ -11,6 +11,8 @@ public enum AirPlayVideoFailure: Equatable, Sendable {
     case pictureNotTaken(afterSeconds: Int)
     /// A Chromecast said no, or left: its own words.
     case receiver(String)
+    /// A Chromecast's player could not play the stream: its codec or size is beyond the device.
+    case refusedByTV(String)
 
     public var summary: String {
         switch self {
@@ -18,6 +20,7 @@ public enum AirPlayVideoFailure: Equatable, Sendable {
         case .playerRefused(let error): "player refused the stream: \(error)"
         case .pictureNotTaken(let seconds): "TV did not take the picture within \(seconds) s"
         case .receiver(let words): "receiver: \(words)"
+        case .refusedByTV(let words): "TV refused the stream: \(words)"
         }
     }
 }

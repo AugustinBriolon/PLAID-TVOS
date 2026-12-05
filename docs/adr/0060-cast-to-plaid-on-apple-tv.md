@@ -180,6 +180,22 @@ Accepted.
   - The phone locking stopped the stream (nothing plays on the phone during a Chromecast stream, so iOS suspends
     it): the player keeps the screen awake and says to keep Plaid open while casting.
   Not simulated: firmware quirks, Wi-Fi, the real receiver app's timeouts, and the Android TV codec list.
+- Amended 2026-12-05 (owner: warn before the error, not after; filter sources by what the screen can play):
+  - Each Chromecast's capability comes from its announced model (`md`), after Google's supported-media table
+    (`CastDeviceProfile`): what it surely plays and the most it may play. « Chromecast » is both a 3rd generation
+    (1080p H.264) and a Chromecast with Google TV (4K HEVC): 4K HEVC stays « selon le modèle » until a cast to that
+    device plays it or the TV refuses it (`LOAD_FAILED`, or the TV's player in error before it ever played), which
+    the phone keeps by the device's announced id (`CastDeviceMemory`, app defaults, no account data).
+  - « Lire sur » checks the film playing (libVLC's tracks, else the source's name) against each TV before sending:
+    a line per TV, with an icon as well as a color (compatible, selon le modèle, ne lit pas). Touching a TV that
+    cannot show it asks first, on that TV's row: switch to the best-ranked source of the same film it surely plays,
+    at the same second, then send (`PlayerController.switchSource`); try anyway; or cancel. Nothing is disabled.
+  - The iPhone source list filters on quality, sound (Atmos, 5.1 et plus, stéréo), French, and « Pour [TV] » among
+    the TVs cast to before (no network discovery there, so no local-network prompt): sources that TV cannot show
+    fold under « N sources que [TV] ne lit pas · Tout afficher ». The Apple TV keeps its quick filters.
+  - Not covered: AirPlay (the system picks the device, which publishes no codecs) and the Android TV codec list
+    (assumed like Google TV until a cast says). The switch to a compatible source is unit-tested and the question
+    seen on screen, but the switch itself was not run end to end (the debug film has no other source).
 
 ## Consequences
 

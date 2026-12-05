@@ -322,6 +322,7 @@ final class VLCPlayerEngine: NSObject {
     private func castStreamFailed(_ cast: ChromecastPlayback, reason: String) {
         guard let url = currentURL else { return }
         let resume = currentTime
+        if case .refusedByTV = cast.failure { learnCastOutcome(played: false) }
         guard !cast.hasPlayed else {
             endRemoteVideo(reason)
             castRenderer = nil
@@ -331,7 +332,7 @@ final class VLCPlayerEngine: NSObject {
         // libVLC would convert any other picture with an encoder the phone lacks: the TV would play the sound alone.
         if let video = videoFormat, !CastCompatibility.libVLCCastKeepsPicture(videoCodec: video.codec) {
             CastDiagnostics.shared.note("whole-film stream refused (\(reason)): \(video.codec) cannot go through libVLC either, back on this device")
-            castNotice = CastCompatibility.pictureRefusedNotice(device: castName ?? "La TV", videoCodec: video.codec, height: video.height)
+            castNotice = CastCompatibility.pictureRefusedNotice(device: castName ?? "La TV", format: castMedia?.label ?? video.codec)
             endRemoteVideo(reason)
             castRenderer = nil
             castName = nil
@@ -468,6 +469,21 @@ final class VLCPlayerEngine: NSObject {
             .map { (Self.codec(of: $0), ($0[VLCMediaTracksInformationVideoHeight] as? NSNumber)?.intValue) }
     }
 
+    /// The picture and sound as libVLC read them: what « Lire sur » checks each TV against.
+    var castMedia: CastMedia? {
+        guard let video = videoFormat else { return nil }
+        let audio = audioFormats
+        return CastMedia(codec: CastVideoCodec(fourCC: video.codec), height: video.height,
+                         hasConvertibleSound: audio.isEmpty || audio.contains { CastCompatibility.canConvert(audio: $0.codec) })
+    }
+
+    /// What the TV turned out to play, kept for the next time this film or another goes to it.
+    private func learnCastOutcome(played: Bool) {
+        guard let renderer = castRenderer, let media = castMedia,
+              let service = ChromecastFinder.shared.service(for: renderer), let id = service.id else { return }
+        CastDeviceMemory.shared.learn(id: id, name: renderer.name, model: service.model, media: media, played: played)
+    }
+
     private var trackInformation: [[String: Any]] { player.media?.tracksInformation as? [[String: Any]] ?? [] }
 
     private static func codec(of track: [String: Any]) -> String {
@@ -497,6 +513,7 @@ final class VLCPlayerEngine: NSObject {
             lastRemoteState = remote.state
             let line = "\(remote is ChromecastPlayback ? "Cast stream" : "AirPlay video") \(remote.state) film time \(Int(remote.filmTime)) \(remote.summary)"
             CastDiagnostics.shared.note(line)
+            if remote is ChromecastPlayback, remote.state == .playing { learnCastOutcome(played: true) }
             #if DEBUG
             Self.debugMark(line)
             #endif

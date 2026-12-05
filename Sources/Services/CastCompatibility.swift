@@ -37,9 +37,171 @@ public enum CastCompatibility {
     }
 
     /// What the viewer reads when a TV cannot show the film: which device, and what to pick instead.
-    public static func pictureRefusedNotice(device: String, videoCodec: String, height: Int?) -> String {
-        let format = [videoCodec.trimmingCharacters(in: .whitespaces).uppercased(), height.map { $0 >= 2000 ? "4K" : "\($0)p" }]
-            .compactMap { $0 }.joined(separator: " ")
-        return "« \(device) » ne peut pas afficher cette vidéo (\(format)). Choisissez une source 1080p, ou regardez ici."
+    public static func pictureRefusedNotice(device: String, format: String) -> String {
+        "« \(device) » ne peut pas afficher cette vidéo (\(format)). Choisissez une source compatible, ou regardez ici."
+    }
+}
+
+// MARK: - What a TV can show, before the film is sent (ADR 0060)
+
+/// A picture's codec as the cast rules know it: what Google's table lists per device.
+public enum CastVideoCodec: String, Codable, Hashable, Sendable {
+    case h264, hevc, vp9, av1, other
+
+    /// From libVLC's four-character code (`h264`, `hevc`, `av01`).
+    public init(fourCC: String) {
+        switch fourCC.trimmingCharacters(in: .whitespaces).lowercased() {
+        case "h264", "avc1", "avc3": self = .h264
+        case "hevc", "hvc1", "hev1": self = .hevc
+        case "vp90", "vp09": self = .vp9
+        case "av01": self = .av1
+        default: self = .other
+        }
+    }
+
+    /// From what a source's name says; nil when it says nothing.
+    public init?(release codec: ReleaseInfo.VideoCodec?) {
+        switch codec {
+        case .h264: self = .h264
+        case .hevc: self = .hevc
+        case .av1: self = .av1
+        case .vc1, .mpeg2, .xvid: self = .other
+        case nil: return nil
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .h264: "H.264"
+        case .hevc: "HEVC"
+        case .vp9: "VP9"
+        case .av1: "AV1"
+        case .other: "ce format"
+        }
+    }
+}
+
+/// The picture to send: codec and height, either known (libVLC read the film) or read from the source's name.
+public struct CastMedia: Equatable, Sendable {
+    public var codec: CastVideoCodec?
+    public var height: Int?
+    /// False when no sound track can be converted (TrueHD only): the TV would get the picture alone.
+    public var hasConvertibleSound = true
+
+    public init(codec: CastVideoCodec?, height: Int?, hasConvertibleSound: Bool = true) {
+        (self.codec, self.height, self.hasConvertibleSound) = (codec, height, hasConvertibleSound)
+    }
+
+    public init(release: ReleaseInfo) {
+        let height: Int? = switch release.resolution {
+        case .uhd: 2160
+        case .fullHD: 1080
+        case .hd720: 720
+        case .sd: 480
+        case nil: nil
+        }
+        self.init(codec: CastVideoCodec(release: release.videoCodec), height: height,
+                  hasConvertibleSound: release.audioCodec.map { $0 != .trueHD } ?? true)
+    }
+
+    /// « 4K HEVC », « 1080p H.264 », « HEVC », « 4K ».
+    public var label: String {
+        let size = height.map { $0 >= 2000 ? "4K" : "\($0)p" }
+        return [size, codec.map(\.label)].compactMap { $0 }.joined(separator: " ")
+    }
+}
+
+/// What a device decodes: its codecs, up to a picture height.
+public struct CastCapability: Codable, Equatable, Sendable {
+    public var codecs: Set<CastVideoCodec>
+    public var maxHeight: Int
+
+    public init(codecs: Set<CastVideoCodec>, maxHeight: Int) {
+        (self.codecs, self.maxHeight) = (codecs, maxHeight)
+    }
+
+    /// What it does not know stays possible: a source whose name gives no codec is not refused for it.
+    public func plays(_ media: CastMedia) -> Bool {
+        (media.codec.map(codecs.contains) ?? true) && (media.height.map { $0 <= maxHeight } ?? true)
+    }
+}
+
+public enum CastVerdict: Equatable, Sendable {
+    case plays, mayPlay, cannot
+}
+
+/// What a Chromecast surely plays, and the most it may play. Both are the same once the model tells it all; they
+/// differ for a model name several devices share (« Chromecast » is both a 3rd generation, 1080p without HEVC, and
+/// a Chromecast with Google TV, 4K HEVC) until a cast to that device shows which one it is (`learn`).
+public struct CastDeviceProfile: Codable, Equatable, Sendable {
+    public var sure: CastCapability
+    public var best: CastCapability
+
+    public init(sure: CastCapability, best: CastCapability) {
+        (self.sure, self.best) = (sure, best)
+    }
+
+    private static let fullHD = CastCapability(codecs: [.h264], maxHeight: 1080)
+    private static let uhd = CastCapability(codecs: [.h264, .hevc, .vp9], maxHeight: 2160)
+
+    /// From the model a device announces (`md`), after Google's « Supported Media for Google Cast » table. A TV
+    /// with Cast built in announces its own model number: assumed to be like a Google TV, until a cast says.
+    public static func forModel(_ model: String?) -> CastDeviceProfile {
+        switch model?.trimmingCharacters(in: .whitespaces).lowercased() {
+        case "chromecast ultra":
+            return .init(sure: uhd, best: uhd)
+        case "google tv streamer":
+            var streamer = uhd
+            streamer.codecs.insert(.av1)
+            return .init(sure: streamer, best: streamer)
+        case "chromecast hd":
+            let hd = CastCapability(codecs: [.h264, .hevc, .vp9], maxHeight: 1080)
+            return .init(sure: hd, best: hd)
+        case "google nest hub", "google nest hub max":
+            let hub = CastCapability(codecs: [.h264, .vp9], maxHeight: 720)
+            return .init(sure: hub, best: hub)
+        default:
+            return .init(sure: fullHD, best: uhd)
+        }
+    }
+
+    public func verdict(_ media: CastMedia) -> CastVerdict {
+        if sure.plays(media) { return .plays }
+        return best.plays(media) ? .mayPlay : .cannot
+    }
+
+    /// The device played it: it can, for sure.
+    public mutating func learn(played media: CastMedia) {
+        if let codec = media.codec { sure.codecs.insert(codec) }
+        if let height = media.height { sure.maxHeight = max(sure.maxHeight, height) }
+        best.codecs.formUnion(sure.codecs)
+        best.maxHeight = max(best.maxHeight, sure.maxHeight)
+    }
+
+    /// The device refused it: a codec it was not known to play is the reason, else the size.
+    public mutating func learn(refused media: CastMedia) {
+        if let codec = media.codec, !sure.codecs.contains(codec) {
+            best.codecs.remove(codec)
+        } else if let height = media.height, height > sure.maxHeight {
+            best.maxHeight = sure.maxHeight
+        }
+    }
+
+    /// One short line under the device in « Lire sur » for this film, and whether it reads as a problem.
+    public func note(for media: CastMedia) -> (text: String, verdict: CastVerdict) {
+        let verdict = verdict(media)
+        let format = media.label.isEmpty ? "ce film" : media.label
+        var text = switch verdict {
+        case .plays: "\(format) · compatible"
+        case .mayPlay: "\(format) selon le modèle"
+        case .cannot: "Ne lit pas \(format)\(best.maxHeight < 2160 ? " · max \(best.maxHeight)p" : "")"
+        }
+        if verdict != .cannot, !media.hasConvertibleSound { text += " · sans son (TrueHD)" }
+        return (text, verdict)
+    }
+
+    /// The best-ranked source this device surely plays, other than the one playing; nil when none does.
+    public func compatibleSource(in ranked: [(stream: StreamItem, release: ReleaseInfo)], excluding id: String?) -> StreamItem? {
+        ranked.first { $0.stream.isPlayable && $0.stream.id != id && verdict(CastMedia(release: $0.release)) == .plays }?.stream
     }
 }

@@ -1,5 +1,8 @@
 import Foundation
 import Observation
+#if os(iOS)
+import MobileVLCKit
+#endif
 
 /// Session logic around the engine: candidate fallback, "no picture" detection, resume,
 /// default tracks, progress saving and next episode.
@@ -139,6 +142,31 @@ final class PlayerController {
         }
     }
 
+    #if os(iOS)
+    /// A TV to send the film to once the source just switched to plays (`switchSource`).
+    @ObservationIgnored private var pendingCast: (renderer: VLCRendererItem, streamID: String)?
+
+    /// The best source of this film `profile`'s device surely plays, other than this one; nil when there is none.
+    func compatibleSource(for profile: CastDeviceProfile) async -> StreamItem? {
+        guard let session else { return nil }
+        return profile.compatibleSource(in: await playback.rankedStreams(for: session), excluding: currentStream?.id)
+    }
+
+    /// Plays `stream` from this second, then sends it to `renderer` as soon as it plays: a TV that cannot show
+    /// the source playing gets one it can (« Lire sur »).
+    func switchSource(to stream: StreamItem, thenCastTo renderer: VLCRendererItem) {
+        guard let session else { return }
+        let resume = engine.currentTime
+        if engine.isCasting { engine.cast(to: nil) }
+        var next = PlaybackSession(item: session.item, video: session.video, episodes: session.episodes,
+                                   candidates: [stream] + session.candidates.filter { $0.id != stream.id }, resumePosition: resume)
+        next.trackPreferences = session.trackPreferences
+        CastDiagnostics.shared.note("source switched for « \(renderer.name) »: \(stream.release.resolution?.label ?? "?") \(CastMedia(release: stream.release).label)")
+        load(next)
+        pendingCast = (renderer, stream.id)
+    }
+    #endif
+
     func close() {
         guard !didClose else {
             engine.stop()
@@ -242,6 +270,13 @@ final class PlayerController {
             applyDefaultTracksIfNeeded()
             saveProgress(force: false)
             updateUpNext()
+            #if os(iOS)
+            // The source switched to for a TV plays: its length is known, the whole-film stream can go.
+            if let pending = pendingCast, engine.duration > 0 {
+                pendingCast = nil
+                if currentStream?.id == pending.streamID { engine.cast(to: pending.renderer) }
+            }
+            #endif
         case .paused:
             watchdog.paused()
             isStalled = false

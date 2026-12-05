@@ -57,6 +57,7 @@ final class PlaybackCoordinator {
     @ObservationIgnored var probeLink: (URL) async -> LinkProbe = LinkProbe.probe
     /// What the extensions answered for the lookup in progress, to explain an empty result.
     @ObservationIgnored private var lastLookup = StreamLookup(streams: [])
+    @ObservationIgnored private var lastLookupVideoID: String?
 
     init(service: MediaProviding, extensions: ExtensionStore, library: LibraryStore, device: DeviceCapabilities? = nil) {
         self.service = service
@@ -136,6 +137,7 @@ final class PlaybackCoordinator {
     private func lookUpCandidates(type: MediaType, videoID: String, bingeGroup: String? = nil) async -> [StreamItem] {
         let lookup = await service.lookUpStreams(type: type, id: videoID, extensionBaseURLs: extensions.activeURLs)
         lastLookup = lookup
+        lastLookupVideoID = videoID
         let streams = lookup.streams
         var candidates = StreamRanker.continuing(StreamRanker.playbackCandidates(streams, device: device),
                                                  from: streams, bingeGroup: bingeGroup)
@@ -145,6 +147,15 @@ final class PlaybackCoordinator {
             candidates = [same] + candidates.filter { $0.id != same.id }
         }
         return candidates
+    }
+
+    /// Every source of what `session` plays, ranked: the last lookup when it was for it, else the extensions again
+    /// (a source picked by hand skips the lookup).
+    func rankedStreams(for session: PlaybackSession) async -> [(stream: StreamItem, release: ReleaseInfo)] {
+        let streams = lastLookupVideoID == session.videoID
+            ? lastLookup.streams
+            : await service.lookUpStreams(type: session.item.type, id: session.videoID, extensionBaseURLs: extensions.activeURLs).streams
+        return StreamRanker.rankWithReleases(streams, device: device)
     }
 
     /// Looks up the next episode's sources in the background while the credits play (ADR 0054).

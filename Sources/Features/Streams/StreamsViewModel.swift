@@ -38,6 +38,16 @@ final class StreamsViewModel {
 
     var visibleRows: [SourcePresentation] { rows.filter(facet.includes) }
 
+    /// The iPhone's filters (`SourceFilters`); the Apple TV keeps its quick `facet`.
+    var filters = SourceFilters()
+
+    /// How many sources each choice would list, under the other filters: a choice that lists nothing is not offered.
+    func count(_ change: (inout SourceFilters) -> Void) -> Int {
+        var trial = filters
+        change(&trial)
+        return trial.apply(to: rows).shown.count
+    }
+
     /// Filters worth offering: each resolution present, French audio, only when they actually split the list.
     var facets: [(facet: SourceFacet, count: Int)] {
         let candidates: [SourceFacet] = [.all] + [.uhd, .fullHD, .hd720, .sd].map(SourceFacet.resolution) + [.french]

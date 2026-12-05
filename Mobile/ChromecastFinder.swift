@@ -37,6 +37,12 @@ final class ChromecastFinder: NSObject, VLCRendererDiscovererDelegate {
         return matches.count == 1 ? matches[0] : nil
     }
 
+    /// What that device plays: as a cast to it showed, else as its model says.
+    func profile(for device: VLCRendererItem) -> CastDeviceProfile {
+        let service = service(for: device)
+        return CastDeviceMemory.shared.profile(id: service?.id, model: service?.model)
+    }
+
     private func browseServices() {
         guard browser == nil else { return }
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_googlecast._tcp", domain: nil), using: .tcp)
@@ -67,18 +73,20 @@ final class ChromecastFinder: NSObject, VLCRendererDiscovererDelegate {
 
 /// A Chromecast as it announces itself on the Wi-Fi (`_googlecast._tcp`).
 struct CastService: Sendable {
+    /// The device's own id (`id`): stays when it is renamed.
+    let id: String?
     /// The name its owner gave it (`fn`).
     let name: String
     /// `Chromecast`, `Chromecast Ultra`, a TV's model (`md`): says what film formats it can show.
     let model: String?
     let endpoint: NWEndpoint
 
-    init(name: String, model: String?, endpoint: NWEndpoint) {
-        (self.name, self.model, self.endpoint) = (name, model, endpoint)
+    init(id: String?, name: String, model: String?, endpoint: NWEndpoint) {
+        (self.id, self.name, self.model, self.endpoint) = (id, name, model, endpoint)
     }
 
     init?(_ result: NWBrowser.Result) {
         guard case .bonjour(let record) = result.metadata, let name = record["fn"] else { return nil }
-        self.init(name: name, model: record["md"], endpoint: result.endpoint)
+        self.init(id: record["id"], name: name, model: record["md"], endpoint: result.endpoint)
     }
 }

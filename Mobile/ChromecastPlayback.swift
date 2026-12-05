@@ -208,7 +208,9 @@ final class ChromecastPlayback: RemoteVideoPlayback {
             if message.source == transport || message.source == CastMessage.platform { fail(.receiver("closed by the TV")) }
         case (CastMessage.media, "MEDIA_STATUS"):
             if let status = CastPayload.mediaStatus(payload) { mediaChanged(to: status) }
-        case (CastMessage.media, "LOAD_FAILED"), (CastMessage.media, "LOAD_CANCELLED"):
+        case (CastMessage.media, "LOAD_FAILED"):
+            fail(.refusedByTV(String(message.payload.prefix(160))))
+        case (CastMessage.media, "LOAD_CANCELLED"):
             fail(.receiver("\(type) \(String(message.payload.prefix(160)))"))
         default:
             break
@@ -255,7 +257,8 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         case "IDLE" where new.idleReason == "FINISHED":
             set(.ended)
         case "IDLE" where new.idleReason == "ERROR":
-            fail(.receiver("the TV's player stopped on an error"))
+            // Before it ever played, the TV's player could not read the stream; after, it lost it.
+            fail(hasPlayed ? .receiver("the TV's player stopped on an error") : .refusedByTV("the TV's player stopped on an error"))
         default:
             // Buffering, or idle between two loads: the last state stands.
             onChange?()

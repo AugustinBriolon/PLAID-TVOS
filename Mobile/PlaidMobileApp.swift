@@ -47,6 +47,7 @@ struct PlaidMobileApp: App {
         WindowGroup {
             MobileRootView()
                 .debugTrackSheet()
+                .debugSourceList()
                 .environment(profiles)
                 .environment(profileLocks)
                 .environment(library)

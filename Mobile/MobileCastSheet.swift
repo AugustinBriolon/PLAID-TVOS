@@ -13,6 +13,15 @@ struct MobileCastSheet: View {
     /// One short line under the screen it concerns: « Ouvrez Plaid », « N'a pas répondu »…
     @State private var notes: [CastTarget.ID: String] = [:]
     @State private var isSearching = true
+    /// A TV that cannot show this source, with the source of the film it can show, if any: asked before sending.
+    @State private var refusal: Refusal?
+    @State private var lookingUp: VLCRendererItem?
+
+    private struct Refusal {
+        let device: VLCRendererItem
+        let name: String
+        let alternative: StreamItem?
+    }
 
     var body: some View {
         NavigationStack {
@@ -24,13 +33,17 @@ struct MobileCastSheet: View {
                     }
                 }
                 if !plaidScreens.isEmpty || !televisions.isEmpty {
-                    Section("Téléviseurs") {
+                    Section {
                         ForEach(plaidScreens) { screen in
                             deviceRow(screen.name, symbol: "appletv", note: notes[screen.id] ?? (screen.isOpen ? nil : "Plaid fermé"),
                                       isSending: sending == screen.id) { send(to: screen) }
                                 .disabled(sending != nil)
                         }
                         ForEach(televisions, id: \.self) { chromecast($0, symbol: "tv") }
+                    } header: {
+                        Text("Téléviseurs")
+                    } footer: {
+                        if let media, !media.label.isEmpty { Text("Cette source : \(media.label)") }
                     }
                 }
                 if !speakers.isEmpty {
@@ -69,15 +82,50 @@ struct MobileCastSheet: View {
         device.flags & Int32(VLCRendererPlay.playsVideo.rawValue) != 0
     }
 
+    /// The picture to send, as libVLC read it, else as the source's name says.
+    private var media: CastMedia? {
+        controller.engine.castMedia ?? controller.currentStream.map { CastMedia(release: $0.release) }
+    }
+
     private func chromecast(_ device: VLCRendererItem, symbol: String) -> some View {
-        deviceRow(chromecasts.label(for: device), symbol: symbol, isCurrent: controller.engine.castRenderer === device) {
-            controller.engine.cast(to: device)
-            dismiss()
+        let note = symbol == "tv" ? media.map { chromecasts.profile(for: device).note(for: $0) } : nil
+        return deviceRow(chromecasts.label(for: device), symbol: symbol, verdict: note, isCurrent: controller.engine.castRenderer === device,
+                         isSending: lookingUp === device) {
+            guard note?.verdict == .cannot else { return send(device) }
+            lookingUp = device
+            Task {
+                let alternative = await controller.compatibleSource(for: chromecasts.profile(for: device))
+                lookingUp = nil
+                refusal = Refusal(device: device, name: chromecasts.label(for: device), alternative: alternative)
+            }
+        }
+        // On the row: the question points at the TV it is about.
+        .confirmationDialog(refusal.map { "« \($0.name) » ne lit pas \(media?.label ?? "cette source")" } ?? "",
+                            isPresented: Binding(get: { refusal?.device === device }, set: { if !$0 { refusal = nil } }),
+                            titleVisibility: .visible, presenting: refusal) { refusal in
+            if let alternative = refusal.alternative {
+                let format = CastMedia(release: alternative.release).label
+                Button(format.isEmpty ? "Passer à une source compatible" : "Passer en \(format) et envoyer") {
+                    controller.switchSource(to: alternative, thenCastTo: refusal.device)
+                    dismiss()
+                }
+            }
+            Button("Essayer quand même") { send(refusal.device) }
+            Button("Annuler", role: .cancel) {}
+        } message: { refusal in
+            Text(refusal.alternative == nil
+                 ? "Aucune autre source de ce film ne passe sûrement sur cette TV."
+                 : "Une autre source du même film passe sur cette TV, au même moment du film.")
         }
     }
 
-    private func deviceRow(_ name: String, symbol: String, note: String? = nil, isCurrent: Bool = false,
-                           isSending: Bool = false, action: @escaping () -> Void) -> some View {
+    private func send(_ device: VLCRendererItem) {
+        controller.engine.cast(to: device)
+        dismiss()
+    }
+
+    private func deviceRow(_ name: String, symbol: String, note: String? = nil, verdict: (text: String, verdict: CastVerdict)? = nil,
+                           isCurrent: Bool = false, isSending: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: Theme.Spacing.s) {
                 Image(systemName: symbol)
@@ -87,6 +135,12 @@ struct MobileCastSheet: View {
                     Text(name).foregroundStyle(Theme.Palette.textPrimary)
                     if let note {
                         Text(note).font(.caption).foregroundStyle(Theme.Palette.textSecondary)
+                    }
+                    if let verdict {
+                        // An icon as well as a color: the verdict reads without color too.
+                        Text("\(Image(systemName: verdict.verdict.symbol)) \(verdict.text)")
+                            .font(.caption)
+                            .foregroundStyle(verdict.verdict.ink)
                     }
                 }
                 Spacer(minLength: 0)
@@ -130,6 +184,24 @@ struct MobileCastSheet: View {
                 notes[screen.id] = error.localizedDescription
                 controller.engine.play()
             }
+        }
+    }
+}
+
+extension CastVerdict {
+    var symbol: String {
+        switch self {
+        case .plays: "checkmark.circle"
+        case .mayPlay: "questionmark.circle"
+        case .cannot: "xmark.circle"
+        }
+    }
+
+    var ink: Color {
+        switch self {
+        case .plays: Theme.Palette.match
+        case .mayPlay: Theme.Palette.rating
+        case .cannot: Theme.Palette.danger
         }
     }
 }
