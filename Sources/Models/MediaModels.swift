@@ -320,6 +320,13 @@ public struct VideoItem: Codable, Identifiable, Hashable, Sendable {
 
     /// Short code such as "S1:É3".
     public var code: String { "S\(season):É\(episodeNumber)" }
+
+    /// Out by `date`. Without a release date the episode counts as out: the catalog only omits it for old ones.
+    public func hasAired(by date: Date = Date()) -> Bool {
+        guard let day = released?.prefix(10), day.count == 10 else { return true }
+        // ISO days compare as text; UTC like the catalog's dates.
+        return day <= date.formatted(.iso8601.year().month().day().dateSeparator(.dash))
+    }
 }
 
 public extension Array where Element == VideoItem {

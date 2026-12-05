@@ -19,7 +19,8 @@ struct PlaybackSession: Identifiable, Equatable {
     var trackPreferences: PlaybackTrackPreferences? = nil
 
     var videoID: String { video?.id ?? item.id }
-    var nextEpisode: VideoItem? { video.flatMap { episodes.episode(after: $0) } }
+    /// Not one still to come: its sources do not exist yet, and opening it only ended on an error.
+    var nextEpisode: VideoItem? { video.flatMap { episodes.episode(after: $0) }.flatMap { $0.hasAired() ? $0 : nil } }
     var subtitle: String? { video.map { "\($0.code) · \($0.cleanName ?? "Épisode \($0.episodeNumber)")" } }
 }
 
