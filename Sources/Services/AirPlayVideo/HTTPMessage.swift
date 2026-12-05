@@ -45,10 +45,21 @@ public enum HTTPResponseHead {
     public static func found(contentType: String, size: Int, range: Range<Int>?) -> Data {
         var lines = [range == nil ? "HTTP/1.1 200 OK" : "HTTP/1.1 206 Partial Content",
                      "Content-Type: \(contentType)", "Content-Length: \(range?.count ?? size)",
-                     "Accept-Ranges: bytes", "Cache-Control: no-cache", "Connection: keep-alive"]
+                     "Accept-Ranges: bytes", "Cache-Control: no-cache", "Connection: keep-alive"] + crossOrigin
         if let range { lines.append("Content-Range: bytes \(range.lowerBound)-\(range.upperBound - 1)/\(size)") }
         return Data((lines.joined(separator: "\r\n") + "\r\n\r\n").utf8)
     }
 
-    public static let notFound = Data("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: keep-alive\r\n\r\n".utf8)
+    /// A Chromecast plays the stream in a web player, which reads another origin's files only when the server allows
+    /// it (the Shaka player refused the playlist without these, error 1002). Apple's players ignore them.
+    private static let crossOrigin = ["Access-Control-Allow-Origin: *",
+                                      "Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges"]
+
+    /// The answer to the `OPTIONS` request a web player may send before a `Range` request.
+    public static let preflight = Data((["HTTP/1.1 204 No Content", "Content-Length: 0", "Connection: keep-alive",
+                                         "Access-Control-Allow-Methods: GET, HEAD, OPTIONS", "Access-Control-Allow-Headers: *",
+                                         "Access-Control-Allow-Private-Network: true", "Access-Control-Max-Age: 600"]
+                                        + crossOrigin).joined(separator: "\r\n").appending("\r\n\r\n").utf8)
+
+    public static let notFound = Data("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\n\r\n".utf8)
 }

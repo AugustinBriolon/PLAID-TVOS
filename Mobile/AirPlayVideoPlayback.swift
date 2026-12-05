@@ -1,10 +1,28 @@
 import AVFoundation
 
+/// A film playing on a TV from the phone's HLS stream, with the TV's own clock: what `VLCPlayerEngine` drives once
+/// libVLC has handed the film over (`AirPlayVideoPlayback`, `ChromecastPlayback`).
+@MainActor
+protocol RemoteVideoPlayback: AnyObject {
+    var state: AirPlayVideoPlayback.State { get }
+    var failure: AirPlayVideoFailure? { get }
+    /// Where the film is, in seconds from its start.
+    var filmTime: Double { get }
+    /// What the TV's player says, for the cast diagnostic.
+    var summary: String { get }
+    var onChange: (() -> Void)? { get set }
+    func start(at seconds: Double, audioTrack: Int32?)
+    func play()
+    func pause()
+    func seek(to seconds: Double, audioTrack: Int32?)
+    func stop()
+}
+
 /// Plays a film on an AirPlay screen as real video (not mirroring): the phone converts it (`AirPlayVideoSession`)
 /// and an Apple player, the only kind AirPlay takes video from, hands the stream to the TV. `VLCPlayerEngine` drives
 /// it and shows its clock.
 @MainActor
-final class AirPlayVideoPlayback {
+final class AirPlayVideoPlayback: RemoteVideoPlayback {
     enum State { case starting, playing, paused, ended, failed }
 
     private(set) var state: State = .starting

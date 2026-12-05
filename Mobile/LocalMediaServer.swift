@@ -67,6 +67,7 @@ final class LocalMediaServer: @unchecked Sendable {
             return send(HTTPResponseHead.notFound, on: connection, done: done)
         }
         Self.debugLog("\(connection.endpoint) asks \(request.path.dropFirst(root.count)) \(request.range ?? "")")
+        guard request.method != "OPTIONS" else { return send(HTTPResponseHead.preflight, on: connection, done: done) }
         // Off the server's queue: an answer may wait many seconds for a segment being converted.
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             respond(to: request, with: answer(String(request.path.dropFirst(root.count))), on: connection, done: done)

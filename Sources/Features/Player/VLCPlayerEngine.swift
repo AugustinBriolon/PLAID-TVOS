@@ -209,6 +209,15 @@ final class VLCPlayerEngine: NSObject {
     var isCasting: Bool { castName != nil }
     /// The film plays on an AirPlay screen as video, converted on the phone (`AirPlayVideoPlayback`, iPhone only).
     private(set) var isOnAirPlayVideo = false
+    /// libVLC was stopped and a TV plays the phone's HLS stream (AirPlay video or a Chromecast): the TV has the clock
+    /// and its own deadline for a stream that never comes.
+    var isOnRemoteVideo: Bool {
+        #if os(iOS)
+        remote != nil
+        #else
+        false
+        #endif
+    }
     /// The picture is elsewhere, with its own clock: no picture or no local clock is not a broken source.
     var playsElsewhere: Bool { isCasting || isOnAirPlayVideo }
     /// The picture is off on purpose (another screen, or the app in the background): no picture is not a broken source.
@@ -258,25 +267,67 @@ final class VLCPlayerEngine: NSObject {
     #endif
 
     #if os(iOS)
-    /// Sends playback to a Chromecast, or back here with nil. libVLC remuxes the Matroska file and converts the sound
-    /// on the phone as it streams, so the Chromecast gets a format it plays. It takes a renderer only before playback
-    /// starts: the file reopens at the same second.
+    /// Sends playback to a Chromecast, or back here with nil. A film whose length is known goes as a whole-film HLS
+    /// stream the TV can seek in (`ChromecastPlayback`); when the TV refuses it, or for a speaker, libVLC casts
+    /// instead: it remuxes the file and converts the sound as it streams, which a TV shows as a live programme.
     func cast(to renderer: VLCRendererItem?) {
         guard let url = currentURL else { return }
         let resume = currentTime
-        endAirPlayVideo("switched to a Chromecast")
+        let reason = renderer == nil ? "back on this device" : "switched to another device"
+        let wasOnStream = remote != nil
+        endRemoteVideo(isCasting ? reason : "switched to a Chromecast")
         player.stop()
-        if isCasting { endCastSession(renderer == nil ? "back on this device" : "switched to another device") }
-        player.setRendererItem(renderer)
+        if isCasting, !wasOnStream { endCastSession(reason) }
         castRenderer = renderer
         castName = renderer?.name
-        if let renderer {
-            let video = renderer.flags & Int32(VLCRendererPlay.playsVideo.rawValue) != 0
-            beginDiagnostic(device: "Cast « \(renderer.name) »")
-            CastDiagnostics.shared.note("cast to « \(renderer.name) » (\(renderer.type), video \(video)) at \(Int(resume)) s: \(url)")
-            attachCastLogger()
+        guard let renderer else {
+            player.setRendererItem(nil)
+            return open(url, startAt: resume)
         }
-        open(url, startAt: resume)
+        let video = renderer.flags & Int32(VLCRendererPlay.playsVideo.rawValue) != 0
+        beginDiagnostic(device: "Cast « \(renderer.name) »")
+        CastDiagnostics.shared.note("cast to « \(renderer.name) » (\(renderer.type), video \(video)) at \(Int(resume)) s: \(url)")
+        if video, duration > 0, beginCastStream(of: url, at: resume) { return }
+        castWithLibVLC(url, at: resume)
+    }
+
+    /// False when the TV's address is unknown: the cast then goes through libVLC.
+    private func beginCastStream(of url: URL, at seconds: Double) -> Bool {
+        // The icon's address is the only place libVLC shows the TV's IP.
+        guard let host = castRenderer.flatMap({ URL(string: $0.iconURI)?.host }) else { return false }
+        let wasPaused = phase == .paused
+        player.setRendererItem(nil)
+        let playback = ChromecastPlayback(source: url, host: host, title: mediaTitle, artwork: mediaArtworkURL)
+        playback.onChange = { [weak self] in self?.remoteChanged() }
+        remote = playback
+        phase = .opening
+        if wasPaused { playback.pause() }
+        playback.start(at: seconds, audioTrack: remoteAudioTrack)
+        return true
+    }
+
+    private func castWithLibVLC(_ url: URL, at seconds: Double) {
+        player.setRendererItem(castRenderer)
+        attachCastLogger()
+        open(url, startAt: seconds)
+    }
+
+    /// The whole-film stream failed. Before the TV ever played it, the film is one this TV cannot take that way:
+    /// libVLC casts it. After, the TV left (switched off, another app): the film comes back to the phone.
+    private func castStreamFailed(_ cast: ChromecastPlayback, reason: String) {
+        guard let url = currentURL else { return }
+        let resume = currentTime
+        guard !cast.hasPlayed else {
+            endRemoteVideo(reason)
+            castRenderer = nil
+            castName = nil
+            return open(url, startAt: resume)
+        }
+        CastDiagnostics.shared.note("whole-film stream refused (\(reason)): libVLC casts instead")
+        cast.stop(closingReceiver: false)
+        remote = nil
+        lastRemoteState = nil
+        castWithLibVLC(url, at: resume)
     }
 
     /// The Chromecast or AirPlay screen the running diagnostic is about, as its report names it.
@@ -314,68 +365,71 @@ final class VLCPlayerEngine: NSObject {
     }
     /// The TV refused the stream, or the film cannot be converted: the phone keeps the picture until the route changes.
     private(set) var airPlayVideoFailed = false
-    @ObservationIgnored private var airPlay: AirPlayVideoPlayback?
-    @ObservationIgnored private var lastAirPlayState: AirPlayVideoPlayback.State?
+    /// The film plays on a TV from the phone's HLS stream: AirPlay video, or a Chromecast.
+    @ObservationIgnored private var remote: (any RemoteVideoPlayback)?
+    @ObservationIgnored private var lastRemoteState: AirPlayVideoPlayback.State?
 
     /// Needs the film open in libVLC first: its length and sound tracks come from there. Retried on every clock
     /// update: a route change that lands while libVLC still buffers must not leave the sound alone on the TV.
     func beginAirPlayVideoIfReady() {
-        guard let target = airPlayVideoTarget, !airPlayVideoFailed, airPlay == nil, !isCasting, duration > 0,
+        guard let target = airPlayVideoTarget, !airPlayVideoFailed, remote == nil, !isCasting, duration > 0,
               phase == .playing || phase == .paused || phase == .opening, currentTime > 0 || phase == .playing,
               let url = currentURL else { return }
         beginDiagnostic(device: "AirPlay « \(target) »")
-        CastDiagnostics.shared.note("AirPlay video to « \(target) » at \(Int(currentTime)) s, audio track \(airPlayAudioTrack.map(String.init) ?? "default"): \(url)")
+        CastDiagnostics.shared.note("AirPlay video to « \(target) » at \(Int(currentTime)) s, audio track \(remoteAudioTrack.map(String.init) ?? "default"): \(url)")
         let wasPaused = phase == .paused
         player.stop()
         let playback = AirPlayVideoPlayback(source: url)
-        playback.onChange = { [weak self] in self?.airPlayChanged() }
-        airPlay = playback
+        playback.onChange = { [weak self] in self?.remoteChanged() }
+        remote = playback
         isOnAirPlayVideo = true
         phase = .opening
         if wasPaused { playback.pause() }
-        playback.start(at: currentTime, audioTrack: airPlayAudioTrack)
+        playback.start(at: currentTime, audioTrack: remoteAudioTrack)
     }
 
-    private var airPlayAudioTrack: Int32? { selectedAudioID >= 0 ? selectedAudioID : nil }
+    private var remoteAudioTrack: Int32? { selectedAudioID >= 0 ? selectedAudioID : nil }
 
     private func leaveAirPlayVideo(_ reason: String) {
-        guard airPlay != nil, let url = currentURL else { return }
+        guard remote != nil, let url = currentURL else { return }
         let resume = currentTime
-        endAirPlayVideo(reason)
+        endRemoteVideo(reason)
         open(url, startAt: resume)
     }
 
     /// `reason` goes to the diagnostic the session sends as it ends.
-    private func endAirPlayVideo(_ reason: String) {
-        guard let airPlay else { return }
-        airPlay.stop()
-        self.airPlay = nil
+    private func endRemoteVideo(_ reason: String) {
+        guard let remote else { return }
+        remote.stop()
+        self.remote = nil
         isOnAirPlayVideo = false
-        lastAirPlayState = nil
+        lastRemoteState = nil
         endCastSession(reason)
     }
 
-    private func airPlayChanged() {
-        guard let airPlay else { return }
-        if airPlay.state != lastAirPlayState {
-            lastAirPlayState = airPlay.state
-            let line = "AirPlay video \(airPlay.state) film time \(Int(airPlay.filmTime)) \(airPlay.summary)"
+    private func remoteChanged() {
+        guard let remote else { return }
+        if remote.state != lastRemoteState {
+            lastRemoteState = remote.state
+            let line = "\(remote is ChromecastPlayback ? "Cast stream" : "AirPlay video") \(remote.state) film time \(Int(remote.filmTime)) \(remote.summary)"
             CastDiagnostics.shared.note(line)
             #if DEBUG
             Self.debugMark(line)
             #endif
         }
-        switch airPlay.state {
+        switch remote.state {
         case .starting:
             phase = .opening
         case .playing, .paused:
-            currentTime = airPlay.filmTime
-            phase = airPlay.state == .playing ? .playing : .paused
+            currentTime = remote.filmTime
+            phase = remote.state == .playing ? .playing : .paused
         case .ended:
             phase = .ended
         case .failed:
+            let reason = remote.failure?.summary ?? "failed"
+            if let cast = remote as? ChromecastPlayback { return castStreamFailed(cast, reason: reason) }
             airPlayVideoFailed = true
-            leaveAirPlayVideo(airPlay.failure?.summary ?? "failed")
+            leaveAirPlayVideo(reason)
         }
     }
 
@@ -393,8 +447,19 @@ final class VLCPlayerEngine: NSObject {
     /// `options`: per-media libVLC options the source needs, such as the headers its server asks for.
     func open(_ url: URL, startAt seconds: Double?, options: [String] = []) {
         #if os(iOS)
-        // Another film, or this one again: libVLC opens it first, then it goes back to the AirPlay screen.
-        endAirPlayVideo("another film opened")
+        if let cast = remote as? ChromecastPlayback {
+            // The next film has no length yet for a whole-film stream: libVLC casts it. The receiver app stays, for
+            // libVLC to take over.
+            CastDiagnostics.shared.note("another film opened: libVLC casts it")
+            cast.stop(closingReceiver: false)
+            remote = nil
+            lastRemoteState = nil
+            player.setRendererItem(castRenderer)
+            attachCastLogger()
+        } else {
+            // Another film, or this one again: libVLC opens it first, then it goes back to the AirPlay screen.
+            endRemoteVideo("another film opened")
+        }
         #endif
         didNotifyPlaying = false
         currentOptions = options
@@ -429,7 +494,7 @@ final class VLCPlayerEngine: NSObject {
     func stop() {
         player.stop()
         #if os(iOS)
-        endAirPlayVideo("player closed")
+        endRemoteVideo("player closed")
         if isCasting { endCastSession("player closed") }
         #endif
         phase = .idle
@@ -440,7 +505,7 @@ final class VLCPlayerEngine: NSObject {
         Self.debugMark("USER toggle: isPlaying \(player.isPlaying) state \(player.state.rawValue) clock \(currentTime)")
         #endif
         #if os(iOS)
-        if airPlay != nil { return phase == .playing ? pause() : play() }
+        if remote != nil { return phase == .playing ? pause() : play() }
         #endif
         guard player.isPlaying else { return play() }
         resumeRequested = false
@@ -457,9 +522,9 @@ final class VLCPlayerEngine: NSObject {
     /// a few seconds before it reports "playing", and may report "paused" once more meanwhile.
     func play() {
         #if os(iOS)
-        if let airPlay {
+        if let remote {
             phase = .playing
-            return airPlay.play()
+            return remote.play()
         }
         #endif
         resumeRequested = true
@@ -469,9 +534,9 @@ final class VLCPlayerEngine: NSObject {
 
     func pause() {
         #if os(iOS)
-        if let airPlay {
+        if let remote {
             phase = .paused
-            return airPlay.pause()
+            return remote.pause()
         }
         #endif
         guard player.isPlaying else { return }
@@ -483,12 +548,12 @@ final class VLCPlayerEngine: NSObject {
 
     func seek(to seconds: Double) {
         #if os(iOS)
-        if let airPlay {
+        if let remote {
             currentTime = max(0, min(seconds, max(duration - 1, 0)))
             #if DEBUG
             Self.debugMark("AIRPLAY VIDEO seek to \(Int(currentTime))")
             #endif
-            return airPlay.seek(to: currentTime, audioTrack: airPlayAudioTrack)
+            return remote.seek(to: currentTime, audioTrack: remoteAudioTrack)
         }
         #endif
         guard player.isSeekable else { return }
@@ -512,7 +577,7 @@ final class VLCPlayerEngine: NSObject {
         selectedAudioID = id
         #if os(iOS)
         // The conversion carries one sound track: another one means converting again from here.
-        if let airPlay { return airPlay.start(at: currentTime, audioTrack: airPlayAudioTrack) }
+        if let remote { return remote.start(at: currentTime, audioTrack: remoteAudioTrack) }
         #endif
         player.currentAudioTrackIndex = id
         if resyncsAfterTrackChange { resyncAtCurrentPosition() }
@@ -626,8 +691,8 @@ final class VLCPlayerEngine: NSObject {
     }
 
     fileprivate func stateChanged() {
-        // libVLC was stopped for AirPlay video: what it still reports is not the film's state.
-        guard !isOnAirPlayVideo else { return }
+        // libVLC was stopped for AirPlay video or a Chromecast stream: what it still reports is not the film's state.
+        guard !isOnRemoteVideo else { return }
         #if DEBUG
         Self.debugMark("STATE \(player.state.rawValue) (1 opening, 2 buffering, 5 playing, 6 paused) clock \(currentTime)")
         #endif
@@ -664,7 +729,7 @@ final class VLCPlayerEngine: NSObject {
     }
 
     fileprivate func timeChanged() {
-        guard !isOnAirPlayVideo else { return }
+        guard !isOnRemoteVideo else { return }
         measure()
         #if os(iOS)
         beginAirPlayVideoIfReady()

@@ -141,7 +141,7 @@ targets:
           UIColorName: LaunchBackground
         # « Lire sur… »: libVLC finds Chromecasts over mDNS (ADR 0060).
         # The TV downloads AirPlay video from the phone over the local network (ADR 0060), and Chromecasts are found there.
-        NSLocalNetworkUsageDescription: Plaid trouve vos Chromecast et envoie le film à votre TV AirPlay par votre réseau local.
+        NSLocalNetworkUsageDescription: Plaid trouve vos Chromecast et envoie le film à votre TV, Chromecast ou AirPlay, par votre réseau local.
         NSBonjourServices: [_googlecast._tcp]
         # The sound goes on when the phone locks, and the lock screen keeps the player (ADR 0060).
         UIBackgroundModes: [audio]
