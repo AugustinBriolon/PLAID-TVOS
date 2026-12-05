@@ -131,6 +131,24 @@ Accepted.
     stand-in receiver that decodes its frames with its own code (`scripts/cast-debug/`). Not checked: a real
     receiver. Its answer is in every cast report (`Cast HLS: MEDIA_STATUS … streamType … duration … seek …`);
     open points are 5.1 AAC and HEVC on a given TV, and how long a TV waits for a segment converted on demand.
+- Amended 2026-12-05 (what the first real report could not answer): a cast report now opens with the film's
+  formats (codec and size of the picture, codec and channels of each sound track) and every cast device found,
+  not only the one picked: a TV missing from « Lire sur » left no trace before. It notes the taps in the phone's
+  player (what follows without one came from the TV or from Plaid), the app going to the background and the phone
+  locking, and what the TV asks the phone's media server: who asks (its user agent), the first eight requests,
+  then only a request answered 404 or after 2 s or more, and each conversion restarted for a segment.
+  - Security: libVLC logs the film server's request lines (`GET /<addon key>/…`), which the URL redaction did not
+    cut since they hold no scheme: reports from builds up to 202612041737 carried them. The app and the server now
+    cut a request line to its method. The one report received before that (id 8) still holds its lines as sent
+    until the owner has it redacted or it is purged at 30 days.
+  - Less noise: libVLC's requests to the film's server keep the headers that matter and only the first twelve; a
+    line that keeps coming back is kept twice then counted; warnings libVLC prints at every start are left out. A
+    long cast keeps its first 40 lines and its last ones, and says how many were left out.
+  - A report the server did not get is kept on the phone (the newest three, seven days) and sent at the next
+    launch: a cast often ends because the network did.
+  - The admin lists one account's reports from any of them (« Ses signalements »), without showing an address.
+  - Not done: reports from a viewer who is not signed in. The route refuses them on purpose (abuse guard, and the
+    data is declared as linked to the account); changing it is the owner's decision.
 
 ## Consequences
 

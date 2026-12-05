@@ -11,7 +11,8 @@ reviewer, and 5.1.1 for the data to be declared.
 
 > Cast diagnostics (iPhone/iPad): when playback is sent to a Chromecast (player > TV icon > Lire sur…) or as
 > video to an AirPlay TV (player > AirPlay button, builds from 2026-12-04), the app
-> records what its player reports about that cast (device name, formats, errors; source addresses cut to their
+> records what its player and the TV report about that cast (device name and the other cast devices found on the
+> network, the film's formats, errors, when the app goes to the background; source addresses cut to their
 > domain) and sends it to our server when the cast ends, for signed-in accounts only, so we can fix casts that fail.
 > It is declared as Other Diagnostic Data in App Privacy and in the privacy policy. The same log can be exported in
 > Réglages > Lecture > Exporter le diagnostic du cast.
