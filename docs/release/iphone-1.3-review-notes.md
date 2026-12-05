@@ -42,6 +42,18 @@ answers. 5.2.3: same conversion as AirPlay video, nothing saved. The local netwo
 > so the TV shows the film's timeline and its remote can pause and seek. Nothing is saved or downloaded: the
 > temporary parts are deleted when playback stops.
 
+## TV compatibility before casting (builds from 2026-12-05, iPhone and iPad)
+
+Why (App Review gate): « Lire sur » now tells, before sending, whether each Chromecast TV can show the source
+playing, and the iPhone source list gains quality, sound and per-TV filters. 2.3.1: described below. 5.1.1: what each
+TV turned out to play is kept on the phone only (its announced id, name and model), never sent. 2.5.4: no background
+change; the player keeps the screen awake while it is open. 2.1: checked against a simulated Chromecast.
+
+> Lire sur (iPhone/iPad, player > cast button): under each Chromecast TV, a line says whether it can show the
+> source playing (compatible, depends on the model, cannot). Choosing a TV that cannot show it opens a sheet that
+> offers another source of the same film it can show, at the same moment, or to try anyway. Sources (film page >
+> Sources): filters for quality, sound, French and the TV the film will play on.
+
 ## Source picker (builds from 2026-12-01, iPhone, iPad and Apple TV)
 
 Why (App Review gate): the manual source picker now describes each source in plain words instead of its raw name.
