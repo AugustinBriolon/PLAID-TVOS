@@ -62,4 +62,19 @@ private extension Data {
             return UInt8(hex[start..<hex.index(start, offsetBy: 2)], radix: 16) ?? 0
         })
     }
+
+    @Test func theDisplayOrderStepIsTwoUntilAnOddGapProvesOne() {
+        // x264 with reordered frames, in decode order: 0, 6, 2, 4, 12. Every gap is even.
+        var step = 2
+        var previous: Int?
+        for order in [0, 6, 2, 4, 12, 8, 10, 0] {
+            step = FragmentedMP4Reader.orderStep(after: previous, order, known: step)
+            previous = order
+        }
+        #expect(step == 2)
+        // Apple's encoder, one per frame.
+        #expect(FragmentedMP4Reader.orderStep(after: 0, 1, known: 2) == 1)
+        #expect(FragmentedMP4Reader.orderStep(after: nil, 0, known: 2) == 2)
+        #expect(FragmentedMP4Reader.orderStep(after: 1, 4, known: 1) == 1, "once proven, it stays")
+    }
 }

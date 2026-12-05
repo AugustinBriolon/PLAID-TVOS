@@ -65,6 +65,9 @@ public struct FragmentedMP4Reader {
     private var orderBase: (time: Double, order: Int)?
     /// The latest presentation time placed, in ticks: an IDR picture comes one frame after it.
     private var latestPresentation: Double?
+    /// How much the display order grows per frame, and the previous picture's order, which tells it.
+    private var orderStep = 2
+    private var previousOrder: Int?
 
     /// - Parameters:
     ///   - anchor: nil keeps libVLC's clock.
@@ -270,7 +273,9 @@ public struct FragmentedMP4Reader {
                     // those the index does not list, come a few frames off. An IDR picture closes what came before.
                     if orderBase == nil { orderBase = (presentation, order) }
                     else if isIDR, let latestPresentation { orderBase = (latestPresentation + beat, order) }
-                    if let orderBase { presentation = orderBase.time + Double(order - orderBase.order) / 2 * beat }
+                    orderStep = Self.orderStep(after: previousOrder, order, known: orderStep)
+                    previousOrder = order
+                    if let orderBase { presentation = orderBase.time + Double(order - orderBase.order) / Double(orderStep) * beat }
                     latestPresentation = max(latestPresentation ?? presentation, presentation)
                 }
                 sampleStart = sampleEnd
@@ -289,6 +294,14 @@ public struct FragmentedMP4Reader {
             data.replaceSubrange((time.range.lowerBound + 12)..<(time.range.lowerBound + 20), with: withUnsafeBytes(of: ticks.bigEndian) { Data($0) })
         }
         return data
+    }
+
+    /// x264 counts display order in fields, two per frame; Apple's encoder counts frames, one each. Orders always
+    /// differ by a multiple of the step: an odd difference between two pictures proves a step of one. Taking two
+    /// for granted played a VideoToolbox film twice too fast, its picture frozen halfway while the sound went on.
+    static func orderStep(after previous: Int?, _ order: Int, known: Int) -> Int {
+        guard let previous, (order - previous) % 2 != 0 else { return known }
+        return 1
     }
 
     private static func write(_ value: UInt32, into data: inout Data, at offset: Int) {
