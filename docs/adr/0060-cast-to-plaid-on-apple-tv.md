@@ -159,6 +159,27 @@ Accepted.
   Chromecast announced by `dns-sd` (`scripts/cast-debug`), not on a TV. Open: a 4K HEVC film on a first to third
   generation Chromecast, which cannot decode it; the next report tells whether the TV refuses the stream. A TV on
   Titan OS has neither Cast nor a protocol Plaid speaks: it does not appear in « Lire sur ».
+- Amended 2026-12-05 (owner: stop the back-and-forth with testers; no Chromecast to test on): a simulated
+  Chromecast, `scripts/cast-sim/` (replaces `scripts/cast-debug/`). It announces itself like a device (`dns-sd`,
+  with a model), speaks CASTV2, and plays what is LOADed with Shaka (the Default Media Receiver's player) in Chrome
+  for Testing, refusing what the simulated model cannot decode (profiles from Google's supported-media table:
+  Chromecast 3rd gen, Ultra, Google TV; Android TV assumed like Google TV). A single-file load (libVLC) is probed
+  with ffprobe for a picture. It judges picture (frames shown, not decoded), sound, timeline, pause, resume and
+  seek. `check.sh <profile> <film>` drives the player's own cast path in the iOS simulator
+  (`PLAID_DEBUG_PLAYER_CAST`). It found, and these builds fix:
+  - The film's last segment never came (libVLC keeps the pipe open at the film's end until stopped): a 404 and
+    an error instead of « finished »; a short film failed mid-way, the receiver fetching ahead. A segment name
+    past the film crashed the app.
+  - H.264 from Apple's encoder (display order counted one per frame, not two as x264 does) played twice too fast:
+    picture frozen halfway, sound going on. The step is now read from the stream.
+  - A TrueHD track went out silent: the iPhone's libVLC has no TrueHD decoder. Another track (same language
+    first) is sent, and the report says so.
+  - A TV that refuses the picture (HEVC 4K on a Chromecast up to 3rd gen) fell back to libVLC, which converts
+    anything but H.264/VP8 with an encoder iOS lacks: sound only, the tester's report. Now the film comes back to
+    the phone with a notice naming the device and the format; libVLC stays the fallback for H.264 only.
+  - The phone locking stopped the stream (nothing plays on the phone during a Chromecast stream, so iOS suspends
+    it): the player keeps the screen awake and says to keep Plaid open while casting.
+  Not simulated: firmware quirks, Wi-Fi, the real receiver app's timeouts, and the Android TV codec list.
 
 ## Consequences
 

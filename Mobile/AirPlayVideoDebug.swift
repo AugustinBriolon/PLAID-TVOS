@@ -38,6 +38,10 @@ enum AirPlayVideoDebug {
                     if playsVLC { warm.stop() }
                     log("warm-up done, route \(AVAudioSession.sharedInstance().currentRoute.outputs.map { "\($0.portType.rawValue)" }.joined())")
                 }
+                // `PLAID_DEBUG_PLAYER_CAST=Salon`: the whole player path (scripts/cast-sim/check.sh).
+                if let name = ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAYER_CAST"] {
+                    return await runPlayerCast(of: source, to: name)
+                }
                 // `PLAID_DEBUG_CAST_HOST=192.168.1.20`: sends the film to that Chromecast as a whole-film stream
                 // (`ChromecastPlayback`), jumps to 120 s, pauses, resumes and stops, printing what the TV answers.
                 if let host = ProcessInfo.processInfo.environment["PLAID_DEBUG_CAST_HOST"] {
@@ -85,6 +89,46 @@ enum AirPlayVideoDebug {
     }
 
     private static var cast: ChromecastPlayback?
+    private static var engine: VLCPlayerEngine?
+
+    /// Plays the film in the player's own engine, sends it to the Chromecast of that name as « Lire sur » does, then
+    /// pauses, resumes, jumps and brings it back to the phone, printing what the engine shows and the cast report.
+    private static func runPlayerCast(of source: URL, to name: String) async {
+        let engine = VLCPlayerEngine()
+        self.engine = engine
+        engine.mediaTitle = "Plaid cast check"
+        engine.open(source, startAt: 0)
+        let finder = ChromecastFinder.shared
+        finder.start()
+        let clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                log("player \(engine.phase) time \(Int(engine.currentTime))/\(Int(engine.duration)) cast \(engine.castName ?? "-") remote \(engine.isOnRemoteVideo)")
+            }
+        }
+        defer { clock.invalidate() }
+        var device: VLCRendererItem?
+        for _ in 0..<20 where device == nil || finder.service(for: device!) == nil {
+            try? await Task.sleep(for: .seconds(1))
+            device = finder.devices.first { $0.name.hasPrefix(name) }
+        }
+        guard let device else { return log("player no device named \(name) among \(finder.devices.map(\.name))") }
+        let steps: [(String, Double, () -> Void)] = [
+            ("CAST to \(device.name)", 4, { engine.cast(to: device) }),
+            ("PAUSE", 25, { engine.pause() }),
+            ("PLAY", 6, { engine.play() }),
+            ("SEEK 40", 8, { engine.seek(to: 40) }),
+            ("BACK to the phone", 14, { engine.cast(to: nil) }),
+            ("STOP", 5, { engine.stop() }),
+        ]
+        for (label, delay, action) in steps {
+            try? await Task.sleep(for: .seconds(delay))
+            log("player \(label)")
+            action()
+        }
+        for line in CastDiagnostics.shared.text.split(separator: "\n").suffix(60) { log("REPORT \(line)") }
+        self.engine = nil
+        log("player DONE")
+    }
 
     private static func runCast(of source: URL, to endpoint: NWEndpoint, at start: Double) async {
         let cast = ChromecastPlayback(source: source, endpoint: endpoint, title: "Plaid debug cast", artwork: nil)

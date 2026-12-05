@@ -1,0 +1,93 @@
+<!doctype html><meta charset="utf-8"><title>Plaid cast simulator receiver</title>
+<!-- The simulated TV: plays what the sender LOADs with Shaka, the player Google's Default Media Receiver uses, inside
+     a browser told to refuse what the simulated model cannot decode (cast-sim.mjs). Driven over the DevTools protocol. -->
+<video id="v" width="640" autoplay></video>
+<script>
+// Set before Shaka loads, from ?profile=<json>: { video: { h264: 1080, hevc: 2160, ... }, audio: ['mp4a', ...] }.
+const profile = JSON.parse(new URLSearchParams(location.search).get('profile'));
+const VIDEO = { avc1: 'h264', avc3: 'h264', hvc1: 'hevc', hev1: 'hevc', vp8: 'vp8', vp09: 'vp9', vp9: 'vp9', av01: 'av1', dvh1: 'dolbyvision', dvhe: 'dolbyvision' };
+const AUDIO = { mp4a: 'mp4a', 'ac-3': 'ac-3', 'ec-3': 'ec-3', opus: 'opus', vorbis: 'vorbis', flac: 'flac', mp3: 'mp3' };
+const refusals = [];
+function allows(type, height) {
+  const codecs = (/codecs="?([^";]+)/.exec(type) || [])[1];
+  if (!codecs) return true; // the container alone: the codecs are checked when a track is added
+  for (const codec of codecs.split(',').map(c => c.trim().toLowerCase())) {
+    const prefix = codec.split('.')[0];
+    if (VIDEO[prefix]) {
+      const max = profile.video[VIDEO[prefix]];
+      if (!max || (height && height > max)) { refusals.push(`${codec}${height ? ' ' + height + 'p' : ''}`); return false; }
+    } else if (AUDIO[prefix]) {
+      if (!profile.audio.includes(AUDIO[prefix])) { refusals.push(codec); return false; }
+    }
+  }
+  return true;
+}
+const nativeSupported = MediaSource.isTypeSupported.bind(MediaSource);
+MediaSource.isTypeSupported = type => allows(type) && nativeSupported(type);
+const nativeAdd = MediaSource.prototype.addSourceBuffer;
+MediaSource.prototype.addSourceBuffer = function (type) {
+  if (!allows(type)) throw new DOMException(`the simulated device cannot decode ${type}`, 'NotSupportedError');
+  return nativeAdd.call(this, type);
+};
+const nativeCanPlay = HTMLMediaElement.prototype.canPlayType;
+HTMLMediaElement.prototype.canPlayType = function (type) { return allows(type) ? nativeCanPlay.call(this, type) : ''; };
+if (navigator.mediaCapabilities) {
+  const nativeInfo = navigator.mediaCapabilities.decodingInfo.bind(navigator.mediaCapabilities);
+  navigator.mediaCapabilities.decodingInfo = config => {
+    const v = config.video, a = config.audio;
+    if ((v && !allows(v.contentType, v.height)) || (a && !allows(a.contentType)))
+      return Promise.resolve({ supported: false, smooth: false, powerEfficient: false });
+    return nativeInfo(config);
+  };
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/shaka-player@4.12.5/dist/shaka-player.compiled.js"></script>
+<script>
+const v = document.getElementById('v');
+let player = null, kind = null, error = null, seekTarget = null;
+// The frames really shown, and where in the film the last one is: decoded frames run ahead of the screen.
+let presented = 0, frameTime = null;
+const watchFrames = () => v.requestVideoFrameCallback((now, meta) => { presented = meta.presentedFrames; frameTime = meta.mediaTime; watchFrames(); });
+watchFrames();
+v.addEventListener('error', () => { error = error || `video element error ${v.error && v.error.code} ${v.error && v.error.message}`; });
+window.sim = {
+  // `url` the stream; `hls` whether it is a playlist (Plaid's whole-film stream) or a single file (libVLC's cast).
+  async load(url, start, autoplay, hls) {
+    error = null; refusals.length = 0; seekTarget = null;
+    if (player) { await player.destroy(); player = null; }
+    v.removeAttribute('src'); v.load();
+    v.autoplay = autoplay;
+    try {
+      if (hls) {
+        kind = 'hls';
+        player = new shaka.Player(); await player.attach(v);
+        player.addEventListener('error', e => { error = `shaka ${e.detail.code} ${JSON.stringify(e.detail.data).slice(0, 160)}`; });
+        await player.load(url, start, 'application/x-mpegurl');
+      } else {
+        kind = 'file';
+        v.src = url; if (start) v.currentTime = start;
+        await new Promise((ok, ko) => { v.onloadedmetadata = ok; v.onerror = () => ko(new Error(`video element error ${v.error && v.error.code}`)); setTimeout(() => ko(new Error('no metadata after 20 s')), 20000); });
+      }
+      if (autoplay) await v.play().catch(e => { error = `play(): ${e.message}`; });
+      return { ok: true };
+    } catch (e) {
+      error = `${e.code ? 'shaka ' + e.code : e.message}${refusals.length ? ' (refused: ' + refusals.join(', ') + ')' : ''}`;
+      return { ok: false, error };
+    }
+  },
+  play() { return v.play().then(() => true, e => e.message); },
+  pause() { v.pause(); return true; },
+  seek(t) { seekTarget = t; v.currentTime = t; return true; },
+  status() {
+    const q = v.getVideoPlaybackQuality();
+    return {
+      kind, error, refusals: [...refusals], ended: v.ended, paused: v.paused, readyState: v.readyState, seeking: v.seeking,
+      currentTime: v.currentTime, duration: Number.isFinite(v.duration) ? v.duration : null,
+      live: player ? player.isLive() : !Number.isFinite(v.duration),
+      width: v.videoWidth, height: v.videoHeight, frames: presented, frameTime, decodedFrames: q.totalVideoFrames,
+      videoBytes: v.webkitVideoDecodedByteCount || 0, audioBytes: v.webkitAudioDecodedByteCount || 0, seekTarget,
+    };
+  },
+};
+window.simReady = true;
+</script>
