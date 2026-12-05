@@ -11,4 +11,11 @@ struct CastDeviceLabelsTests {
         #expect(CastDeviceLabels.labels(for: ["Salon", "Chambre"]) == ["Salon", "Chambre"])
         #expect(CastDeviceLabels.labels(for: []).isEmpty)
     }
+
+    @Test func libVLCsNameIsMatchedToTheDevicesOwnAnnouncement() {
+        #expect(CastDeviceLabels.names("Sarah (Chromecast)", friendlyName: "Sarah", model: "Chromecast"))
+        #expect(CastDeviceLabels.names("Salon", friendlyName: "Salon", model: nil))
+        #expect(!CastDeviceLabels.names("Sarah (Chromecast)", friendlyName: "Salon", model: "Chromecast"))
+        #expect(!CastDeviceLabels.names("Sarah (Chromecast Ultra)", friendlyName: "Sarah", model: "Chromecast"))
+    }
 }

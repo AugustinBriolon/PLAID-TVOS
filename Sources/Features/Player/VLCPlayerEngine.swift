@@ -293,11 +293,13 @@ final class VLCPlayerEngine: NSObject {
 
     /// False when the TV's address is unknown: the cast then goes through libVLC.
     private func beginCastStream(of url: URL, at seconds: Double) -> Bool {
-        // The icon's address is the only place libVLC shows the TV's IP.
-        guard let host = castRenderer.flatMap({ URL(string: $0.iconURI)?.host }) else { return false }
+        guard let service = castRenderer.flatMap(ChromecastFinder.shared.service(for:)) else {
+            CastDiagnostics.shared.note("no single Cast announcement has this name: libVLC casts, timeline shown as live")
+            return false
+        }
         let wasPaused = phase == .paused
         player.setRendererItem(nil)
-        let playback = ChromecastPlayback(source: url, host: host, title: mediaTitle, artwork: mediaArtworkURL)
+        let playback = ChromecastPlayback(source: url, endpoint: service.endpoint, title: mediaTitle, artwork: mediaArtworkURL)
         playback.onChange = { [weak self] in self?.remoteChanged() }
         remote = playback
         phase = .opening
@@ -342,7 +344,7 @@ final class VLCPlayerEngine: NSObject {
         log.note("film: \(filmFormat)")
         // Every device found, not only the one picked: a TV missing from « Lire sur » is missing here too.
         let finder = ChromecastFinder.shared
-        let devices = finder.devices.map { "\(finder.label(for: $0)) [\($0.type), \(URL(string: $0.iconURI)?.host ?? "?")]" }
+        let devices = finder.devices.map { "\(finder.label(for: $0)) [\($0.type), \(finder.service(for: $0).map { "\($0.model ?? "?") at \($0.endpoint)" } ?? "not announced")]" }
         log.note("devices found: \(devices.isEmpty ? "none" : devices.joined(separator: "; "))")
     }
 

@@ -3,8 +3,12 @@
 
     openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 2 -subj "/CN=fake-cast"
     python3 -I fake_receiver.py receiver.log        # in the folder holding cert.pem and key.pem
-    SIMCTL_CHILD_PLAID_DEBUG_AIRPLAY_VIDEO=documents:film.mkv SIMCTL_CHILD_PLAID_DEBUG_CAST_HOST=127.0.0.1 \
+    dns-sd -P Chromecast-fake _googlecast._tcp local 8009 fakecast.local 127.0.0.1 fn=Fake md=Chromecast &
+    SIMCTL_CHILD_PLAID_DEBUG_AIRPLAY_VIDEO=documents:film.mkv SIMCTL_CHILD_PLAID_DEBUG_CAST_NAME=Fake \
         xcrun simctl launch --console-pty booted com.h6245.plaid
+
+`dns-sd -P` announces it as a Chromecast announces itself, so the app finds it the way it finds a TV (libVLC's list,
+then the address from the announcement). Announce it on 127.0.0.1: a Mac may cut connections to its own Wi-Fi address.
 
 It is not a Chromecast: whether a real TV accepts the stream is read from a cast report (`Cast HLS: MEDIA_STATUS`).
 `shaka.html` beside it plays the same playlist in the Shaka player, which checks the stream itself (CORS, codecs)."""
@@ -94,10 +98,12 @@ def serve(conn):
                 conn.sendall(encode("web-1", "*", MEDIA, status(p["requestId"])))
 
 ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain("cert.pem", "key.pem")
-srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); srv.bind(("127.0.0.1", 8009)); srv.listen(2)
+# Both IPv4 and IPv6: a sender that finds this receiver by its Bonjour announcement tries either.
+srv = socket.socket(socket.AF_INET6); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+srv.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0); srv.bind(("::", 8009)); srv.listen(8)
 log("listening on 8009")
 while True:
-    raw, _ = srv.accept()
+    raw, peer = srv.accept(); log("TCP from", peer)
     try:
         conn = ctx.wrap_socket(raw, server_side=True); log("TLS connection")
         threading.Thread(target=serve, args=(conn,), daemon=True).start()

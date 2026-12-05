@@ -149,6 +149,16 @@ Accepted.
   - The admin lists one account's reports from any of them (« Ses signalements »), without showing an address.
   - Not done: reports from a viewer who is not signed in. The route refuses them on purpose (abuse guard, and the
     data is declared as linked to the account); changing it is the owner's decision.
+- Amended 2026-12-05 (first reports from build 202612051425: timeline still live, sound without picture on a
+  Chromecast): the whole-film stream never ran on a real device. It took the TV's address from libVLC's icon URL,
+  which libVLC's iOS discovery (`bonjour_renderer`) leaves empty, and fell back to libVLC without a word. The
+  address now comes from the device's own `_googlecast._tcp` announcement (`NWBrowser`, already declared for local
+  network access), matched to libVLC's name (`fn`, or `fn (md)`); no match, or two, keeps libVLC so the film never
+  goes to the wrong TV, and the report says so. The link forbids proxies and gives up after 10 seconds: a link that
+  neither opened nor failed left the film on « opening ». Reports now name each device's model. Proven with a fake
+  Chromecast announced by `dns-sd` (`scripts/cast-debug`), not on a TV. Open: a 4K HEVC film on a first to third
+  generation Chromecast, which cannot decode it; the next report tells whether the TV refuses the stream. A TV on
+  Titan OS has neither Cast nor a protocol Plaid speaks: it does not appear in « Lire sur ».
 
 ## Consequences
 

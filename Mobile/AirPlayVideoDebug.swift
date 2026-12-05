@@ -1,6 +1,7 @@
 #if DEBUG
 import AVKit
 import MobileVLCKit
+import Network
 import UIKit
 
 /// `PLAID_DEBUG_AIRPLAY_VIDEO=documents:film.mkv` (or a link): converts that film at launch and plays the result in
@@ -40,7 +41,21 @@ enum AirPlayVideoDebug {
                 // `PLAID_DEBUG_CAST_HOST=192.168.1.20`: sends the film to that Chromecast as a whole-film stream
                 // (`ChromecastPlayback`), jumps to 120 s, pauses, resumes and stops, printing what the TV answers.
                 if let host = ProcessInfo.processInfo.environment["PLAID_DEBUG_CAST_HOST"] {
-                    return await runCast(of: source, to: host, at: start)
+                    return await runCast(of: source, to: .hostPort(host: NWEndpoint.Host(host), port: 8009), at: start)
+                }
+                // `PLAID_DEBUG_CAST_NAME=Salon`: the same, to the Chromecast libVLC lists under that name, reached
+                // the way the player reaches it (`ChromecastFinder.service(for:)`).
+                if let name = ProcessInfo.processInfo.environment["PLAID_DEBUG_CAST_NAME"] {
+                    let finder = ChromecastFinder.shared
+                    finder.start()
+                    try? await Task.sleep(for: .seconds(6))
+                    for device in finder.devices {
+                        log("libVLC device « \(device.name) » icon « \(device.iconURI) » → \(finder.service(for: device).map { "\($0.model ?? "?") at \($0.endpoint)" } ?? "not announced")")
+                    }
+                    guard let service = finder.devices.first(where: { $0.name.hasPrefix(name) }).flatMap(finder.service(for:)) else {
+                        return log("no Cast service for « \(name) » among \(finder.services.map(\.name))")
+                    }
+                    return await runCast(of: source, to: service.endpoint, at: start)
                 }
                 let plan = await MatroskaIndexLoader.plan(for: source)
                 log("plan: \(plan.map { "\($0.segments.count) segments" } ?? "none")")
@@ -71,8 +86,8 @@ enum AirPlayVideoDebug {
 
     private static var cast: ChromecastPlayback?
 
-    private static func runCast(of source: URL, to host: String, at start: Double) async {
-        let cast = ChromecastPlayback(source: source, host: host, title: "Plaid debug cast", artwork: nil)
+    private static func runCast(of source: URL, to endpoint: NWEndpoint, at start: Double) async {
+        let cast = ChromecastPlayback(source: source, endpoint: endpoint, title: "Plaid debug cast", artwork: nil)
         self.cast = cast
         cast.onChange = { [weak cast] in
             guard let cast else { return }

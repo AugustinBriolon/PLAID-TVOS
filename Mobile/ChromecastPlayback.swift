@@ -14,7 +14,7 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     private(set) var hasPlayed = false
 
     private let source: URL
-    private let host: String
+    private let endpoint: NWEndpoint
     private let title: String?
     private let artwork: URL?
     private var connection: NWConnection?
@@ -40,12 +40,11 @@ final class ChromecastPlayback: RemoteVideoPlayback {
 
     /// How long the TV gets to start the film once asked: it downloads the playlist and the first segments.
     private static let loadDelay: TimeInterval = 30
-    private static let port: NWEndpoint.Port = 8009
-
-    /// - Parameter host: the TV's address on the Wi-Fi.
-    init(source: URL, host: String, title: String?, artwork: URL?) {
+    private static let connectDelay: TimeInterval = 10
+    /// - Parameter endpoint: the TV's Cast service on the Wi-Fi.
+    init(source: URL, endpoint: NWEndpoint, title: String?, artwork: URL?) {
         self.source = source
-        self.host = host
+        self.endpoint = endpoint
         self.title = title
         self.artwork = artwork
     }
@@ -134,7 +133,10 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         // A Chromecast presents a certificate signed by Google's device authority, not by a public one, for a bare
         // IP address: there is no name to check. Only this session's playlist address travels on this link.
         sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { _, _, complete in complete(true) }, .main)
-        let connection = NWConnection(host: NWEndpoint.Host(host), port: Self.port, using: NWParameters(tls: tls))
+        let parameters = NWParameters(tls: tls)
+        // The TV is on the Wi-Fi: a proxy set on the phone must not be asked the way to it (the link then never opens).
+        parameters.preferNoProxies = true
+        let connection = NWConnection(to: endpoint, using: parameters)
         self.connection = connection
         connection.stateUpdateHandler = { [weak self, weak connection] state in
             Task { @MainActor in
@@ -142,16 +144,22 @@ final class ChromecastPlayback: RemoteVideoPlayback {
                 switch state {
                 case .ready: self.opened()
                 case .failed(let error), .waiting(let error): self.fail(.receiver("connection: \(error)"))
+                case .preparing: self.note("connecting to \(self.endpoint)")
                 default: break
                 }
             }
         }
         connection.start(queue: .main)
         receive(on: connection)
+        // A link that neither opens nor fails would leave the film on « opening » for ever.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.connectDelay) { [weak self, weak connection] in
+            guard let self, let connection, self.connection === connection, self.timer == nil else { return }
+            self.fail(.receiver("connection: not open after \(Int(Self.connectDelay)) s"))
+        }
     }
 
     private func opened() {
-        note("connected to \(host)")
+        note("connected to \(endpoint)")
         send(["type": "CONNECT"], to: CastMessage.platform, namespace: CastMessage.connection)
         send(["type": "LAUNCH", "appId": CastPayload.mediaReceiverApp], to: CastMessage.platform, namespace: CastMessage.receiver)
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in

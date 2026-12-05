@@ -11,4 +11,10 @@ public enum CastDeviceLabels {
             return "\(name) (\(seen[name]!))"
         }
     }
+
+    /// Whether libVLC's name for a Chromecast is the device announcing `friendlyName` and `model` on the Wi-Fi:
+    /// libVLC shows « Salon (Chromecast) », the announcement says `fn=Salon`, `md=Chromecast`.
+    public static func names(_ rendererName: String, friendlyName: String, model: String?) -> Bool {
+        rendererName == friendlyName || rendererName == "\(friendlyName) (\(model ?? ""))"
+    }
 }
