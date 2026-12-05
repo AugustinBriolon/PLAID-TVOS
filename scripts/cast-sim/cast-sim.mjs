@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tls from 'node:tls';
+import { createHash } from 'node:crypto';
 
 const COMMON_AUDIO = ['mp4a', 'mp3', 'opus', 'vorbis', 'flac'];
 const PROFILES = {
@@ -94,7 +95,8 @@ for (let i = 0; !(await evaluate('window.simReady === true')); i++) {
 // --- The network side: announcement and Cast protocol.
 const cert = join(work, 'cert.pem'), key = join(work, 'key.pem');
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '2', '-subj', '/CN=cast-sim'], { stdio: 'ignore' });
-const id = Math.random().toString(16).slice(2, 14);
+// Stable for a name and model, as a real device's id is: the app remembers what each device played by it.
+const id = createHash('sha256').update(`${name}|${profileName}`).digest('hex').slice(0, 12);
 // On 127.0.0.1: a Mac may cut connections to its own Wi-Fi address, and the iOS simulator shares this Mac's network.
 const announce = spawn('dns-sd', ['-P', `Chromecast-${id}`, '_googlecast._tcp', 'local', '8009', `cast-sim-${id}.local`, '127.0.0.1',
   `id=${id}`, `fn=${name}`, `md=${profile.model}`, 'ca=4101', 've=05', 'st=0', 'rs='], { stdio: 'ignore' });
