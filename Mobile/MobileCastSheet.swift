@@ -30,12 +30,12 @@ struct MobileCastSheet: View {
                                       isSending: sending == screen.id) { send(to: screen) }
                                 .disabled(sending != nil)
                         }
-                        ForEach(televisions, id: \.name) { chromecast($0, symbol: "tv") }
+                        ForEach(televisions, id: \.self) { chromecast($0, symbol: "tv") }
                     }
                 }
                 if !speakers.isEmpty {
                     Section("Enceintes") {
-                        ForEach(speakers, id: \.name) { chromecast($0, symbol: "hifispeaker") }
+                        ForEach(speakers, id: \.self) { chromecast($0, symbol: "hifispeaker") }
                     }
                 }
                 if !isSearching, plaidScreens.isEmpty, chromecasts.devices.isEmpty {
@@ -70,7 +70,7 @@ struct MobileCastSheet: View {
     }
 
     private func chromecast(_ device: VLCRendererItem, symbol: String) -> some View {
-        deviceRow(device.name, symbol: symbol, isCurrent: controller.engine.castName == device.name) {
+        deviceRow(chromecasts.label(for: device), symbol: symbol, isCurrent: controller.engine.castRenderer === device) {
             controller.engine.cast(to: device)
             dismiss()
         }

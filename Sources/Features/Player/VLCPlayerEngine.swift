@@ -202,6 +202,10 @@ final class VLCPlayerEngine: NSObject {
 
     /// The Chromecast the picture goes to; nil while it plays on this screen.
     private(set) var castName: String?
+    #if os(iOS)
+    /// The device itself: two TVs of the same model share a name.
+    @ObservationIgnored private(set) var castRenderer: VLCRendererItem?
+    #endif
     var isCasting: Bool { castName != nil }
     /// The film plays on an AirPlay screen as video, converted on the phone (`AirPlayVideoPlayback`, iPhone only).
     private(set) var isOnAirPlayVideo = false
@@ -264,6 +268,7 @@ final class VLCPlayerEngine: NSObject {
         player.stop()
         if isCasting { endCastSession(renderer == nil ? "back on this device" : "switched to another device") }
         player.setRendererItem(renderer)
+        castRenderer = renderer
         castName = renderer?.name
         if let renderer {
             let video = renderer.flags & Int32(VLCRendererPlay.playsVideo.rawValue) != 0

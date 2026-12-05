@@ -19,13 +19,25 @@ final class ChromecastFinder: NSObject, VLCRendererDiscovererDelegate {
         discoverer = found
     }
 
+    /// The device's name, numbered when another device has the same one.
+    func label(for device: VLCRendererItem) -> String {
+        let labels = CastDeviceLabels.labels(for: devices.map(\.name))
+        return devices.firstIndex { $0 === device }.map { labels[$0] } ?? device.name
+    }
+
+    /// The name alone is not a device: two TVs of the same model announce the same one. The icon's address carries
+    /// the device's own IP.
+    private nonisolated static func key(_ item: VLCRendererItem) -> String { "\(item.name)|\(item.iconURI)" }
+
     nonisolated func rendererDiscovererItemAdded(_ rendererDiscoverer: VLCRendererDiscoverer, item: VLCRendererItem) {
+        let key = Self.key(item)
         Task { @MainActor in
-            if !self.devices.contains(where: { $0.name == item.name }) { self.devices.append(item) }
+            if !self.devices.contains(where: { Self.key($0) == key }) { self.devices.append(item) }
         }
     }
 
     nonisolated func rendererDiscovererItemDeleted(_ rendererDiscoverer: VLCRendererDiscoverer, item: VLCRendererItem) {
-        Task { @MainActor in self.devices.removeAll { $0.name == item.name } }
+        let key = Self.key(item)
+        Task { @MainActor in self.devices.removeAll { Self.key($0) == key } }
     }
 }
