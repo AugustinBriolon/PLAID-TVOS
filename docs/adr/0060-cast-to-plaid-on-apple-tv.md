@@ -102,6 +102,14 @@ Accepted.
   take the picture within 8 s. The conversion's own libVLC instance gets a logger at creation, warnings and errors
   only, so the muxer's debug lines do not push the useful ones out of the 300 a report keeps. A route to AirPlay
   with « Vidéo en AirPlay » off sends nothing: nothing fails there.
+- Amended 2026-12-05 (same tester, two Philips Android TVs with Chromecast built in): only one TV showed in
+  « Lire sur ». An unrenamed Philips announces its model number, and the finder dropped any device whose name it
+  already had; devices are now told apart by name and icon address (it carries the TV's IP), and repeated names
+  are numbered. The TV also showed the end of the source URL as the title: the player now gives libVLC the film's
+  title and poster, which it sends in the LOAD message. Known limit, not fixed: libVLC 3 always announces its stream
+  as `"streamType":"LIVE"` (checked in the MobileVLCKit binary), so the TV and Google Home show a live timeline
+  with no seeking; pause and seeking work from Plaid's player on the phone. Lifting it means a patched libVLC, or
+  the Google Cast SDK playing the whole-film HLS playlist AirPlay video already builds.
 
 ## Consequences
 
