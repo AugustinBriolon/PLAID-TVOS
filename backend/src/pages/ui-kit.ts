@@ -79,7 +79,12 @@ const styles = String.raw`
   --press-scale: 0.96;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  /* Camera/Safari QR preview sheets are narrower than the phone; clip any bleed. */
+  overflow-x: clip;
+  max-width: 100%;
+}
 body {
   background: var(--bg);
   color: var(--text);
@@ -87,6 +92,8 @@ body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   min-height: 100dvh;
+  overflow-x: clip;
+  max-width: 100%;
 }
 body:has(dialog[open]) { overflow: hidden; }
 button, input, select { font: inherit; color: inherit; }
@@ -150,8 +157,10 @@ a { color: inherit; }
 }
 .field input::placeholder { color: var(--text-3); }
 .field input:focus { border-color: rgb(255 255 255 / 0.4); background: rgb(255 255 255 / 0.07); outline: none; }
-.inline-form { display: flex; gap: 8px; align-items: end; }
-.inline-form .field { flex: 1; min-width: 0; }
+.inline-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+/* Grow on the cross-free axis only: a 12rem basis in a column form made the pair box ~192px tall. */
+.inline-form .field { flex: 1 1 auto; min-width: min(100%, 12rem); }
+.inline-form .btn { flex: none; }
 .form-stack { display: grid; gap: 14px; }
 .form-error { color: var(--danger); font-size: 14px; }
 
@@ -195,9 +204,10 @@ a { color: inherit; }
 .menu-item:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 
 /* Surfaces */
-.card { background: var(--panel); border-radius: var(--r-lg); padding: 20px; }
+.card { background: var(--panel); border-radius: var(--r-lg); padding: 20px; min-width: 0; }
 .card + .card, .stack > * + * { margin-top: 16px; }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; min-width: 0; }
+.card-head > div { min-width: 0; flex: 1 1 auto; }
 .card-head p { margin-top: 2px; }
 .list { position: relative; background: var(--panel); border-radius: var(--r-lg); overflow: hidden; }
 .row { display: flex; align-items: center; gap: 14px; padding: 14px 16px; min-height: 64px; }
@@ -217,7 +227,8 @@ a { color: inherit; }
 .badge-pro { background: rgb(229 9 20 / 0.16); color: #ff6b70; }
 .badge-ultra { background: rgb(245 197 24 / 0.14); color: var(--warn); }
 .badge-ok { background: rgb(70 211 105 / 0.14); color: var(--ok); }
-.meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px 20px; }
+/* min(100%, …) keeps auto-fit from forcing a column wider than the QR preview sheet. */
+.meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 16px 20px; }
 .meter-label { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-2); margin-bottom: 8px; }
 .meter-track { height: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.08); overflow: hidden; }
 .meter-fill { height: 100%; border-radius: 2px; background: var(--text); transform-origin: left; transition: scale 280ms var(--ease-out); }
@@ -256,8 +267,11 @@ dialog.sheet[open]::backdrop { background: rgb(0 0 0 / 0.6); }
 
 /* Toast */
 .toast {
-  position: fixed; inset: auto auto calc(24px + env(safe-area-inset-bottom)) 50%; margin: 0; border: 0; color: var(--text);
-  translate: -50% 0; max-width: calc(100% - 32px); overflow: visible;
+  position: fixed;
+  inset: auto max(16px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  margin: 0 auto; border: 0; color: var(--text);
+  width: max-content; max-width: calc(100% - 32px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  overflow: visible;
   display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px;
   background: #2c2c30; box-shadow: var(--shadow-pop); font-size: 14px; font-weight: 500;
   opacity: 0; transform: translateY(10px) scale(0.96); pointer-events: none;

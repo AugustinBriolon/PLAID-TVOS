@@ -21,6 +21,7 @@ const shell = (title: string, body: string) => `<!DOCTYPE html>
       --ease: cubic-bezier(0.2, 0, 0, 1);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-font-smoothing: antialiased; }
+    html { overflow-x: clip; max-width: 100%; }
     body {
       min-height: 100dvh;
       background:
@@ -28,9 +29,11 @@ const shell = (title: string, body: string) => `<!DOCTYPE html>
         var(--canvas);
       color: var(--text);
       font: 400 15px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
-      padding: 28px 18px 48px;
+      padding: 28px max(18px, env(safe-area-inset-right)) 48px max(18px, env(safe-area-inset-left));
+      overflow-x: clip;
+      max-width: 100%;
     }
-    .wrap { width: min(100%, 40rem); margin: 0 auto; }
+    .wrap { width: min(100%, 40rem); margin: 0 auto; min-width: 0; }
     .top {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       margin-bottom: 28px;
