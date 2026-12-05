@@ -1339,6 +1339,18 @@ test('cast diagnostics: signed in only, redacted again on the server, never anno
     assert.ok(!stored.includes('SECRET'), 'the server cuts URLs to their host');
     assert.match(stored, /https:\/\/real-debrid\.example\/…/);
     assert.ok(!stored.includes('\u0007'));
+
+    // A second account's cast: the admin can list one account's reports alone.
+    const other = await register('ben@example.com');
+    const request = '[http] outgoing request: GET /KEY123/playback/abc HTTP/1.1  Host: addon.example';
+    await call('/api/reports', { token: other.token, body: { kind: 'cast', message: 'Cast « Chambre »', lines: [request], platform: 'ios' } });
+    const all = (await call('/api/admin/reports?kind=cast', { token: await adminToken() })).data.reports;
+    assert.equal(all.length, 2);
+    const mine = (await call(`/api/admin/reports?kind=cast&account=${all[0].accountId}`, { token: await adminToken() })).data.reports;
+    assert.equal(mine.length, 1);
+    assert.equal(mine[0].message, 'Cast « Chambre »');
+    assert.ok(!mine[0].detail.lines.join('\n').includes('KEY123'), 'a request line keeps its method only');
+    assert.match(mine[0].detail.lines[0], /GET \/… HTTP\/1\.1/);
   } finally {
     globalThis.fetch = original;
     delete env.ALERT_WEBHOOK_URL;

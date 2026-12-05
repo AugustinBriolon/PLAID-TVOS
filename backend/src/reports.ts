@@ -81,8 +81,9 @@ export function reportMessage(kind: ReportKind, message: string, detail: Record<
   };
 }
 
-/** Cuts every URL to `scheme://host:port`, as the app already does: a source URL may embed a debrid key, and the
- * server does not trust a client to have redacted it. */
+/** Cuts every URL to `scheme://host:port` and every request line to its method, as the app already does: a source
+ * URL may embed a debrid key, libVLC logs `GET /<addon key>/…` for the film's server (builds up to 202612041737 sent
+ * those lines whole), and the server does not trust a client to have redacted either. */
 export function redactURLs(line: string): string {
   return line.replace(/[a-zA-Z][a-zA-Z0-9+.\-]*:\/\/[^\s"'<>]+/g, (raw) => {
     try {
@@ -92,7 +93,7 @@ export function redactURLs(line: string): string {
     } catch {
       return '<url>';
     }
-  });
+  }).replace(/\b(GET|HEAD|POST|PUT|OPTIONS) \/\S*/g, '$1 /…');
 }
 
 /** A cast diagnostic: kept in the reports table so the admin lists it, never announced in the chat. */
@@ -195,15 +196,17 @@ export async function submitReport(request: Request, env: Env, accountId: string
 }
 
 /** GET /api/admin/reports: the latest reports, the reply address only where one was asked for. */
-export async function listReports(env: Env, kind: string | null): Promise<Response> {
+export async function listReports(env: Env, kind: string | null, account: string | null = null): Promise<Response> {
   const filter = KINDS.find((k) => k === kind) ?? '';
+  // One account's reports: a tester's casts, opened from one of them, without showing an address in the list.
+  const sender = account ?? '';
   const rows = await env.DB.prepare(
     `SELECT r.id, r.kind, r.message, r.detail, r.status, r.at_ms, r.wants_reply, r.replied, r.account_id,
        CASE WHEN r.wants_reply = 1 THEN COALESCE(a.email, r.contact) END AS reply_to
      FROM reports r LEFT JOIN accounts a ON a.id = r.account_id
-     WHERE ? = '' OR r.kind = ?
+     WHERE (? = '' OR r.kind = ?) AND (? = '' OR r.account_id = ?)
      ORDER BY r.at_ms DESC LIMIT ${ADMIN_LIST_LIMIT}`
-  ).bind(filter, filter).all();
+  ).bind(filter, filter, sender, sender).all();
   return json({
     reports: (rows.results as any[]).map((r) => ({
       id: r.id, kind: r.kind, message: r.message, detail: JSON.parse(r.detail || '{}'), status: r.status,

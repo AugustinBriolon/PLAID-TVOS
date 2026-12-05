@@ -268,6 +268,7 @@ const body = `
         <label><input type="radio" name="report-kind" value="crash">Plantages</label>
         <label><input type="radio" name="report-kind" value="cast">Casts</label>
       </div>
+      <p class="faint" id="report-account-filter" hidden>Signalements d’un seul compte. <button class="btn" id="report-account-clear">Tout afficher</button></p>
       <p class="faint">Glissez une carte d’une colonne à l’autre.</p>
       <div class="board" id="reports"></div>
     </section>
@@ -518,7 +519,7 @@ function renderReport(r) {
       '<p class="faint">À cocher une fois votre e-mail parti : la carte ne peut pas passer en Résolu avant.</p></div>' : '') +
     '<dl class="kv">' + facts.map(function (f) { return '<dt>' + f[0] + '</dt><dd>' + esc(f[1]) + '</dd>'; }).join('') + '</dl>' +
     (reportLog(d) ? '<div><h3 class="title-md" style="margin-bottom:8px">' + reportLog(d).title + '</h3><div class="frames mono">' + esc(reportLog(d).text) + '</div></div>' : '') +
-    (r.accountId ? '<div><button class="btn" id="report-account">' + icon('user') + 'Voir le compte</button></div>' : '<p class="faint">Envoyé sans compte connecté.</p>');
+    (r.accountId ? '<div><button class="btn" id="report-account">' + icon('user') + 'Voir le compte</button> <button class="btn" id="report-account-only">Ses signalements</button></div>' : '<p class="faint">Envoyé sans compte connecté.</p>');
 }
 function openReport(id) {
   var report = (state.reports || []).filter(function (r) { return String(r.id) === String(id); })[0];
@@ -540,6 +541,11 @@ $('#report-body').addEventListener('change', function (e) {
   if (e.target.name === 'report-status') moveReport(r.id, e.target.value);
 });
 $('#report-body').addEventListener('click', function (e) {
+  if (e.target.closest('#report-account-only') && state.report) {
+    state.reportAccount = state.report.accountId;
+    closeDialog($('#report-dialog'));
+    return loadReports();
+  }
   if (!e.target.closest('#report-account') || !state.report) return;
   closeDialog($('#report-dialog'));
   openAccount(state.report.accountId);
@@ -563,7 +569,8 @@ function renderBoard(reports) {
 }
 function loadReports() {
   var kind = document.querySelector('input[name="report-kind"]:checked').value;
-  return admin('/api/admin/reports?kind=' + kind).then(function (res) {
+  $('#report-account-filter').hidden = !state.reportAccount;
+  return admin('/api/admin/reports?kind=' + kind + (state.reportAccount ? '&account=' + encodeURIComponent(state.reportAccount) : '')).then(function (res) {
     if (res.ok) renderBoard(res.data.reports);
   });
 }
@@ -575,6 +582,7 @@ function moveReport(id, status) {
   });
 }
 $('#report-kinds').addEventListener('change', loadReports);
+$('#report-account-clear').addEventListener('click', function () { state.reportAccount = null; loadReports(); });
 $('#reports').addEventListener('click', function (e) {
   var card = e.target.closest('.ticket');
   // The reply link and the call-stack toggle keep their own click.

@@ -405,7 +405,7 @@ export async function handleAdminApi(request: Request, env: Env, url: URL): Prom
   if (route === 'GET /api/admin/accounts') return listAccounts(env, url.searchParams.get('q') || '');
   if (route === 'GET /api/admin/account') return accountDetail(env, url.searchParams.get('id'));
   if (route === 'GET /api/admin/downloads') return handleDownloadAllowlist(env, route, {});
-  if (route === 'GET /api/admin/reports') return listReports(env, url.searchParams.get('kind'));
+  if (route === 'GET /api/admin/reports') return listReports(env, url.searchParams.get('kind'), url.searchParams.get('account'));
   if (route === 'GET /api/admin/metrics') return metrics(env, Math.min(365, Math.max(1, Number(url.searchParams.get('days')) || 30)));
 
   const body = request.method === 'POST' ? ((await request.json().catch(() => ({}))) as any) : {};
