@@ -78,6 +78,8 @@ enum AirPlayVideoDebug {
             guard let cast else { return }
             log("cast \(cast.state) time \(String(format: "%.1f", cast.filmTime)) | \(cast.summary) | \(cast.failure?.summary ?? "-")")
         }
+        // The report this cast would send, printed at the end.
+        CastDiagnostics.shared.beginSession()
         cast.start(at: start, audioTrack: nil)
         try? await Task.sleep(for: .seconds(8))
         log("cast SEEK 120"); cast.seek(to: 120, audioTrack: nil)
@@ -87,6 +89,7 @@ enum AirPlayVideoDebug {
         log("cast PLAY"); cast.play()
         try? await Task.sleep(for: .seconds(3))
         log("cast STOP"); cast.stop()
+        for line in CastDiagnostics.shared.endSession() { log("REPORT \(line)") }
         self.cast = nil
     }
 

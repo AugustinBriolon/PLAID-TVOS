@@ -77,6 +77,11 @@ def serve(conn):
                 try:
                     text = urllib.request.urlopen(local(m["contentId"]), timeout=5).read().decode()
                     dur = sum(float(l[8:].rstrip(",")) for l in text.splitlines() if l.startswith("#EXTINF:"))
+                    # As a TV's player does next: the header and the first segments, under its own name.
+                    base = local(m["contentId"]).rsplit("/", 1)[0]
+                    for name in ["init.mp4"] + [l for l in text.splitlines() if l.endswith(".m4s")][:2]:
+                        req = urllib.request.Request(base + "/" + name, headers={"User-Agent": "fake-cast-receiver/1"})
+                        log("FETCH", name, len(urllib.request.urlopen(req, timeout=30).read()), "bytes")
                     log("PLAYLIST fetched: VOD", "#EXT-X-PLAYLIST-TYPE:VOD" in text, "ENDLIST", "#EXT-X-ENDLIST" in text, "duration", round(dur, 2))
                 except Exception as e:
                     log("PLAYLIST fetch failed", e); dur = None
