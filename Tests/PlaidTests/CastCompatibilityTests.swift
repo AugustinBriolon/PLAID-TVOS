@@ -89,6 +89,13 @@ struct CastDeviceProfileTests {
                 == "1080p H.264 · compatible · sans son (TrueHD)")
     }
 
+    @Test func theLimitsReadAsASentence() {
+        var old = CastDeviceProfile.forModel("Chromecast")
+        old.learn(refused: uhdHEVC)
+        #expect(old.limits == "jusqu'au 1080p, en H.264", "what it surely plays, not a guess")
+        #expect(CastDeviceProfile.forModel("Google Nest Hub").limits == "jusqu'au 720p, en H.264 ou VP9")
+    }
+
     @Test func aSourceIsReadFromItsName() {
         let release = ReleaseInfo(name: "Torrentio\n4k", details: "Film.2024.2160p.WEB-DL.DDP5.1.HEVC-GRP")
         #expect(CastMedia(release: release) == CastMedia(codec: .hevc, height: 2160))

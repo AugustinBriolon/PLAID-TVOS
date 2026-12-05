@@ -17,10 +17,12 @@ struct MobileCastSheet: View {
     @State private var refusal: Refusal?
     @State private var lookingUp: VLCRendererItem?
 
-    private struct Refusal {
+    struct Refusal: Identifiable {
         let device: VLCRendererItem
         let name: String
+        let limits: String
         let alternative: StreamItem?
+        var id: ObjectIdentifier { ObjectIdentifier(device) }
     }
 
     var body: some View {
@@ -70,6 +72,14 @@ struct MobileCastSheet: View {
                 isSearching = false
             }
         }
+        // A modal, the same on every iOS: a confirmation dialog is an action sheet on iOS 18 and an arrow popover
+        // from iOS 26.
+        .sheet(item: $refusal) { refusal in
+            CastRefusalSheet(name: refusal.name, limits: refusal.limits, format: media?.label ?? "", alternative: refusal.alternative, onSwitch: { alternative in
+                controller.switchSource(to: alternative, thenCastTo: refusal.device)
+                dismiss()
+            }, onTry: { send(refusal.device) })
+        }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -96,26 +106,9 @@ struct MobileCastSheet: View {
             Task {
                 let alternative = await controller.compatibleSource(for: chromecasts.profile(for: device))
                 lookingUp = nil
-                refusal = Refusal(device: device, name: chromecasts.label(for: device), alternative: alternative)
+                refusal = Refusal(device: device, name: chromecasts.label(for: device),
+                                  limits: chromecasts.profile(for: device).limits, alternative: alternative)
             }
-        }
-        // On the row: the question points at the TV it is about.
-        .confirmationDialog(refusal.map { "« \($0.name) » ne lit pas \(media?.label ?? "cette source")" } ?? "",
-                            isPresented: Binding(get: { refusal?.device === device }, set: { if !$0 { refusal = nil } }),
-                            titleVisibility: .visible, presenting: refusal) { refusal in
-            if let alternative = refusal.alternative {
-                let format = CastMedia(release: alternative.release).label
-                Button(format.isEmpty ? "Passer à une source compatible" : "Passer en \(format) et envoyer") {
-                    controller.switchSource(to: alternative, thenCastTo: refusal.device)
-                    dismiss()
-                }
-            }
-            Button("Essayer quand même") { send(refusal.device) }
-            Button("Annuler", role: .cancel) {}
-        } message: { refusal in
-            Text(refusal.alternative == nil
-                 ? "Aucune autre source de ce film ne passe sûrement sur cette TV."
-                 : "Une autre source du même film passe sur cette TV, au même moment du film.")
         }
     }
 
@@ -203,5 +196,113 @@ extension CastVerdict {
         case .mayPlay: Theme.Palette.rating
         case .cannot: Theme.Palette.danger
         }
+    }
+}
+
+/// Asked before sending to a TV that cannot show the source playing: what it cannot show, what it can, and the
+/// way out. The source switch comes first when there is one; nothing is disabled.
+struct CastRefusalSheet: View {
+    let name: String
+    let limits: String
+    let format: String
+    let alternative: StreamItem?
+    let onSwitch: (StreamItem) -> Void
+    let onTry: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var textHeight: CGFloat = 220
+    @State private var actionsHeight: CGFloat = 140
+
+    var body: some View {
+        // The words scroll once they outgrow the screen (largest text sizes); the actions stay in reach below.
+        // Each part is measured at its natural height, so the detent never feeds back into what it measures.
+        ScrollView {
+            message
+                .padding([.horizontal, .top], Theme.Spacing.l)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { if abs($0 - textHeight) > 1 { textHeight = $0 } }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom) {
+            actions
+                .padding(Theme.Spacing.l)
+                .background(Theme.Palette.canvas)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { if abs($0 - actionsHeight) > 1 { actionsHeight = $0 } }
+        }
+        .presentationDetents([.height(textHeight + actionsHeight + Theme.Spacing.s), .large])
+        .presentationDragIndicator(.visible)
+        // Opaque: over the moving picture a see-through sheet left the words hard to read.
+        .presentationBackground(Theme.Palette.canvas)
+    }
+
+    private var message: some View {
+        VStack(spacing: Theme.Spacing.s) {
+            Image(systemName: "tv.slash")
+                .font(.largeTitle)
+                .foregroundStyle(Theme.Palette.danger)
+                .accessibilityHidden(true)
+            Text("« \(name) » ne peut pas lire cette source")
+                .font(.title3.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            Text(explanation)
+                .font(.subheadline)
+                .foregroundStyle(Theme.Palette.textSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var actions: some View {
+        VStack(spacing: Theme.Spacing.s) {
+            if let alternative {
+                let target = CastMedia(release: alternative.release).label
+                Button {
+                    dismiss()
+                    onSwitch(alternative)
+                } label: {
+                    Text(target.isEmpty ? "Passer à une source compatible" : "Passer en \(target) et envoyer")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.Palette.textPrimary)
+                .foregroundStyle(Theme.Palette.canvas)
+            }
+            Button {
+                dismiss()
+                onTry()
+            } label: {
+                Text("Essayer quand même").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            Button("Annuler", role: .cancel) { dismiss() }
+                .foregroundStyle(Theme.Palette.textSecondary)
+        }
+        .controlSize(.large)
+    }
+
+    private var explanation: String {
+        let source = format.isEmpty ? "Cette source" : "Cette source est en \(format)"
+        let way = alternative == nil ? " Aucune autre source de ce film ne passe sûrement sur cette TV." : " Une autre source du même film passe, au même moment du film."
+        return "\(source) ; cette TV lit à coup sûr \(limits).\(way)"
+    }
+}
+
+extension View {
+    /// Debug builds only: `PLAID_DEBUG_CAST_REFUSAL=switch|none` shows the question asked before sending to a TV that
+    /// cannot show the source, over a black screen, with or without a source to switch to.
+    @ViewBuilder
+    func debugCastRefusal() -> some View {
+        #if DEBUG
+        if let kind = ProcessInfo.processInfo.environment["PLAID_DEBUG_CAST_REFUSAL"] {
+            Color.black.ignoresSafeArea().sheet(isPresented: .constant(true)) {
+                CastRefusalSheet(name: "Chambre", limits: "jusqu'au 1080p, en H.264", format: "4K HEVC",
+                                 alternative: kind == "switch" ? StreamItem(name: "X\n1080p", description: "Film.2024.1080p.x264", url: "https://example.invalid/1") : nil,
+                                 onSwitch: { _ in }, onTry: {})
+            }
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
     }
 }

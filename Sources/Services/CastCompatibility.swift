@@ -200,6 +200,13 @@ public struct CastDeviceProfile: Codable, Equatable, Sendable {
         return (text, verdict)
     }
 
+    /// What it surely plays, in words: « jusqu'au 1080p, en H.264 ». The most it may play is a guess: never said.
+    public var limits: String {
+        let size = sure.maxHeight >= 2160 ? "4K" : "\(sure.maxHeight)p"
+        let order: [CastVideoCodec] = [.h264, .hevc, .vp9, .av1]
+        return "jusqu'au \(size), en \(order.filter(sure.codecs.contains).map(\.label).joined(separator: " ou "))"
+    }
+
     /// The best-ranked source this device surely plays, other than the one playing; nil when none does.
     public func compatibleSource(in ranked: [(stream: StreamItem, release: ReleaseInfo)], excluding id: String?) -> StreamItem? {
         ranked.first { $0.stream.isPlayable && $0.stream.id != id && verdict(CastMedia(release: $0.release)) == .plays }?.stream

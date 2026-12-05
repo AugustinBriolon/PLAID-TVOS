@@ -188,8 +188,11 @@ Accepted.
     the phone keeps by the device's announced id (`CastDeviceMemory`, app defaults, no account data).
   - « Lire sur » checks the film playing (libVLC's tracks, else the source's name) against each TV before sending:
     a line per TV, with an icon as well as a color (compatible, selon le modèle, ne lit pas). Touching a TV that
-    cannot show it asks first, on that TV's row: switch to the best-ranked source of the same film it surely plays,
-    at the same second, then send (`PlayerController.switchSource`); try anyway; or cancel. Nothing is disabled.
+    cannot show it asks first, in a modal sheet (`CastRefusalSheet`): what the source is, what that TV surely plays,
+    then switch to the best-ranked source of the same film it surely plays, at the same second, and send
+    (`PlayerController.switchSource`); try anyway; or cancel. Nothing is disabled. Not a confirmation dialog: it is
+    an action sheet on iOS 18 and an arrow popover from iOS 26 (owner: no arrow). The sheet is opaque (over the
+    moving picture), sized to its words, and at the largest text sizes its words scroll while the actions stay.
   - The iPhone source list filters on quality, sound (Atmos, 5.1 et plus, stéréo), French, and « Pour [TV] » among
     the TVs cast to before (no network discovery there, so no local-network prompt): sources that TV cannot show
     fold under « N sources que [TV] ne lit pas · Tout afficher ». The Apple TV keeps its quick filters.
