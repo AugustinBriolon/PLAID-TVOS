@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>cast proof</title>
+<video id="v" muted width="480" controls></video><pre id="log"></pre>
+<script src="https://cdn.jsdelivr.net/npm/shaka-player@4.12.5/dist/shaka-player.compiled.debug.js"></script>
+<script>
+const log = (...a) => { document.getElementById('log').textContent += a.join(' ') + '\n'; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const url = new URLSearchParams(location.search).get('u');
+  const v = document.getElementById('v');
+  const p = new shaka.Player(); await p.attach(v);
+  p.addEventListener('error', e => log('ERROR event', e.detail.code, e.detail.category, JSON.stringify(e.detail.data).slice(0, 300)));
+  try {
+    await p.load(url, 0, 'application/x-mpegurl');
+    log('LOADED shaka', shaka.Player.version, 'isLive', p.isLive(), 'duration', v.duration, 'seekRange', JSON.stringify(p.seekRange()));
+    log('tracks', JSON.stringify(p.getVariantTracks().map(t => ({v: t.videoCodec, a: t.audioCodec, ch: t.channelsCount, w: t.width, h: t.height}))));
+    v.play().catch(e => log('play() rejected', e.message));
+    await wait(4000); log('after 4 s: currentTime', v.currentTime.toFixed(2), 'paused', v.paused, 'readyState', v.readyState, 'decoded frames', v.getVideoPlaybackQuality().totalVideoFrames);
+    v.currentTime = 120; await wait(5000);
+    log('after seek to 120: currentTime', v.currentTime.toFixed(2), 'readyState', v.readyState, 'decoded frames', v.getVideoPlaybackQuality().totalVideoFrames);
+    log('DONE');
+  } catch (e) { log('LOAD FAILED code', e.code, 'category', e.category, JSON.stringify(e.data).slice(0, 300)); log('DONE'); }
+})();
+</script>

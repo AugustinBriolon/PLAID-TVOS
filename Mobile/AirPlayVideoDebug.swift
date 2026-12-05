@@ -37,6 +37,11 @@ enum AirPlayVideoDebug {
                     if playsVLC { warm.stop() }
                     log("warm-up done, route \(AVAudioSession.sharedInstance().currentRoute.outputs.map { "\($0.portType.rawValue)" }.joined())")
                 }
+                // `PLAID_DEBUG_CAST_HOST=192.168.1.20`: sends the film to that Chromecast as a whole-film stream
+                // (`ChromecastPlayback`), jumps to 120 s, pauses, resumes and stops, printing what the TV answers.
+                if let host = ProcessInfo.processInfo.environment["PLAID_DEBUG_CAST_HOST"] {
+                    return await runCast(of: source, to: host, at: start)
+                }
                 let plan = await MatroskaIndexLoader.plan(for: source)
                 log("plan: \(plan.map { "\($0.segments.count) segments" } ?? "none")")
                 let session = try await AirPlayVideoSession.start(source: source, at: start,
@@ -62,6 +67,27 @@ enum AirPlayVideoDebug {
                 log("failed: \(error)")
             }
         }
+    }
+
+    private static var cast: ChromecastPlayback?
+
+    private static func runCast(of source: URL, to host: String, at start: Double) async {
+        let cast = ChromecastPlayback(source: source, host: host, title: "Plaid debug cast", artwork: nil)
+        self.cast = cast
+        cast.onChange = { [weak cast] in
+            guard let cast else { return }
+            log("cast \(cast.state) time \(String(format: "%.1f", cast.filmTime)) | \(cast.summary) | \(cast.failure?.summary ?? "-")")
+        }
+        cast.start(at: start, audioTrack: nil)
+        try? await Task.sleep(for: .seconds(8))
+        log("cast SEEK 120"); cast.seek(to: 120, audioTrack: nil)
+        try? await Task.sleep(for: .seconds(4))
+        log("cast PAUSE"); cast.pause()
+        try? await Task.sleep(for: .seconds(3))
+        log("cast PLAY"); cast.play()
+        try? await Task.sleep(for: .seconds(3))
+        log("cast STOP"); cast.stop()
+        self.cast = nil
     }
 
     private static func present(_ player: AVPlayer) {
