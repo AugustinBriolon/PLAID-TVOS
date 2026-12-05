@@ -41,6 +41,7 @@ final class AirPlayVideoConverter: @unchecked Sendable {
     private let run: Int
     private let pipe: URL
     private var player: VLCMediaPlayer?
+    private var endObserver: NSObjectProtocol?
 
     /// - Parameter run: the store's name for this conversion; what a replaced one still writes is dropped.
     init(store: AirPlayVideoStore, run: Int) {
@@ -76,6 +77,13 @@ final class AirPlayVideoConverter: @unchecked Sendable {
         if let audioTrack = job.audioTrack { media.addOption(":audio-track-id=\(audioTrack)") }
         let player = VLCMediaPlayer(library: Self.library)
         player.media = media
+        // At the film's end libVLC keeps the pipe open until it is stopped: the reading thread would never see the end
+        // and the film's last segment never reached the TV (a 404, and an error instead of « finished »).
+        endObserver = NotificationCenter.default.addObserver(forName: NSNotification.Name("VLCMediaPlayerStateChanged"),
+                                                             object: player, queue: .main) { [weak self] _ in
+            guard let self, let player = self.player, player.state == .ended || player.state == .error else { return }
+            self.stop()
+        }
         player.play()
         self.player = player
     }
@@ -83,6 +91,8 @@ final class AirPlayVideoConverter: @unchecked Sendable {
     /// Ends the conversion and frees the pipe. libVLC's stop waits for its threads: never on the main thread.
     /// The store must have replaced or cancelled this run first, or libVLC blocks on a pipe nobody reads.
     func stop() {
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
         let player = player
         self.player = nil
         DispatchQueue.global(qos: .utility).async { player?.stop() }

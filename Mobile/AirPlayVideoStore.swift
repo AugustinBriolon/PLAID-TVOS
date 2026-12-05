@@ -126,7 +126,7 @@ final class AirPlayVideoStore: @unchecked Sendable {
             return wait(until: { hasHeader }) ? .file(file(name), contentType: "video/mp4") : nil
         }
         guard name.hasPrefix("segment"), name.hasSuffix(".m4s"), let index = Int(name.dropFirst(7).dropLast(4)) else { return nil }
-        guard plan != nil else {
+        if plan == nil {
             let expired = state.withLock {
                 defer { state.broadcast() }
                 return window.requested(index)
@@ -134,6 +134,8 @@ final class AirPlayVideoStore: @unchecked Sendable {
             expired.forEach { try? FileManager.default.removeItem(at: file(HLSPlaylist.segmentName($0))) }
             return .file(file(name), contentType: "video/iso.segment")
         }
+        // A name past the film's end is a 404, never a conversion: the plan has no such segment to start from.
+        guard let plan, plan.segments.indices.contains(index) else { return nil }
         return plannedSegment(index) ? .file(file(name), contentType: "video/iso.segment") : nil
     }
 
