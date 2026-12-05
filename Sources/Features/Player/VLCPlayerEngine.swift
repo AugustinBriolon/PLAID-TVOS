@@ -202,6 +202,8 @@ final class VLCPlayerEngine: NSObject {
 
     /// The Chromecast the picture goes to; nil while it plays on this screen.
     private(set) var castName: String?
+    /// Why the film came back from a TV, for the viewer; nil when nothing needs saying.
+    private(set) var castNotice: String?
     #if os(iOS)
     /// The device itself: two TVs of the same model share a name.
     @ObservationIgnored private(set) var castRenderer: VLCRendererItem?
@@ -272,6 +274,7 @@ final class VLCPlayerEngine: NSObject {
     /// instead: it remuxes the file and converts the sound as it streams, which a TV shows as a live programme.
     func cast(to renderer: VLCRendererItem?) {
         guard let url = currentURL else { return }
+        castNotice = nil
         let resume = currentTime
         let reason = renderer == nil ? "back on this device (picked in « Lire sur »)" : "switched to another device"
         let wasOnStream = remote != nil
@@ -320,6 +323,15 @@ final class VLCPlayerEngine: NSObject {
         guard let url = currentURL else { return }
         let resume = currentTime
         guard !cast.hasPlayed else {
+            endRemoteVideo(reason)
+            castRenderer = nil
+            castName = nil
+            return open(url, startAt: resume)
+        }
+        // libVLC would convert any other picture with an encoder the phone lacks: the TV would play the sound alone.
+        if let video = videoFormat, !CastCompatibility.libVLCCastKeepsPicture(videoCodec: video.codec) {
+            CastDiagnostics.shared.note("whole-film stream refused (\(reason)): \(video.codec) cannot go through libVLC either, back on this device")
+            castNotice = CastCompatibility.pictureRefusedNotice(device: castName ?? "La TV", videoCodec: video.codec, height: video.height)
             endRemoteVideo(reason)
             castRenderer = nil
             castName = nil
@@ -434,7 +446,33 @@ final class VLCPlayerEngine: NSObject {
         playback.start(at: currentTime, audioTrack: remoteAudioTrack)
     }
 
-    private var remoteAudioTrack: Int32? { selectedAudioID >= 0 ? selectedAudioID : nil }
+    /// The chosen sound track, unless the phone cannot convert it for a TV (TrueHD): then another one.
+    private var remoteAudioTrack: Int32? {
+        let chosen = selectedAudioID >= 0 ? selectedAudioID : nil
+        let track = CastCompatibility.audioTrack(chosen: chosen, among: audioFormats)
+        if track != chosen { CastDiagnostics.shared.note("sound track \(chosen.map(String.init) ?? "default") cannot be converted: track \(track.map(String.init) ?? "default") goes") }
+        return track
+    }
+
+    private var audioFormats: [CastCompatibility.AudioTrack] {
+        trackInformation.compactMap { track in
+            guard track[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeAudio,
+                  let id = (track[VLCMediaTracksInformationId] as? NSNumber)?.int32Value else { return nil }
+            return .init(id: id, codec: Self.codec(of: track), language: track[VLCMediaTracksInformationLanguage] as? String)
+        }
+    }
+
+    /// The film's picture: libVLC's codec and height.
+    private var videoFormat: (codec: String, height: Int?)? {
+        trackInformation.first { $0[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeVideo }
+            .map { (Self.codec(of: $0), ($0[VLCMediaTracksInformationVideoHeight] as? NSNumber)?.intValue) }
+    }
+
+    private var trackInformation: [[String: Any]] { player.media?.tracksInformation as? [[String: Any]] ?? [] }
+
+    private static func codec(of track: [String: Any]) -> String {
+        CastDiagnostics.fourCC((track[VLCMediaTracksInformationCodec] as? NSNumber)?.uint32Value ?? 0)
+    }
 
     private func leaveAirPlayVideo(_ reason: String) {
         guard remote != nil, let url = currentURL else { return }

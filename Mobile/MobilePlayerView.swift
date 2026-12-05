@@ -111,7 +111,11 @@ struct MobilePlayerView: View {
             controller?.engine.airPlayVideoTarget = AppPreferences.shared.airPlayVideo ? name : nil
         }
         .onChange(of: Int((controller?.engine.currentTime ?? 0) / 5)) { nowPlaying?.update() }
+        // A Chromecast reads the film from this iPhone: locked, the phone stops serving it and the TV stalls
+        // (a tester's TV lost the film 90 s after the phone went to sleep). Same for a film watched here.
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
             nowPlaying?.end()
             nowPlaying = nil
             externalDisplay.video = nil
@@ -127,11 +131,28 @@ struct MobilePlayerView: View {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
             let airPlayScreen = controller.engine.isOnAirPlayVideo ? externalDisplay.soundName : nil
-            if let castName = controller.engine.castName ?? externalDisplay.screenName ?? airPlayScreen {
-                Label("Lecture sur \(castName)", systemImage: "tv")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(Theme.Palette.textSecondary)
+            if let notice = controller.engine.castNotice, !controller.engine.isCasting {
+                Label(notice, systemImage: "exclamationmark.tv")
+                    .font(.callout)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .padding(Theme.Spacing.m)
+                    .background(.black.opacity(0.6), in: .rect(cornerRadius: Theme.Radius.card))
+                    .padding(.top, 120)
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .frame(maxHeight: .infinity, alignment: .top)
                     .allowsHitTesting(false)
+            } else if let castName = controller.engine.castName ?? externalDisplay.screenName ?? airPlayScreen {
+                VStack(spacing: Theme.Spacing.xs) {
+                    Label("Lecture sur \(castName)", systemImage: "tv")
+                        .font(.title3.weight(.semibold))
+                    if controller.engine.isCasting {
+                        Text("Gardez Plaid ouvert : l'iPhone envoie le film à la TV.")
+                            .font(.caption)
+                    }
+                }
+                .foregroundStyle(Theme.Palette.textSecondary)
+                .allowsHitTesting(false)
             } else if let soundName = externalDisplay.soundName, !externalDisplay.isMirrored {
                 // AirPlay from a libVLC player carries the sound only: say where the picture comes from.
                 VStack(spacing: Theme.Spacing.xs) {
