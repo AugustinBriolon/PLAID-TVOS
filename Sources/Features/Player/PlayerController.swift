@@ -180,6 +180,8 @@ final class PlayerController {
         appliedSelection = nil
         lastSavedAt = position ?? 0
         savedAsFinished = false
+        engine.mediaTitle = [session.item.name, session.subtitle].compactMap { $0 }.joined(separator: " · ")
+        engine.mediaArtworkURL = session.item.posterURL
         engine.open(url, startAt: position, options: candidate.behaviorHints?.proxyHeaders?.playerOptions ?? [])
     }
 

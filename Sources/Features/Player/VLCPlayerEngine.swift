@@ -386,6 +386,10 @@ final class VLCPlayerEngine: NSObject {
     }
     #endif
 
+    /// What a Chromecast shows while it plays; without it, the end of the source URL, an unreadable id.
+    @ObservationIgnored var mediaTitle: String?
+    @ObservationIgnored var mediaArtworkURL: URL?
+
     /// `options`: per-media libVLC options the source needs, such as the headers its server asks for.
     func open(_ url: URL, startAt seconds: Double?, options: [String] = []) {
         #if os(iOS)
@@ -398,6 +402,8 @@ final class VLCPlayerEngine: NSObject {
         let media = VLCMedia(url: url)
         media.addOption(":network-caching=\(Self.effectiveNetworkCaching)")
         for option in options { media.addOption(option) }
+        if let mediaTitle { media.metaData.title = mediaTitle }
+        media.metaData.artworkURL = mediaArtworkURL
         #if DEBUG
         // `PLAID_DEBUG_MEDIA_OPTIONS=":a,:b"`: extra libVLC options, to compare settings on the same film.
         for option in (ProcessInfo.processInfo.environment["PLAID_DEBUG_MEDIA_OPTIONS"] ?? "").split(separator: ",") {
