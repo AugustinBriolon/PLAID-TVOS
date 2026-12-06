@@ -5,6 +5,10 @@ notes, after the demo-account paragraph, and check the App Privacy answers are p
 (`docs/release/app-privacy.json`: Other Diagnostic Data). The same text is already in the TestFlight beta review
 notes since 2026-11-29.
 
+Before every submission, walk the demo account path (guideline 2.1): `PLAID_REVIEW_PASSWORD=… node scripts/check-review-account.mjs`
+checks the demo extension, its four films, the sign-in and what the account holds, then signs out again; `npm test` in
+`backend/` covers the same walkthrough offline.
+
 Why (App Review gate, `.claude/CLAUDE.md`): builds from 202611282355 send each cast's diagnostic to the server
 without anything on screen saying so (ADR 0060). Guideline 2.3.1 asks for such a feature to be described to the
 reviewer, and 5.1.1 for the data to be declared.

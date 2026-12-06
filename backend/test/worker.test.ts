@@ -848,6 +848,29 @@ test('demo extension serves Creative Commons films and nothing else', async () =
   assert.deepEqual(other.data.streams, []);
 });
 
+test("App Review walkthrough: the review account signs in, has Plaid Démo, and the demo film plays from open sources", async () => {
+  // What the review notes ask a reviewer to do: sign in, find the demo extension, play Big Buck Bunny.
+  const demo = 'https://plaid-tv.pages.dev/demo/manifest.json';
+  const review = await register('review@plaid-tv.app', 'review-password');
+  assert.equal((await call('/api/account/addons', { token: review.token, body: { manifestUrl: demo } })).status, 200);
+
+  // A later sign-in with the same credentials (the reviewer's) reaches the same account.
+  const again = await call('/api/auth/login', { body: { email: 'review@plaid-tv.app', password: 'review-password', clientKind: 'browser' } });
+  assert.equal(again.status, 200);
+  const account = await call('/api/account', { token: again.data.token });
+  assert.equal(account.data.email, 'review@plaid-tv.app');
+  assert.ok(account.data.addons.some((url: string) => url.startsWith('https://plaid-tv.pages.dev/demo')), 'Plaid Démo is on the account');
+  assert.ok(account.data.downloadAllowlist.includes('https://plaid-tv.pages.dev/demo'), 'its films can be downloaded');
+
+  // The extension the account points at answers, for each of the four films named in the notes.
+  assert.equal((await call('/demo/manifest.json')).data.name, 'Plaid Démo');
+  for (const id of ['tt1254207', 'tt1727587', 'tt2285752', 'tt0807840']) {
+    const { data } = await call(`/demo/stream/movie/${id}.json`);
+    assert.equal(data.streams.length, 1, id);
+    assert.match(data.streams[0].url, /^https:\/\/(archive\.org|download\.blender\.org)\//, id);
+  }
+});
+
 test('privacy policy names the third parties the app talks to', async () => {
   const html = await (await worker.fetch(new Request('https://plaid.test/privacy/'), env)).text();
   for (const name of ['TMDB', 'Extensions que vous configurez', 'YouTube', 'Apple', 'Stripe']) assert.match(html, new RegExp(name));
