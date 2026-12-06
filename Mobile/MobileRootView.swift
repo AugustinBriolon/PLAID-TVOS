@@ -55,6 +55,13 @@ struct MobileRootView: View {
             // `PLAID_DEBUG_CALENDAR`: skip the sign-in page, so the calendar can be reached on a fresh simulator.
             if ProcessInfo.processInfo.environment["PLAID_DEBUG_CALENDAR"] != nil { auth.dismissWelcome() }
             AirPlayVideoDebug.runIfAsked()
+            // `PLAID_DEBUG_PLAY_EPISODES` (`PLAID_DEBUG_START_AT`): the test series, like `-plaidDebugPlayEpisodes`.
+            if let link = ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAY_EPISODES"] {
+                auth.dismissWelcome()
+                let startAt = Double(ProcessInfo.processInfo.environment["PLAID_DEBUG_START_AT"] ?? "") ?? 0
+                Task { await playback.playTestSeries(link: link, startAt: startAt) }
+                return
+            }
             // A bare link played at launch (`PLAID_DEBUG_PLAY_URL`), like `-plaidDebugPlayURL` on the Apple TV.
             guard var link = ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAY_URL"] else { return }
             // `documents:name.mp4`: a file copied into the app's Documents folder (`devicectl device copy to`).

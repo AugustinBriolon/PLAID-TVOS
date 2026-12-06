@@ -121,6 +121,25 @@ final class PlaybackCoordinator {
         )
     }
 
+    #if DEBUG
+    /// The link every episode of the test series plays: lookups answer with it instead of asking the extensions.
+    @ObservationIgnored private var testSeriesLink: String?
+
+    /// A three-episode test series on one link, the third not aired yet, to check « Épisode suivant » without an
+    /// extension (Debug builds only). Never written to the library: it plays under `testLinkItemID`.
+    func playTestSeries(link: String, startAt: Double) async {
+        testSeriesLink = link
+        let item = MediaItem(id: Self.testLinkItemID, name: "Série de test", type: .series)
+        let episodes = [
+            VideoItem(id: "test:1:1", name: "Le début", season: 1, number: 1, released: "2020-01-01"),
+            VideoItem(id: "test:1:2", name: "La suite", season: 1, number: 2, released: "2020-01-08"),
+            VideoItem(id: "test:1:3", name: "À venir", season: 1, number: 3, released: "2999-01-01"),
+        ]
+        await play(item: item, video: episodes[0], episodes: episodes, preferred: StreamItem(name: "Test", url: link),
+                   startAt: startAt > 0 ? startAt : nil)
+    }
+    #endif
+
     /// Plays what another screen handed over: its source, its second, its audio and subtitles.
     func play(_ cast: CastRequest) async {
         let videoID = cast.video?.id ?? cast.item.id
@@ -136,6 +155,9 @@ final class PlaybackCoordinator {
     /// The playable streams of a title or episode, best first.
     /// `bingeGroup`: the release group of the episode just watched, when looking up the next one.
     private func lookUpCandidates(type: MediaType, videoID: String, bingeGroup: String? = nil) async -> [StreamItem] {
+        #if DEBUG
+        if let link = testSeriesLink { return [StreamItem(name: "Test", url: link)] }
+        #endif
         let lookup = await service.lookUpStreams(type: type, id: videoID, extensionBaseURLs: extensions.activeURLs)
         lastLookup = lookup
         lastLookupVideoID = videoID

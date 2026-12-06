@@ -189,6 +189,11 @@ struct RootView: View {
                 }
                 Task { await playback.play(item: item, preferred: StreamItem(name: "Test", url: link, behaviorHints: hints)) }
             }
+            // `-plaidDebugPlayEpisodes <url>` (`-plaidDebugStartAt <seconds>`): the test series of `playTestSeries`.
+            if let link = UserDefaults.standard.string(forKey: "plaidDebugPlayEpisodes") {
+                auth.dismissWelcome()
+                Task { await playback.playTestSeries(link: link, startAt: UserDefaults.standard.double(forKey: "plaidDebugStartAt")) }
+            }
             if let spec = UserDefaults.standard.string(forKey: "plaidDebugPlay") {
                 let parts = spec.split(separator: ":", maxSplits: 1).map(String.init)
                 if parts.count == 2, let type = MediaType(rawValue: parts[0]) {
