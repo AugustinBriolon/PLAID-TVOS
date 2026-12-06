@@ -50,3 +50,9 @@ on the tvOS simulator with a local test file and timestamped focus traces:
 - Measured on the tvOS simulator with remote events: down lands on « Épisode suivant » 8/8, down after a scrub 8/8,
   restart then undo 4/4, next episode then none for an unaired one, credits card autoplay and « Regarder le générique ».
   Not yet run on a physical Apple TV.
+
+## Amendment 2026-12-06: button order
+
+The Apple TV row now reads « Recommencer » on the left and « Épisode suivant » on the right, as on the iPhone. Down from
+the picture still lands on « Épisode suivant » (`firstControl`), so the safe button keeps the focus whatever its place;
+`PlayerButtonsTests` reaches « Recommencer » with a left swipe and measured 8/8, 8/8, 4/4, 1/1 and 1/1 after the swap.

@@ -55,7 +55,7 @@ final class PlayerButtonsTests: XCTestCase {
         for _ in 0..<4 {
             remote.press(.down)
             guard waitForFocus({ $0.hasPrefix("Épisode suivant") }) else { log("restart", "no buttons"); continue }
-            for _ in 0..<4 where focusedLabel() != "Recommencer" { remote.press(.right) }
+            for _ in 0..<4 where focusedLabel() != "Recommencer" { remote.press(.left) }
             remote.press(.select)
             guard waitForFocus({ $0.hasPrefix("Revenir à") }) else { log("restart", "focus on \(focusedLabel())"); continue }
             remote.press(.select)

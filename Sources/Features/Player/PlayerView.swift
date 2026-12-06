@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Full-screen player: libVLC video surface with a 10-foot transport overlay.
 /// Remote: click = play/pause (or confirm a scrub), left/right = scrub preview (accelerates),
-/// circle on the clickpad ring = fast scrub, down = Épisode suivant / Audio / Sous-titres / Recommencer,
+/// circle on the clickpad ring = fast scrub, down = the controls (Recommencer, Audio, Sous-titres, Épisode suivant),
 /// Menu = cancel scrub, keep the restart, watch the credits, hide controls, close.
 /// After any of these buttons acts, the focus leaves it: a second click meant as « pause » repeated the action.
 struct PlayerView: View {
@@ -453,14 +453,11 @@ struct PlayerView: View {
                     .foregroundStyle(Theme.Palette.textSecondary)
             }
             HStack(spacing: Theme.Spacing.m) {
-                // First, right under the picture: on a series it is the button used most.
-                if showsNextEpisodeButton, let next = controller.nextEpisode {
-                    Button(UpNext.nextTitle(next), systemImage: "forward.end.fill", action: playNextEpisode)
-                        .buttonStyle(PillButtonStyle())
-                        .focused($focus, equals: .nextEpisodeButton)
-                        .accessibilityLabel(UpNext.nextAccessibilityLabel(next))
-                        .disabled(panel != nil)
-                }
+                // « Recommencer » on the left and « Épisode suivant » on the right, as on the iPhone.
+                Button("Recommencer", systemImage: "arrow.counterclockwise", action: restart)
+                    .buttonStyle(PillButtonStyle())
+                    .focused($focus, equals: .restartButton)
+                    .disabled(panel != nil)
                 // A button that opens nothing is not shown: disabled, it stayed on screen but could not take focus.
                 if hasSelectableTracks(engine.audioTracks) {
                     Button("Audio", systemImage: "speaker.wave.2") { openPanel(.audio) }
@@ -475,14 +472,17 @@ struct PlayerView: View {
                         .disabled(panel != nil)
                 }
                 Spacer(minLength: 0)
-                Button("Recommencer", systemImage: "arrow.counterclockwise", action: restart)
-                    .buttonStyle(PillButtonStyle())
-                    .focused($focus, equals: .restartButton)
-                    .disabled(panel != nil)
+                if showsNextEpisodeButton, let next = controller.nextEpisode {
+                    Button(UpNext.nextTitle(next), systemImage: "forward.end.fill", action: playNextEpisode)
+                        .buttonStyle(PillButtonStyle())
+                        .focused($focus, equals: .nextEpisodeButton)
+                        .accessibilityLabel(UpNext.nextAccessibilityLabel(next))
+                        .disabled(panel != nil)
+                }
             }
             .focusSection()
-            // Down from the picture lands here, not on whichever button is nearest: that was « Recommencer », on the
-            // right, and a quick click restarted the episode.
+            // Down from the picture lands on `firstControl`, not on whichever button is nearest: that was « Recommencer »,
+            // and a quick click restarted the episode. « Épisode suivant » is the safe one, so it takes the focus.
             .defaultFocus($focus, firstControl, priority: .userInitiated)
             // Dimmed, never invisible: at opacity 0 tvOS dropped the buttons from the focus engine and did not take them
             // back, so down after a scrub stayed on the picture (8 of 8 runs, PlayerButtonsTests).
@@ -529,7 +529,7 @@ struct PlayerView: View {
         return isOverlayVisible ? Theme.Motion.overlayEntrance : Theme.Motion.overlayExit
     }
 
-    /// The first button of the controls, where down from the picture goes.
+    /// The button down from the picture goes to: « Épisode suivant » on a series, whatever its place in the row.
     private var firstControl: PlayerFocus {
         showsNextEpisodeButton ? .nextEpisodeButton
             : hasSelectableTracks(engine.audioTracks) ? .audioButton
