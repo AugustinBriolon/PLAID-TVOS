@@ -130,7 +130,9 @@ struct RemindersRefresh: ViewModifier {
 
     private struct Trigger: Equatable {
         let active: Bool
-        let episodes: Bool
+        let series: Bool
+        let movies: Bool
+        let muted: Set<String>
         let events: Bool
         let titles: [String]
         let profile: UUID
@@ -139,6 +141,9 @@ struct RemindersRefresh: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var center = ReminderCenter.shared
         let titles = library.followedTitles
+        let trigger = Trigger(active: scenePhase == .active, series: preferences.episodeAlerts, movies: preferences.movieAlerts,
+                              muted: preferences.mutedReminderTitles, events: preferences.editorialAlerts,
+                              titles: titles.map(\.id), profile: profiles.activeID)
         content
             .onChange(of: center.tapped, initial: true) { _, route in
                 guard route != nil else { return }
@@ -146,25 +151,30 @@ struct RemindersRefresh: ViewModifier {
                 showsMyList()
             }
             .sheet(isPresented: $center.showsSettings) { NotificationSettingsView() }
-            .task(id: Trigger(active: scenePhase == .active, episodes: preferences.episodeAlerts,
-                                 events: preferences.editorialAlerts, titles: titles.map(\.id), profile: profiles.activeID)) {
-            guard scenePhase == .active else { return }
-            let center = ReminderCenter.shared
-            if preferences.episodeAlerts {
-                // A new model each time: the kept dates come back at once, only stale titles ask TMDB again.
-                let calendar = ReleaseCalendarModel()
-                await calendar.load(items: titles, profileID: profiles.activeID)
-                await center.schedule(EpisodeAlerts.plan(calendar.entries, now: Date()), prefix: EpisodeAlerts.idPrefix)
-            } else {
-                await center.clear(EpisodeAlerts.idPrefix)
+            .task(id: trigger) {
+                guard trigger.active else { return }
+                await plan(trigger, titles: titles)
             }
-            if preferences.editorialAlerts {
-                let notices = await EditorialInbox.notices()
-                let plan = EditorialFeed.plan(notices, followed: Set(titles.map(\.id)), now: Date())
-                await center.schedule(plan, prefix: EditorialFeed.idPrefix)
-            } else {
-                await center.clear(EditorialFeed.idPrefix)
-            }
+    }
+
+    private func plan(_ trigger: Trigger, titles: [MediaItem]) async {
+        let center = ReminderCenter.shared
+        if trigger.series || trigger.movies {
+            // A new model each time: the kept dates come back at once, only stale titles ask TMDB again.
+            let calendar = ReleaseCalendarModel()
+            await calendar.load(items: titles, profileID: trigger.profile)
+            let reminders = EpisodeAlerts.plan(calendar.entries, now: Date(), series: trigger.series, movies: trigger.movies,
+                                               muted: trigger.muted)
+            await center.schedule(reminders, prefix: EpisodeAlerts.idPrefix)
+        } else {
+            await center.clear(EpisodeAlerts.idPrefix)
+        }
+        if trigger.events {
+            let notices = await EditorialInbox.notices()
+            await center.schedule(EditorialFeed.plan(notices, followed: Set(titles.map(\.id)), now: Date()),
+                                  prefix: EditorialFeed.idPrefix)
+        } else {
+            await center.clear(EditorialFeed.idPrefix)
         }
     }
 }
@@ -174,38 +184,45 @@ struct RemindersButton: View {
     @State private var preferences = AppPreferences.shared
     @State private var showsSettings = false
 
+    private var anyOn: Bool { preferences.episodeAlerts || preferences.movieAlerts || preferences.editorialAlerts }
+
     var body: some View {
-        Button { showsSettings = true } label: {
-            Image(systemName: preferences.episodeAlerts || preferences.editorialAlerts ? "bell.fill" : "bell")
-        }
-        .accessibilityLabel("Notifications")
-        .sheet(isPresented: $showsSettings) { NotificationSettingsView() }
-        // A tapped reminder opens its title: the page must not stay over it.
-        .onChange(of: ReminderCenter.shared.tapped) { _, route in if route != nil { showsSettings = false } }
+        Button { showsSettings = true } label: { Image(systemName: anyOn ? "bell.fill" : "bell") }
+            .accessibilityLabel("Notifications")
+            .sheet(isPresented: $showsSettings) { NotificationSettingsView() }
+            // A tapped reminder opens its title: the page must not stay over it.
+            .onChange(of: ReminderCenter.shared.tapped) { _, route in if route != nil { showsSettings = false } }
     }
 }
 
-/// Both switches, each saying exactly what it sends. Events are promotional (guideline 4.5.4): their own switch, off
-/// by default, with the consent wording next to it, and turned off here at any time.
+/// Special notices first: they are the ones the viewer opts into (guideline 4.5.4: own switch, off by default, consent
+/// wording beside it, turned off here). Then the automatic ones, series and films, each with a switch per title.
 struct NotificationSettingsView: View {
+    @Environment(LibraryStore.self) private var library
+    @Environment(ProfileStore.self) private var profiles
     @State private var preferences = AppPreferences.shared
+    @State private var calendar = ReleaseCalendarModel()
     @State private var denied = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     var body: some View {
+        let followed = library.followedTitles
         NavigationStack {
             List {
                 Section {
-                    Toggle("Nouveaux épisodes", isOn: binding(\.episodeAlerts)).tint(Theme.Palette.match)
-                } footer: {
-                    Text("Une notification à 9 h le jour de sortie de chaque épisode des séries de votre liste et de celles en cours.")
-                }
-                Section {
                     Toggle("Événements Plaid", isOn: binding(\.editorialAlerts)).tint(Theme.Palette.match)
+                } header: {
+                    Text("Notifications spéciales")
                 } footer: {
-                    Text("J’accepte de recevoir des annonces de Plaid : films très attendus et séries populaires choisis par l’équipe. Au plus trois par semaine, jamais la nuit, sans son. Désactivable ici à tout moment.")
+                    Text("J’accepte de recevoir les annonces spéciales de Plaid : films très attendus et séries populaires choisis par l’équipe. Au plus trois par semaine, jamais la nuit, sans son. Désactivable ici à tout moment.")
                 }
+                titles(followed.filter { $0.type == .series }, master: "Nouveaux épisodes", keyPath: \.episodeAlerts,
+                       header: "Séries · automatique", empty: "Ajoutez des séries à Ma liste pour les suivre ici.",
+                       footer: "À 9 h le jour de sortie de chaque épisode. Choisissez série par série.")
+                titles(followed.filter { $0.type == .movie }, master: "Sorties de films", keyPath: \.movieAlerts,
+                       header: "Films · automatique", empty: "Ajoutez des films à Ma liste pour les suivre ici.",
+                       footer: "À 9 h le jour de la sortie du film. Choisissez film par film.")
                 if denied {
                     Section {
                         Button("Autoriser dans les Réglages") {
@@ -220,10 +237,48 @@ struct NotificationSettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
             .task { denied = await ReminderCenter.shared.isDenied() }
+            // Names, posters and next dates of the followed titles: kept on the device, so this is usually instant.
+            .task(id: followed.map(\.id)) { await calendar.load(items: followed, profileID: profiles.activeID) }
         }
     }
 
-    /// Turning a switch on asks the system first; it stays off when notifications are refused.
+    /// A kind's switch, then one switch per followed title of that kind, greyed while the kind is off.
+    @ViewBuilder
+    private func titles(_ items: [MediaItem], master: String, keyPath: ReferenceWritableKeyPath<AppPreferences, Bool>,
+                        header: String, empty: String, footer: String) -> some View {
+        Section {
+            Toggle(master, isOn: binding(keyPath)).tint(Theme.Palette.match)
+            if items.isEmpty {
+                Text(empty).foregroundStyle(Theme.Palette.textSecondary)
+            }
+            ForEach(items) { item in
+                ReminderTitleRow(item: shown(item), next: nextDate(of: item), isOn: Binding(
+                    get: { !preferences.mutedReminderTitles.contains(item.id) },
+                    set: { on in
+                        if on { preferences.mutedReminderTitles.remove(item.id) } else { preferences.mutedReminderTitles.insert(item.id) }
+                    }
+                ))
+                .disabled(!preferences[keyPath: keyPath])
+            }
+        } header: {
+            Text(header)
+        } footer: {
+            Text(footer)
+        }
+    }
+
+    /// The library's item, or TMDB's name and poster where the library has none.
+    private func shown(_ item: MediaItem) -> MediaItem {
+        guard item.name.isEmpty || item.poster == nil else { return item }
+        return calendar.entries.first { $0.title.id == item.id }?.title ?? item
+    }
+
+    private func nextDate(of item: MediaItem) -> Date? {
+        let today = ReleaseCalendar.day(of: Date())
+        return calendar.entries.filter { $0.title.id == item.id && $0.date >= today }.map(\.date).min()
+    }
+
+    /// Turning a kind on asks the system first; it stays off when notifications are refused.
     private func binding(_ keyPath: ReferenceWritableKeyPath<AppPreferences, Bool>) -> Binding<Bool> {
         Binding(get: { preferences[keyPath: keyPath] }, set: { on in
             guard on else { return preferences[keyPath: keyPath] = false }
@@ -237,5 +292,30 @@ struct NotificationSettingsView: View {
                 }
             }
         })
+    }
+}
+
+/// One followed title: poster, name, when it comes out next, and its own switch.
+private struct ReminderTitleRow: View {
+    let item: MediaItem
+    let next: Date?
+    @Binding var isOn: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            HStack(spacing: Theme.Spacing.s) {
+                RemoteImage(url: item.posterURL, maxPixel: 120, placeholderSymbol: item.type == .movie ? "film" : "tv")
+                    .frame(width: 34, height: 51)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name.isEmpty ? "Titre" : item.name).lineLimit(1)
+                    Text(next.map { "Prochaine sortie : \(ReleaseCalendar.dayLabel($0, today: ReleaseCalendar.day(of: Date())))" } ?? "Aucune date annoncée")
+                        .font(.caption).foregroundStyle(Theme.Palette.textSecondary)
+                }
+            }
+            .opacity(isEnabled ? 1 : 0.5)
+        }
+        .tint(Theme.Palette.match)
     }
 }

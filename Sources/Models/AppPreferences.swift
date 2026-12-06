@@ -64,6 +64,8 @@ public final class AppPreferences {
         static let hideSpoilers = "app.preferences.hideSpoilers"
         static let episodeAlerts = "app.preferences.episodeAlerts"
         static let editorialAlerts = "app.preferences.editorialAlerts"
+        static let movieAlerts = "app.preferences.movieAlerts"
+        static let mutedReminderTitles = "app.preferences.mutedReminderTitles"
     }
 
     /// Clé API TMDB (v3) injectée au build via `Config/Secrets.xcconfig` → Info.plist (`TMDBApiKey`).
@@ -132,6 +134,16 @@ public final class AppPreferences {
         didSet { defaults.set(episodeAlerts, forKey: Keys.episodeAlerts) }
     }
 
+    /// Release-day reminders of the films the viewer follows (ADR 0075).
+    public var movieAlerts: Bool {
+        didSet { defaults.set(movieAlerts, forKey: Keys.movieAlerts) }
+    }
+
+    /// Titles the viewer silenced one by one on the Notifications page, whatever the series and films switches say.
+    public var mutedReminderTitles: Set<String> {
+        didSet { defaults.set(mutedReminderTitles.sorted(), forKey: Keys.mutedReminderTitles) }
+    }
+
     /// Plaid's event notices (ADR 0076): promotional, so off until the viewer opts in on the Notifications page.
     public var editorialAlerts: Bool {
         didSet { defaults.set(editorialAlerts, forKey: Keys.editorialAlerts) }
@@ -173,6 +185,8 @@ public final class AppPreferences {
         self.hideSpoilers = defaults.bool(forKey: Keys.hideSpoilers)
         self.episodeAlerts = defaults.bool(forKey: Keys.episodeAlerts)
         self.editorialAlerts = defaults.bool(forKey: Keys.editorialAlerts)
+        self.movieAlerts = defaults.bool(forKey: Keys.movieAlerts)
+        self.mutedReminderTitles = Set(defaults.stringArray(forKey: Keys.mutedReminderTitles) ?? [])
         self.matchFrameRate = defaults.object(forKey: Keys.matchFrameRate) as? Bool ?? true
         self.upNextCountdown = defaults.object(forKey: Keys.upNextCountdown) as? Int ?? 10
         if defaults.object(forKey: Keys.showWatchProviders) == nil {

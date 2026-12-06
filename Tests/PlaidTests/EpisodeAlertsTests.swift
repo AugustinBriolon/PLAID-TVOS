@@ -55,4 +55,16 @@ struct EpisodeAlertsTests {
         // 2–5 December are past at 08:00 on the 6th; the 6th still goes off at 9.
         #expect(alerts.first?.fireDate.day == 6)
     }
+
+    @Test func filmsWhenAskedAndMutedTitlesNever() {
+        let film = CalendarEntry(title: MediaItem(id: "tmdb:1", name: "Avengers", type: .movie), kind: .movie,
+                                 date: ReleaseCalendar.parseDay("2026-12-16")!)
+        let entries = [film, episode("tmdb:456", 38, 11, on: "2026-12-13"), episode("tmdb:4614", 24, 9, on: "2026-12-14")]
+        let both = EpisodeAlerts.plan(entries, now: morning, series: true, movies: true, muted: ["tmdb:4614"], calendar: paris)
+        #expect(both.map(\.titleID) == ["tmdb:456", "tmdb:1"])
+        #expect(both.last?.body == "Le film sort aujourd’hui.")
+        #expect(both.last?.mediaType == .movie)
+        let filmsOnly = EpisodeAlerts.plan(entries, now: morning, series: false, movies: true, calendar: paris)
+        #expect(filmsOnly.map(\.titleID) == ["tmdb:1"])
+    }
 }
