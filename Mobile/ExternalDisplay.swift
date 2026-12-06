@@ -1,5 +1,6 @@
 import AVFoundation
 import UIKit
+import UserNotifications
 
 /// AirPlay to any Apple TV, Plaid or not (ADR 0060): once screen mirroring is on, the player's video leaves the phone
 /// and fills the TV, as VLC does; the phone keeps the controls. Without a video playing the TV mirrors the phone again.
@@ -80,7 +81,24 @@ final class ExternalDisplaySceneDelegate: NSObject, UIWindowSceneDelegate {
     }
 }
 
-final class PlaidMobileAppDelegate: NSObject, UIApplicationDelegate {
+final class PlaidMobileAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    /// Set before launch ends, so a reminder tapped while the app was closed still opens its series (ADR 0075).
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
+        async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let route = EpisodeAlertsCenter.route(from: response.notification.request.content.userInfo) else { return }
+        await MainActor.run { EpisodeAlertsCenter.shared.tapped = route }
+    }
+
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)

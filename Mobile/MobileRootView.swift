@@ -76,6 +76,11 @@ struct MobileRootView: View {
         #if DEBUG
         .modifier(DebugCalendar())
         #endif
+        .modifier(EpisodeAlertsRefresh())
+        // A tapped reminder opens its series from Ma liste.
+        .onChange(of: EpisodeAlertsCenter.shared.tapped, initial: true) { _, route in
+            if route != nil { selectedTab = .myList }
+        }
         .alert("Profil supprimé", isPresented: Binding(
             get: { !profiles.removedElsewhere.isEmpty },
             set: { if !$0 { profiles.removedElsewhere = [] } }
@@ -241,17 +246,9 @@ struct MobileMyListView: View {
     @State private var calendar = ReleaseCalendarModel()
     @State private var showsCalendar = false
     @State private var filterText = ""
+    @Environment(\.openTitle) private var openTitle
 
-    private var followedTitles: [MediaItem] {
-        var inProgress = library.continueWatching(type: .series).map(\.item)
-        #if DEBUG
-        // `PLAID_DEBUG_FOLLOW=tmdb:81723,tmdb:1399` follows more series, as `-plaidDebugFollow` on the Apple TV.
-        for id in (ProcessInfo.processInfo.environment["PLAID_DEBUG_FOLLOW"] ?? "").split(separator: ",") {
-            inProgress.insert(MediaItem(id: String(id), name: "", type: .series), at: 0)
-        }
-        #endif
-        return ReleaseCalendarModel.followed(myList: library.myList, inProgress: inProgress)
-    }
+    private var followedTitles: [MediaItem] { library.followedTitles }
 
     var body: some View {
         // A search shows only the matching titles, without the row of upcoming episodes above them.
@@ -276,6 +273,12 @@ struct MobileMyListView: View {
             MobilePosterGrid(items: LibraryFilter.matching(library.myList, query: filterText), context: "myList")
         }
         .task(id: followedTitles.map(\.id)) { await calendar.load(items: followedTitles, profileID: profiles.activeID) }
+        .onChange(of: EpisodeAlertsCenter.shared.tapped, initial: true) { _, route in
+            guard let route else { return }
+            showsCalendar = false
+            openTitle?(route.item, season: route.season)
+            EpisodeAlertsCenter.shared.tapped = nil
+        }
         .sheet(isPresented: $showsCalendar) {
             MobileReleaseCalendar(entries: calendar.entries, isLoading: calendar.isLoading, missingCount: calendar.missingCount)
         }
@@ -299,6 +302,7 @@ struct MobileMyListView: View {
         .searchable(text: $filterText, prompt: "Rechercher dans Ma liste")
         // Always here, empty list or not: the calendar is the page's own tool, not a row's accessory.
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { EpisodeAlertsButton() }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showsCalendar = true } label: { Image(systemName: "calendar") }
                     .accessibilityLabel("Calendrier des sorties")
