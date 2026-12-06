@@ -71,6 +71,7 @@ struct MobilePlayerView: View {
         .animation(.easeOut(duration: 0.2), value: controller?.engine.phase == .opening)
         .animation(Theme.Motion.fade, value: controller?.showsNextEpisode)
         .animation(Theme.Motion.fade, value: controller?.showsSkipOpening)
+        .animation(Theme.Motion.fade, value: controller?.restartUndoPosition == nil)
         .animation(.easeOut(duration: 0.2), value: controller == nil)
         .persistentSystemOverlays(.hidden)
         .statusBarHidden(controlsVisible == false)
@@ -293,8 +294,9 @@ struct MobilePlayerView: View {
                 }
                 Spacer(minLength: 0)
                 // Not twice on screen: over the credits the card already offers it.
-                if controller.nextEpisode != nil, !controller.showsNextEpisode {
-                    Button("Épisode suivant", systemImage: "forward.end.fill") { controller.playNextEpisode() }
+                if let next = controller.nextEpisode, !controller.showsNextEpisode {
+                    Button(UpNext.nextTitle(next), systemImage: "forward.end.fill") { controller.playNextEpisode() }
+                        .accessibilityLabel(UpNext.nextAccessibilityLabel(next))
                 }
             }
             .font(.footnote.weight(.semibold))
@@ -306,9 +308,17 @@ struct MobilePlayerView: View {
     /// Over the credits, with or without the controls: « Épisode suivant » (fills, then starts it) or « Regarder le
     /// générique » (ADR 0064).
     /// During the opening titles: « Passer le générique », never automatic.
+    /// After « Recommencer »: « Revenir à … » for a few seconds (ADR 0074).
     @ViewBuilder
     private func upNext(_ controller: PlayerController) -> some View {
-        if controller.showsSkipOpening {
+        if let position = controller.restartUndoPosition {
+            Button("Revenir à \(Self.format(position))", systemImage: "arrow.uturn.forward") { controller.undoRestart() }
+                .buttonStyle(CreditsChoiceStyle())
+                .padding(.trailing, Theme.Spacing.m)
+                .padding(.bottom, controlsVisible ? 132 : 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
+        } else if controller.showsSkipOpening {
             Button {
                 controller.skipOpening()
             } label: {
@@ -323,9 +333,12 @@ struct MobilePlayerView: View {
             HStack(spacing: Theme.Spacing.xs) {
                 Button("Regarder le générique", systemImage: "list.and.film") { controller.dismissUpNext() }
                     .buttonStyle(CreditsChoiceStyle())
-                Button("Épisode suivant", systemImage: "forward.end.fill") { controller.playNextEpisode() }
-                    .buttonStyle(CreditsChoiceStyle(progress: progress))
-                    .accessibilityValue(controller.upNextCountdownValue)
+                if let next = controller.nextEpisode {
+                    Button(UpNext.nextTitle(next), systemImage: "forward.end.fill") { controller.playNextEpisode() }
+                        .buttonStyle(CreditsChoiceStyle(progress: progress))
+                        .accessibilityLabel(UpNext.nextAccessibilityLabel(next))
+                        .accessibilityValue(controller.upNextCountdownValue)
+                }
             }
             .padding(.horizontal, Theme.Spacing.m)
             // Above the time bar and its buttons when the controls are up.
