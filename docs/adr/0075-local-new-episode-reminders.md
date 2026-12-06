@@ -19,7 +19,7 @@ data (a device token tied to an account) off the device.
 - On iPhone and iPad, the reminders are **local notifications** (`UNCalendarNotificationTrigger`), planned on the device
   from the calendar's entries by a pure planner, `EpisodeAlerts.plan` (Sources/Models, unit-tested).
 - One reminder per series and day, at 9:00 on the viewer's clock (TMDB gives days, not hours); two episodes of one series
-  on one day are one reminder. Films are left out. The 60 nearest are kept: iOS holds 64 pending requests per app.
+  on one day are one reminder. Films are left out. The 52 nearest are kept: iOS holds 64 pending requests per app.
 - Reminders are planned again, replacing every pending one (`episode-alert:` ids), each time the app comes forward, the
   followed titles or the active profile change, or the switch flips. They follow the active profile of this device.
 - Off by default. The bell next to the calendar button on Ma liste turns them on; the system permission is asked then,
@@ -32,6 +32,5 @@ data (a device token tied to an account) off the device.
 - No server, no token, no new background mode: nothing new leaves the device, and App Privacy is unchanged.
 - A date TMDB moves while the app stays closed is corrected at the next opening only; a series followed on another
   device reminds there, not here, until this device opens.
-- Editorial notifications (an event film, a popular series) are not covered. The same mechanism can carry them later:
-  a small list served by the backend and read at opening, planned as local notifications behind their own opt-in,
-  since guideline 4.5.4 forbids promotional notifications without explicit consent.
+- Editorial notifications (an event film, a popular series) use the same mechanism with a signed list and their own
+  opt-in: [ADR 0076](0076-signed-editorial-notices.md). The bell now opens a Notifications page with both switches.

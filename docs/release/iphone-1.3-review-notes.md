@@ -108,19 +108,24 @@ Why (App Review gate, guidelines of 2026-10-16, checked 2026-12-06):
 > Extensions (iPhone/iPad, Réglages > Extensions): the viewer can add an extension's address to their account or remove one, with a
 > swipe. Until now this was done on the website. Plaid ships with none; the demo account has Plaid Démo.
 
-## New episode reminders (builds from 2026-12-06, iPhone and iPad)
+## Notifications: new episodes and Plaid events (builds from 2026-12-06, iPhone and iPad)
 
 Why (App Review gate, guidelines of 2026-10-16, checked 2026-12-06):
-- 2.3.1: visible in the app (bell on Ma liste) and described below.
-- 4.5.4: notifications are not required to use the app, are off until the viewer turns them on, and only announce
-  episodes of series the viewer follows; nothing promotional.
-- 5.1.1: local notifications only, planned on the device from dates the calendar already has. No push token or other
-  data leaves the device; App Privacy is unchanged. The permission is asked when the viewer taps the bell.
+- 2.3.1: visible in the app (Ma liste > bell > Notifications) and described below.
+- 2.5.2: the event list is data (titles, dates, short texts), never code; nothing it contains can change the app.
+- 4.5.4: notifications are not required to use the app. « Événements Plaid » is promotional, so it has its own switch,
+  off by default, with the consent wording beside it, and is turned off on the same page (also linked from the system
+  settings). Events are silent, passive, daytime only, at most three a week, and carry no link.
+- 5.1.1: local notifications only. No push token or viewer data leaves the device; the event list is one public file
+  fetched without an account. App Privacy is unchanged. The permission is asked when a switch is turned on.
 
-> New episode reminders (iPhone/iPad, Ma liste > bell icon next to the calendar): when turned on, the app asks for the
-> notification permission and schedules a local notification at 9:00 on the day an episode of a series in Ma liste or
-> in progress comes out (dates from TMDB). Tapping it opens the series. To try it with the demo account, add a running series to Ma liste
-> first; turning the bell off removes every pending reminder.
+> Notifications (iPhone/iPad, Ma liste > bell icon next to the calendar): two switches, both off by default.
+> « Nouveaux épisodes » schedules a local notification at 9:00 on the day an episode of a series in Ma liste or in
+> progress comes out (dates from TMDB). « Événements Plaid » schedules, on the device, the occasional announcements the
+> Plaid team publishes about a highly anticipated film or a popular series (at most three a week, silent, never at
+> night). The wording under that switch is the consent. Tapping any notification opens the title's page. Turning a
+> switch off removes its pending notifications. To try episode reminders with the demo account, add a running series
+> to Ma liste first.
 
 ## Search and release calendar (builds from 2026-12-03, iPhone, iPad and Apple TV)
 
