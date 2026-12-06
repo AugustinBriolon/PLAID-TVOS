@@ -32,5 +32,9 @@ data (a device token tied to an account) off the device.
 - No server, no token, no new background mode: nothing new leaves the device, and App Privacy is unchanged.
 - A date TMDB moves while the app stays closed is corrected at the next opening only; a series followed on another
   device reminds there, not here, until this device opens.
+- Amended 2026-12-06: films too (« Sorties de films », 9:00 on the release day TMDB gives for the viewer's country),
+  and a switch per followed title on the Notifications page; muted titles are kept on the device
+  (`mutedReminderTitles`), whatever list they come from. The page lists the special notices first (ADR 0076), then
+  series and films, labelled automatic.
 - Editorial notifications (an event film, a popular series) use the same mechanism with a signed list and their own
   opt-in: [ADR 0076](0076-signed-editorial-notices.md). The bell now opens a Notifications page with both switches.

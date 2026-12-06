@@ -119,13 +119,14 @@ Why (App Review gate, guidelines of 2026-10-16, checked 2026-12-06):
 - 5.1.1: local notifications only. No push token or viewer data leaves the device; the event list is one public file
   fetched without an account. App Privacy is unchanged. The permission is asked when a switch is turned on.
 
-> Notifications (iPhone/iPad, Ma liste > bell icon next to the calendar): two switches, both off by default.
-> « Nouveaux épisodes » schedules a local notification at 9:00 on the day an episode of a series in Ma liste or in
-> progress comes out (dates from TMDB). « Événements Plaid » schedules, on the device, the occasional announcements the
-> Plaid team publishes about a highly anticipated film or a popular series (at most three a week, silent, never at
-> night). The wording under that switch is the consent. Tapping any notification opens the title's page. Turning a
-> switch off removes its pending notifications. To try episode reminders with the demo account, add a running series
-> to Ma liste first.
+> Notifications (iPhone/iPad, Ma liste > bell icon next to the calendar): every switch is off by default.
+> « Notifications spéciales » comes first: « Événements Plaid » schedules, on the device, the occasional announcements
+> the Plaid team publishes about a highly anticipated film or a popular series (at most three a week, silent, never at
+> night). The wording under that switch is the consent. Then the automatic ones: « Nouveaux épisodes » schedules a local
+> notification at 9:00 on the day an episode of a followed series comes out, and « Sorties de films » on the day a
+> followed film is released (dates from TMDB); each followed series and film has its own switch below. Tapping any
+> notification opens the title's page. Turning a switch off removes its pending notifications. To try them with the
+> demo account, add a running series or an upcoming film to Ma liste first.
 
 ## Search and release calendar (builds from 2026-12-03, iPhone, iPad and Apple TV)
 
