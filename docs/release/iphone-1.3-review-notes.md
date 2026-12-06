@@ -98,7 +98,8 @@ Why (App Review gate, guidelines of 2026-10-16, checked 2026-12-06):
 - 2.3.1: all three are visible in the app and described below.
 - 2.5.2: an extension is a web address that lists streams, never code; adding one on the iPhone does what the web portal
   already did for the Apple TV.
-- 5.1.1: nothing new leaves the device; an extension's address is kept in the Keychain, as on the Apple TV.
+- 5.1.1: nothing new is collected: the list of extensions is stored on the viewer's account, as when it was added on the
+  website, and kept in the Keychain on each device.
 
 > Player (iPhone, iPad and Apple TV): « Recommencer » now offers « Revenir à 23:14 » for a few seconds, so a tap by
 > mistake costs nothing. « Épisode suivant » says which episode it opens (« Épisode suivant · S2:É5 ») and is not
