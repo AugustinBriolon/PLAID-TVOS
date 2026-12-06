@@ -7,6 +7,7 @@ import { renderWebPortal } from './pages/web-portal.ts';
 import { renderAdminPortal } from './pages/admin-portal.ts';
 import { privacyPolicyHTML, supportPage } from './pages/legal.ts';
 import { clientKey, handleAdminApi } from './admin.ts';
+import { serveEditorial } from './editorial.ts';
 import { normalizeAddonUrl, profileAddons, canonicalizeAddons, addAddon, removeAddon, deleteProfileEverywhere } from './account-data.ts';
 import {
   json,
@@ -371,6 +372,10 @@ export default {
     }
     if (url.pathname.startsWith('/api/admin/')) {
       return handleAdminApi(request, env, url);
+    }
+
+    if (url.pathname === '/api/editorial' && request.method === 'GET') {
+      return serveEditorial(env);
     }
 
     if (url.pathname.startsWith('/demo')) {

@@ -1,0 +1,14 @@
+{
+  "notices": [
+    {
+      "id": "avengers-doomsday-sortie",
+      "titleID": "tmdb:1003596",
+      "type": "movie",
+      "day": "2026-12-18",
+      "hour": 10,
+      "title": "Avengers : Doomsday",
+      "body": "Le film événement de Marvel sort aujourd’hui au cinéma.",
+      "audience": "everyone"
+    }
+  ]
+}

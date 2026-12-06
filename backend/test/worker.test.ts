@@ -1734,3 +1734,30 @@ test('a delivered cast request drops its payload, and old requests are purged', 
   const kept: any = await env.DB.prepare('SELECT payload FROM cast_requests').first();
   assert.equal(kept.payload, '{}');
 });
+
+test('editorial feed: only a list signed with the owner key is stored, never an older one, and anyone reads it', async () => {
+  const { generateKeyPairSync, sign } = await import('node:crypto');
+  // Signed by scripts/editorial/publish.mjs with the owner's real key (an empty list).
+  const owner = {
+    payload: 'eyJ2ZXJzaW9uIjoxLCJpc3N1ZWRBdCI6MTc5NjU1MzkzMTU3OCwibm90aWNlcyI6W119',
+    signature: '5pVsY68v1xieMk8fmpryn9ta/qmZwPdTCmPQFkrXPSE/yxjI4o5mdG6N9yLdFXpOsOcUCu1q+OrHpum9iJ71Bw==',
+  };
+  assert.equal((await call('/api/editorial')).status, 204);
+  assert.equal((await call('/api/admin/editorial', { body: owner })).status, 401);
+  const admin = await adminToken();
+  // A stolen admin password with any other key: refused.
+  const forged = Buffer.from(JSON.stringify({ version: 1, issuedAt: Date.now(), notices: [] }));
+  const { privateKey } = generateKeyPairSync('ed25519');
+  const stranger = { payload: forged.toString('base64'), signature: sign(null, forged, privateKey).toString('base64') };
+  assert.equal((await call('/api/admin/editorial', { token: admin, body: stranger })).status, 403);
+  assert.equal((await call('/api/admin/editorial', { token: admin, body: { payload: 'x' } })).status, 400);
+
+  assert.equal((await call('/api/admin/editorial', { token: admin, body: owner })).status, 200);
+  // The same or an older list cannot be replayed.
+  assert.equal((await call('/api/admin/editorial', { token: admin, body: owner })).status, 409);
+  const served = await call('/api/editorial');
+  assert.equal(served.status, 200);
+  assert.deepEqual(served.data, owner);
+  assert.match(served.res.headers.get('Cache-Control') || '', /public/);
+  assert.deepEqual((await call('/api/admin/editorial', { token: admin })).data.notices, []);
+});

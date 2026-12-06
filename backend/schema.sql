@@ -189,3 +189,12 @@ CREATE TABLE IF NOT EXISTS cast_requests (
     delivered_at_ms INTEGER
 );
 CREATE INDEX IF NOT EXISTS cast_requests_by_target ON cast_requests (target_session_id, delivered_at_ms, created_at_ms);
+
+-- Editorial notices (ADR 0076): one row, the owner's latest signed list, served as is to the apps.
+CREATE TABLE IF NOT EXISTS editorial_feed (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    payload TEXT NOT NULL,      -- base64 of the signed JSON bytes
+    signature TEXT NOT NULL,    -- base64 Ed25519 signature of those bytes
+    issued_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+);

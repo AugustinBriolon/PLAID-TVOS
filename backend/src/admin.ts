@@ -10,6 +10,7 @@ import { setEntitlement, removeEntitlement, recomputePlan, isActive, ADMIN_PRODU
 import { cancelStripeSubscription } from './stripe.ts';
 import { alertOwner, saleMessage } from './alerts.ts';
 import { handleDownloadAllowlist } from './downloads.ts';
+import { handleEditorialAdmin } from './editorial.ts';
 import { metrics } from './metrics.ts';
 import { listReports, setReportStatus, setReportReplied } from './reports.ts';
 import { addAddon, removeAddon, profileAddons, deleteProfileEverywhere } from './account-data.ts';
@@ -405,6 +406,7 @@ export async function handleAdminApi(request: Request, env: Env, url: URL): Prom
   if (route === 'GET /api/admin/accounts') return listAccounts(env, url.searchParams.get('q') || '');
   if (route === 'GET /api/admin/account') return accountDetail(env, url.searchParams.get('id'));
   if (route === 'GET /api/admin/downloads') return handleDownloadAllowlist(env, route, {});
+  if (route === 'GET /api/admin/editorial') return handleEditorialAdmin(env, route, {});
   if (route === 'GET /api/admin/reports') return listReports(env, url.searchParams.get('kind'), url.searchParams.get('account'));
   if (route === 'GET /api/admin/metrics') return metrics(env, Math.min(365, Math.max(1, Number(url.searchParams.get('days')) || 30)));
 
@@ -415,6 +417,7 @@ export async function handleAdminApi(request: Request, env: Env, url: URL): Prom
     case 'POST /api/admin/report/status': return setReportStatus(env, body);
     case 'POST /api/admin/report/replied': return setReportReplied(env, body);
     case 'POST /api/admin/alert/test': return sendSampleAlert(env);
+    case 'POST /api/admin/editorial': return handleEditorialAdmin(env, route, body);
     case 'POST /api/admin/downloads/add':
     case 'POST /api/admin/downloads/remove': return handleDownloadAllowlist(env, route, body);
     case 'POST /api/admin/account/password': return resetPassword(env, body);
