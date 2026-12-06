@@ -38,10 +38,15 @@ on the tvOS simulator with a local test file and timestamped focus traces:
   the credits card. An episode with a release date after today is not « next » (`VideoItem.hasAired`); no date counts as
   aired.
 
+- During a scrub the controls are dimmed (opacity 0.25), never invisible: at opacity 0 tvOS dropped the buttons from
+  the focus engine and did not take them back, and down right after a scrub stayed on the picture every time.
+- The iPhone player shows « Revenir à … » too and names the next episode.
+- `PlayerButtonsTests` (UI-test bundle, `XCUIRemote`) replays the flows on a local three-episode test series
+  (`-plaidDebugPlayEpisodes`, Debug builds; `PLAID_DEBUG_PLAY_EPISODES` on iPhone) and prints a pass rate per check.
+
 ## Consequences
 
-- The fixed buttons can no longer repeat an action on a second click, and the remote is no longer left driving nothing.
-- On the simulator the focus engine still occasionally refuses the move to the buttons for about a second right after a
-  scrub; the retries cover most of it, the next swipe down always works. Not yet checked on a physical Apple TV.
-- The iPhone player shares `PlayerController` (undo, reload on a source that cannot seek) but shows no « Revenir à … »
-  yet.
+- The fixed buttons can no longer repeat an action on a second click, and down always reaches them.
+- Measured on the tvOS simulator with remote events: down lands on « Épisode suivant » 8/8, down after a scrub 8/8,
+  restart then undo 4/4, next episode then none for an unaired one, credits card autoplay and « Regarder le générique ».
+  Not yet run on a physical Apple TV.
