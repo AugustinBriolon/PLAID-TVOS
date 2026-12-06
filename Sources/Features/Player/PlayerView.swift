@@ -484,7 +484,9 @@ struct PlayerView: View {
             // Down from the picture lands here, not on whichever button is nearest: that was « Recommencer », on the
             // right, and a quick click restarted the episode.
             .defaultFocus($focus, firstControl, priority: .userInitiated)
-            .opacity(scrubber.isActive ? 0 : 1)
+            // Dimmed, never invisible: at opacity 0 tvOS dropped the buttons from the focus engine and did not take them
+            // back, so down after a scrub stayed on the picture (8 of 8 runs, PlayerButtonsTests).
+            .opacity(scrubber.isActive ? 0.25 : 1)
             .animation(Theme.Motion.panel, value: scrubber.isActive)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
