@@ -51,7 +51,7 @@ struct EpisodeAlertsTests {
                                  date: ReleaseCalendar.parseDay("2026-12-08")!)
         let alerts = EpisodeAlerts.plan(many + [film], now: morning, calendar: paris, limit: 10)
         #expect(alerts.count == 10)
-        #expect(alerts.allSatisfy { $0.seriesID == "tmdb:4614" })
+        #expect(alerts.allSatisfy { $0.titleID == "tmdb:4614" })
         // 2–5 December are past at 08:00 on the 6th; the 6th still goes off at 9.
         #expect(alerts.first?.fireDate.day == 6)
     }

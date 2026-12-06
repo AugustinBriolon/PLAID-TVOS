@@ -76,11 +76,8 @@ struct MobileRootView: View {
         #if DEBUG
         .modifier(DebugCalendar())
         #endif
-        .modifier(EpisodeAlertsRefresh())
-        // A tapped reminder opens its series from Ma liste.
-        .onChange(of: EpisodeAlertsCenter.shared.tapped, initial: true) { _, route in
-            if route != nil { selectedTab = .myList }
-        }
+        // A tapped reminder opens its title from Ma liste.
+        .modifier(RemindersRefresh { selectedTab = .myList })
         .alert("Profil supprimé", isPresented: Binding(
             get: { !profiles.removedElsewhere.isEmpty },
             set: { if !$0 { profiles.removedElsewhere = [] } }
@@ -273,11 +270,11 @@ struct MobileMyListView: View {
             MobilePosterGrid(items: LibraryFilter.matching(library.myList, query: filterText), context: "myList")
         }
         .task(id: followedTitles.map(\.id)) { await calendar.load(items: followedTitles, profileID: profiles.activeID) }
-        .onChange(of: EpisodeAlertsCenter.shared.tapped, initial: true) { _, route in
+        .onChange(of: ReminderCenter.shared.tapped, initial: true) { _, route in
             guard let route else { return }
             showsCalendar = false
             openTitle?(route.item, season: route.season)
-            EpisodeAlertsCenter.shared.tapped = nil
+            ReminderCenter.shared.tapped = nil
         }
         .sheet(isPresented: $showsCalendar) {
             MobileReleaseCalendar(entries: calendar.entries, isLoading: calendar.isLoading, missingCount: calendar.missingCount)
@@ -302,7 +299,7 @@ struct MobileMyListView: View {
         .searchable(text: $filterText, prompt: "Rechercher dans Ma liste")
         // Always here, empty list or not: the calendar is the page's own tool, not a row's accessory.
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { EpisodeAlertsButton() }
+            ToolbarItem(placement: .topBarTrailing) { RemindersButton() }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showsCalendar = true } label: { Image(systemName: "calendar") }
                     .accessibilityLabel("Calendrier des sorties")

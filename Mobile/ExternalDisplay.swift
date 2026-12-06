@@ -95,8 +95,13 @@ final class PlaidMobileAppDelegate: NSObject, UIApplicationDelegate, UNUserNotif
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let route = EpisodeAlertsCenter.route(from: response.notification.request.content.userInfo) else { return }
-        await MainActor.run { EpisodeAlertsCenter.shared.tapped = route }
+        guard let route = ReminderCenter.route(from: response.notification.request.content.userInfo) else { return }
+        await MainActor.run { ReminderCenter.shared.tapped = route }
+    }
+
+    /// The system settings' « Réglages des notifications de Plaid » link opens Plaid's Notifications page.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, openSettingsFor notification: UNNotification?) {
+        Task { @MainActor in ReminderCenter.shared.showsSettings = true }
     }
 
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,

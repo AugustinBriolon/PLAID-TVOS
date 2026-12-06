@@ -2,50 +2,105 @@ import OSLog
 import SwiftUI
 import UserNotifications
 
-/// « New episode » reminders on the iPhone (ADR 0075): local notifications planned from the release calendar of the
-/// active profile. No server and no push token: nothing leaves the device.
+/// Local notifications on the iPhone: « new episode » reminders planned from the release calendar (ADR 0075) and
+/// Plaid's event notices read from the owner's signed list (ADR 0076). No push token: nothing about the viewer leaves
+/// the device.
 @MainActor
 @Observable
-final class EpisodeAlertsCenter {
-    static let shared = EpisodeAlertsCenter()
-    /// A reminder the viewer tapped: Ma liste opens that series on its season.
+final class ReminderCenter {
+    static let shared = ReminderCenter()
+    /// A reminder the viewer tapped: Ma liste opens that title.
     var tapped: PosterRoute?
+    /// Raised by the system's « Réglages des notifications de Plaid » link: the Notifications page opens.
+    var showsSettings = false
 
     @ObservationIgnored private let center = UNUserNotificationCenter.current()
-    private static let log = Logger(subsystem: "com.h6245.plaid", category: "episode-alerts")
+    private static let log = Logger(subsystem: "com.h6245.plaid", category: "reminders")
 
-    /// Asks the system once; false when the viewer refuses now or refused before.
+    /// Asks the system once; false when the viewer refuses now or refused before. `providesAppNotificationSettings`
+    /// puts a link to Plaid's own Notifications page in the system settings, where events can be turned off.
     func requestPermission() async -> Bool {
-        (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        (try? await center.requestAuthorization(options: [.alert, .sound, .providesAppNotificationSettings])) ?? false
     }
 
-    /// Replaces every pending reminder with `alerts`: planning again never doubles one.
-    func schedule(_ alerts: [EpisodeAlert]) async {
-        await clear()
-        for alert in alerts {
+    func isDenied() async -> Bool { await center.notificationSettings().authorizationStatus == .denied }
+
+    /// Replaces every pending reminder whose id starts with `prefix`: planning again never doubles one. Events come
+    /// without sound and do not light the screen (`passive`): they can wait until the viewer looks.
+    func schedule(_ reminders: [Reminder], prefix: String) async {
+        await clear(prefix)
+        let quiet = prefix == EditorialFeed.idPrefix
+        for reminder in reminders {
             let content = UNMutableNotificationContent()
-            content.title = alert.title
-            content.body = alert.body
-            content.sound = .default
-            content.threadIdentifier = alert.seriesID
-            content.userInfo = ["seriesID": alert.seriesID, "seriesName": alert.seriesName, "season": alert.season]
-            let trigger = UNCalendarNotificationTrigger(dateMatching: alert.fireDate, repeats: false)
-            try? await center.add(UNNotificationRequest(identifier: alert.id, content: content, trigger: trigger))
+            content.title = reminder.title
+            content.body = reminder.body
+            content.sound = quiet ? nil : .default
+            content.interruptionLevel = quiet ? .passive : .active
+            content.threadIdentifier = quiet ? "editorial" : reminder.titleID
+            content.userInfo = ["titleID": reminder.titleID, "titleName": reminder.titleName,
+                                "type": reminder.mediaType.rawValue, "season": reminder.season as Any]
+            let trigger = UNCalendarNotificationTrigger(dateMatching: reminder.fireDate, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger))
         }
-        let pending = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix(EpisodeAlerts.idPrefix) }
-        Self.log.info("planned \(alerts.count), pending \(pending.count), first \(pending.first?.identifier ?? "-", privacy: .public)")
+        let pending = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix(prefix) }
+        Self.log.info("\(prefix, privacy: .public) planned \(reminders.count), pending \(pending.count)")
     }
 
-    func clear() async {
-        let ids = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(EpisodeAlerts.idPrefix) }
+    func clear(_ prefix: String) async {
+        let ids = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
         center.removePendingNotificationRequests(withIdentifiers: ids)
     }
 
-    /// The route a tapped reminder opens, read from what `schedule` stored.
+    /// The route a tapped reminder opens, read from what `schedule` stored. Only a TMDB title: nothing else can open.
     nonisolated static func route(from userInfo: [AnyHashable: Any]) -> PosterRoute? {
-        guard let id = userInfo["seriesID"] as? String else { return nil }
-        let item = MediaItem(id: id, name: userInfo["seriesName"] as? String ?? "", type: .series)
+        guard let id = userInfo["titleID"] as? String, id.range(of: #"^tmdb:\d{1,9}$"#, options: .regularExpression) != nil else { return nil }
+        let type = (userInfo["type"] as? String).flatMap(MediaType.init(rawValue:)) ?? .series
+        let item = MediaItem(id: id, name: userInfo["titleName"] as? String ?? "", type: type)
         return PosterRoute(item: item, sourceID: "alert|\(id)", season: userInfo["season"] as? Int)
+    }
+}
+
+/// The owner's signed list of event notices, fetched at most every six hours and kept verified-on-read: what is stored
+/// on the device is checked against the pinned key again each time, never trusted because it is already here.
+enum EditorialInbox {
+    private static let feedKey = "editorial.feed"
+    private static let issuedAtKey = "editorial.issuedAt"
+    private static let fetchedAtKey = "editorial.fetchedAt"
+    private static let refetchAfter: TimeInterval = 6 * 60 * 60
+    private static let log = Logger(subsystem: "com.h6245.plaid", category: "editorial")
+
+    @MainActor
+    static func notices(now: Date = Date()) async -> [EditorialFeed.Notice] {
+        let defaults = UserDefaults.standard
+        let fetchedAt = defaults.object(forKey: fetchedAtKey) as? Date ?? .distantPast
+        if now.timeIntervalSince(fetchedAt) > refetchAfter { await fetch(defaults: defaults, now: now) }
+        guard let stored = defaults.data(forKey: feedKey) else { return [] }
+        return (try? EditorialFeed.open(stored).notices) ?? []
+    }
+
+    /// Turning events on fetches at once, not at the next six-hour mark.
+    static func forgetFetch() { UserDefaults.standard.removeObject(forKey: fetchedAtKey) }
+
+    @MainActor
+    private static func fetch(defaults: UserDefaults, now: Date) async {
+        guard let url = URL(string: "\(AuthService.shared.apiBaseURL)/api/editorial") else { return }
+        // No account, no cookie, no identifier: the same public list for everyone.
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.httpShouldHandleCookies = false
+        guard let (data, response) = try? await URLSession(configuration: .ephemeral).data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode else { return }
+        defaults.set(now, forKey: fetchedAtKey)
+        if status == 204 { return defaults.removeObject(forKey: feedKey) }
+        guard status == 200 else { return }
+        let lastIssuedAt = (defaults.object(forKey: issuedAtKey) as? NSNumber)?.int64Value ?? 0
+        do {
+            let feed = try EditorialFeed.open(data, notOlderThan: lastIssuedAt)
+            defaults.set(data, forKey: feedKey)
+            defaults.set(NSNumber(value: feed.issuedAt), forKey: issuedAtKey)
+        } catch {
+            // A forged, replayed or broken list changes nothing: the last good one stays.
+            log.error("refused: \(String(describing: error), privacy: .public)")
+        }
     }
 }
 
@@ -63,9 +118,11 @@ extension LibraryStore {
     }
 }
 
-/// Plans the reminders again each time the app comes forward, the list changes or the switch flips: dates move on
-/// TMDB, and a reminder is only as fresh as the last opening.
-struct EpisodeAlertsRefresh: ViewModifier {
+/// Plans both kinds of reminders again each time the app comes forward, the list changes or a switch flips: dates
+/// move on TMDB, the owner edits the list, and a reminder is only as fresh as the last opening.
+/// Also opens Ma liste for a tapped reminder (`showsMyList`) and the Notifications page from the system settings.
+struct RemindersRefresh: ViewModifier {
+    let showsMyList: () -> Void
     @Environment(LibraryStore.self) private var library
     @Environment(ProfileStore.self) private var profiles
     @Environment(\.scenePhase) private var scenePhase
@@ -73,63 +130,112 @@ struct EpisodeAlertsRefresh: ViewModifier {
 
     private struct Trigger: Equatable {
         let active: Bool
-        let enabled: Bool
+        let episodes: Bool
+        let events: Bool
         let titles: [String]
         let profile: UUID
     }
 
     func body(content: Content) -> some View {
+        @Bindable var center = ReminderCenter.shared
         let titles = library.followedTitles
-        content.task(id: Trigger(active: scenePhase == .active, enabled: preferences.episodeAlerts,
-                                 titles: titles.map(\.id), profile: profiles.activeID)) {
+        content
+            .onChange(of: center.tapped, initial: true) { _, route in
+                guard route != nil else { return }
+                center.showsSettings = false
+                showsMyList()
+            }
+            .sheet(isPresented: $center.showsSettings) { NotificationSettingsView() }
+            .task(id: Trigger(active: scenePhase == .active, episodes: preferences.episodeAlerts,
+                                 events: preferences.editorialAlerts, titles: titles.map(\.id), profile: profiles.activeID)) {
             guard scenePhase == .active else { return }
-            guard preferences.episodeAlerts else { return await EpisodeAlertsCenter.shared.clear() }
-            // A new model each time: the kept dates come back at once, only stale titles ask TMDB again.
-            let calendar = ReleaseCalendarModel()
-            await calendar.load(items: titles, profileID: profiles.activeID)
-            await EpisodeAlertsCenter.shared.schedule(EpisodeAlerts.plan(calendar.entries, now: Date()))
+            let center = ReminderCenter.shared
+            if preferences.episodeAlerts {
+                // A new model each time: the kept dates come back at once, only stale titles ask TMDB again.
+                let calendar = ReleaseCalendarModel()
+                await calendar.load(items: titles, profileID: profiles.activeID)
+                await center.schedule(EpisodeAlerts.plan(calendar.entries, now: Date()), prefix: EpisodeAlerts.idPrefix)
+            } else {
+                await center.clear(EpisodeAlerts.idPrefix)
+            }
+            if preferences.editorialAlerts {
+                let notices = await EditorialInbox.notices()
+                let plan = EditorialFeed.plan(notices, followed: Set(titles.map(\.id)), now: Date())
+                await center.schedule(plan, prefix: EditorialFeed.idPrefix)
+            } else {
+                await center.clear(EditorialFeed.idPrefix)
+            }
         }
     }
 }
 
-/// Ma liste's bell: turns the reminders on (asking the system the first time) or off.
-struct EpisodeAlertsButton: View {
+/// Ma liste's bell: opens the Notifications page. Filled when any reminder is on.
+struct RemindersButton: View {
     @State private var preferences = AppPreferences.shared
-    @State private var showsDenied = false
-    @State private var showsEnabled = false
+    @State private var showsSettings = false
+
+    var body: some View {
+        Button { showsSettings = true } label: {
+            Image(systemName: preferences.episodeAlerts || preferences.editorialAlerts ? "bell.fill" : "bell")
+        }
+        .accessibilityLabel("Notifications")
+        .sheet(isPresented: $showsSettings) { NotificationSettingsView() }
+        // A tapped reminder opens its title: the page must not stay over it.
+        .onChange(of: ReminderCenter.shared.tapped) { _, route in if route != nil { showsSettings = false } }
+    }
+}
+
+/// Both switches, each saying exactly what it sends. Events are promotional (guideline 4.5.4): their own switch, off
+/// by default, with the consent wording next to it, and turned off here at any time.
+struct NotificationSettingsView: View {
+    @State private var preferences = AppPreferences.shared
+    @State private var denied = false
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Button {
-            Task { await toggle() }
-        } label: {
-            Image(systemName: preferences.episodeAlerts ? "bell.fill" : "bell")
-        }
-        .accessibilityLabel("Me prévenir des nouveaux épisodes")
-        .accessibilityValue(preferences.episodeAlerts ? "Activé" : "Désactivé")
-        .alert("Notifications désactivées", isPresented: $showsDenied) {
-            Button("Ouvrir les Réglages") {
-                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+        NavigationStack {
+            List {
+                Section {
+                    Toggle("Nouveaux épisodes", isOn: binding(\.episodeAlerts)).tint(Theme.Palette.match)
+                } footer: {
+                    Text("Une notification à 9 h le jour de sortie de chaque épisode des séries de votre liste et de celles en cours.")
+                }
+                Section {
+                    Toggle("Événements Plaid", isOn: binding(\.editorialAlerts)).tint(Theme.Palette.match)
+                } footer: {
+                    Text("J’accepte de recevoir des annonces de Plaid : films très attendus et séries populaires choisis par l’équipe. Au plus trois par semaine, jamais la nuit, sans son. Désactivable ici à tout moment.")
+                }
+                if denied {
+                    Section {
+                        Button("Autoriser dans les Réglages") {
+                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                        }
+                    } footer: {
+                        Text("Les notifications de Plaid sont désactivées dans les Réglages de l’iPhone.")
+                    }
+                }
             }
-            Button("Annuler", role: .cancel) {}
-        } message: {
-            Text("Autorisez les notifications de Plaid dans les Réglages de l’iPhone pour être prévenu des nouveaux épisodes.")
-        }
-        .alert("C’est noté", isPresented: $showsEnabled) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Vous serez prévenu à 9 h le jour de sortie de chaque épisode des séries de votre liste et de celles en cours.")
+            .navigationTitle("Notifications")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
+            .task { denied = await ReminderCenter.shared.isDenied() }
         }
     }
 
-    private func toggle() async {
-        if preferences.episodeAlerts {
-            preferences.episodeAlerts = false
-        } else if await EpisodeAlertsCenter.shared.requestPermission() {
-            preferences.episodeAlerts = true
-            showsEnabled = true
-        } else {
-            showsDenied = true
-        }
+    /// Turning a switch on asks the system first; it stays off when notifications are refused.
+    private func binding(_ keyPath: ReferenceWritableKeyPath<AppPreferences, Bool>) -> Binding<Bool> {
+        Binding(get: { preferences[keyPath: keyPath] }, set: { on in
+            guard on else { return preferences[keyPath: keyPath] = false }
+            Task {
+                if await ReminderCenter.shared.requestPermission() {
+                    if keyPath == \AppPreferences.editorialAlerts { EditorialInbox.forgetFetch() }
+                    preferences[keyPath: keyPath] = true
+                    denied = false
+                } else {
+                    denied = true
+                }
+            }
+        })
     }
 }

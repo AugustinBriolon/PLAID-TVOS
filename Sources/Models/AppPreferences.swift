@@ -63,6 +63,7 @@ public final class AppPreferences {
         static let matchFrameRate = "app.preferences.matchFrameRate"
         static let hideSpoilers = "app.preferences.hideSpoilers"
         static let episodeAlerts = "app.preferences.episodeAlerts"
+        static let editorialAlerts = "app.preferences.editorialAlerts"
     }
 
     /// Clé API TMDB (v3) injectée au build via `Config/Secrets.xcconfig` → Info.plist (`TMDBApiKey`).
@@ -131,6 +132,11 @@ public final class AppPreferences {
         didSet { defaults.set(episodeAlerts, forKey: Keys.episodeAlerts) }
     }
 
+    /// Plaid's event notices (ADR 0076): promotional, so off until the viewer opts in on the Notifications page.
+    public var editorialAlerts: Bool {
+        didSet { defaults.set(editorialAlerts, forKey: Keys.editorialAlerts) }
+    }
+
     /// Whether this episode's picture is hidden: on, and not started nor watched.
     public func hidesSpoiler(progress: PlaybackProgress?) -> Bool {
         hideSpoilers && (progress?.position ?? 0) <= 0 && progress?.isFinished != true
@@ -166,6 +172,7 @@ public final class AppPreferences {
         self.useSystemCaptions = defaults.bool(forKey: Keys.useSystemCaptions)
         self.hideSpoilers = defaults.bool(forKey: Keys.hideSpoilers)
         self.episodeAlerts = defaults.bool(forKey: Keys.episodeAlerts)
+        self.editorialAlerts = defaults.bool(forKey: Keys.editorialAlerts)
         self.matchFrameRate = defaults.object(forKey: Keys.matchFrameRate) as? Bool ?? true
         self.upNextCountdown = defaults.object(forKey: Keys.upNextCountdown) as? Int ?? 10
         if defaults.object(forKey: Keys.showWatchProviders) == nil {
