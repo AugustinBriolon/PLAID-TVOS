@@ -92,6 +92,21 @@ Why (App Review gate): ten viewer-facing changes, checked against the guidelines
 > - **Profile code.** A profile can be protected by a four-digit code, kept on this device only.
 > - **Upcoming episodes.** Ma liste shows the next announced episodes of followed series, with dates from TMDB.
 
+## Player buttons and extensions on the iPhone (builds from 2026-12-06)
+
+Why (App Review gate, guidelines of 2026-10-16, checked 2026-12-06):
+- 2.3.1: all three are visible in the app and described below.
+- 2.5.2: an extension is a web address that lists streams, never code; adding one on the iPhone does what the web portal
+  already did for the Apple TV.
+- 5.1.1: nothing new leaves the device; an extension's address is kept in the Keychain, as on the Apple TV.
+
+> Player (iPhone, iPad and Apple TV): « Recommencer » now offers « Revenir à 23:14 » for a few seconds, so a tap by
+> mistake costs nothing. « Épisode suivant » says which episode it opens (« Épisode suivant · S2:É5 ») and is not
+> offered for an episode that has not aired yet. On the Apple TV the buttons give the focus back after a click.
+>
+> Extensions (iPhone/iPad, Réglages > Extensions): the viewer can add an extension's address to their account or remove one, with a
+> swipe. Until now this was done on the website. Plaid ships with none; the demo account has Plaid Démo.
+
 ## Search and release calendar (builds from 2026-12-03, iPhone, iPad and Apple TV)
 
 Why (App Review gate, guidelines of 2026-10-16, checked 2026-12-03):
