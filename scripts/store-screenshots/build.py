@@ -6,7 +6,7 @@ frame's transparent screen hole, so nothing is redrawn. The page is laid out at 
 rendered at the device's own scale. Two kinds of output:
   - single: one screenshot, the device upright and bleeding off the bottom;
   - panorama (iPhone): one canvas cut in two, with the phone turned in 3D across the cut and a floating piece of UI.
-Usage: CHROME_PATH=... python3 scripts/store-screenshots/build.py [iphone|ipad]   (needs `kou setup-frames` once)
+Usage: CHROME_PATH=... python3 scripts/store-screenshots/build.py [iphone|ipad|appletv]   (needs `kou setup-frames` once)
 """
 import os, subprocess, sys, tempfile
 from pathlib import Path
@@ -36,22 +36,36 @@ IPAD_SINGLES = [
     dict(name="4-calendrier", c1="#0c2a24", c2="#1fa37a", img="04-calendar.png",
          kicker="Calendrier", title="Vos sorties, jour par jour.", sub="Les dates de vos films et séries."),
 ]
+TV_SINGLES = [
+    dict(name="1-accueil", c1="#3a0a10", c2="#e50914", img="01-home.png",
+         kicker="Chaque soir", title="Quoi regarder ce soir ?", sub="Le Top 10 du jour, les sorties, les tendances."),
+    dict(name="2-saga", c1="#2a1a08", c2="#b8862b", img="02-saga.png",
+         kicker="Sagas", title="Chaque saga dans l’ordre.", sub="Ordre de sortie ou ordre de l’histoire."),
+    dict(name="3-calendrier", c1="#0c2a24", c2="#1fa37a", img="03-calendar.png",
+         kicker="Calendrier", title="Vos sorties, jour par jour.", sub="Les dates de vos films et séries."),
+]
 IPHONE_PANORAMAS = [
     dict(name="4-calendrier", c1="#0c2a24", c2="#1fa37a", phone="04-calendar.png", card="05-malist.png", card_crop=0.33,
          kicker="Calendrier", title="Vos sorties, jour par jour.", sub="Les dates de vos films et séries, et vos prochains épisodes."),
 ]
 
-# size: the store screenshot; hole: where the capture sits in the frame PNG; device: its CSS box at iPhone scale.
+# size: the store screenshot; hole: where the capture sits in the frame PNG; base: the layout width in CSS pixels
+# (iPhone scale, or 1080p for the TV); device: the framed capture's CSS box; cap: where the caption starts.
 PROFILES = {
     "iphone": dict(size=(1320, 2868), frame="iPhone 17 Pro Max - Deep Blue - Portrait.png", hole=(75, 66),
                    device="width:1180px;left:70px;top:1090px", singles=IPHONE_SINGLES, panoramas=IPHONE_PANORAMAS),
     "ipad": dict(size=(2064, 2752), frame="iPad Pro 13 - M4 - Space Gray - Portrait.png", hole=(118, 124),
                  device="width:1200px;left:60px;top:730px", singles=IPAD_SINGLES, panoramas=[]),
+    # Landscape: the caption in a left column, the TV on the right.
+    "appletv": dict(size=(3840, 2160), frame="Apple TV - 4K.png", hole=(104, 120), base=1920, cap=(90, 330),
+                    device="width:1290px;left:580px;top:170px", singles=TV_SINGLES, panoramas=[],
+                    css=".cap{width:460px}.kick{font-size:24px;margin-bottom:20px}.title{font-size:74px}.sub{font-size:30px;margin-top:24px}"),
 }
 PROFILE = PROFILES[DEVICE]
 W, H = PROFILE["size"]
-SCALE = W / 1320  # the layout below is written at iPhone scale
-VW, VH = 1320, round(H / SCALE)
+VW = PROFILE.get("base", 1320)
+SCALE = W / VW
+VH = round(H / SCALE)
 
 CSS = """
 *{box-sizing:border-box;margin:0}
@@ -66,7 +80,7 @@ html,body{width:%dpx;height:%dpx;overflow:hidden;font-family:-apple-system,'SF P
 .ph{position:absolute;display:block;filter:drop-shadow(0 90px 110px rgba(0,0,0,.55))}
 .card{position:absolute;overflow:hidden;border-radius:80px;box-shadow:0 0 0 4px rgba(255,255,255,.16),0 80px 140px rgba(0,0,0,.55)}
 .card img{display:block;width:100%%}
-""" % (2 * VW, VH)
+""" % (2 * VW, VH) + PROFILE.get("css", "")
 
 def framed(shot: Path, dest: Path) -> Path:
     frame = Image.open(FRAMES / PROFILE["frame"]).convert("RGBA")
@@ -95,7 +109,7 @@ def single(spec, tmp):
     phone = framed(RAW / spec["img"], tmp / f'{spec["name"]}-phone.png')
     html = (f'<!doctype html><meta charset="utf-8"><style>{CSS}</style><body style="--c1:{spec["c1"]};--c2:{spec["c2"]}">'
             f'<div class="bg"></div><div class="glow" style="left:-300px;top:1100px;width:1900px;height:1900px"></div>'
-            f'{text(spec, 120)}<div class="scene"><img class="ph" src="{phone.as_uri()}" style="{PROFILE["device"]}"></div></body>')
+            f'{text(spec, *PROFILE.get("cap", (120, 150)))}<div class="scene"><img class="ph" src="{phone.as_uri()}" style="{PROFILE["device"]}"></div></body>')
     png = tmp / f'{spec["name"]}.png'
     chrome(html, png, VW)
     save(Image.open(png), OUT / f'{spec["name"]}.png')
