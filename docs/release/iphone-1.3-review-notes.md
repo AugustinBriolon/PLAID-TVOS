@@ -108,6 +108,20 @@ Why (App Review gate, guidelines of 2026-10-16, checked 2026-12-06):
 > Extensions (iPhone/iPad, Réglages > Extensions): the viewer can add an extension's address to their account or remove one, with a
 > swipe. Until now this was done on the website. Plaid ships with none; the demo account has Plaid Démo.
 
+## New episode reminders (builds from 2026-12-06, iPhone and iPad)
+
+Why (App Review gate, guidelines of 2026-10-16, checked 2026-12-06):
+- 2.3.1: visible in the app (bell on Ma liste) and described below.
+- 4.5.4: notifications are not required to use the app, are off until the viewer turns them on, and only announce
+  episodes of series the viewer follows; nothing promotional.
+- 5.1.1: local notifications only, planned on the device from dates the calendar already has. No push token or other
+  data leaves the device; App Privacy is unchanged. The permission is asked when the viewer taps the bell.
+
+> New episode reminders (iPhone/iPad, Ma liste > bell icon next to the calendar): when turned on, the app asks for the
+> notification permission and schedules a local notification at 9:00 on the day an episode of a series in Ma liste or
+> in progress comes out (dates from TMDB). Tapping it opens the series. To try it with the demo account, add a running series to Ma liste
+> first; turning the bell off removes every pending reminder.
+
 ## Search and release calendar (builds from 2026-12-03, iPhone, iPad and Apple TV)
 
 Why (App Review gate, guidelines of 2026-10-16, checked 2026-12-03):
@@ -125,7 +139,7 @@ Why (App Review gate, guidelines of 2026-10-16, checked 2026-12-03):
 > Release calendar (Ma liste > Calendrier): a month of the release dates of the titles the viewer follows (their
 > list and the series they are watching), with the month's releases listed by day. A release opens the title's page;
 > an episode opens the series on that season. Releases already watched on this profile carry a check. Dates come
-> from TMDB. The calendar only shows dates: it plays nothing and sends no notification.
+> from TMDB. The calendar only shows dates and plays nothing; reminders are described above.
 
 ## Open with TMDB (owner decision, before any external or App Store submission)
 
