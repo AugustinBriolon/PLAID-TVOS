@@ -12,13 +12,17 @@ public enum LetterboxdImport {
         /// 0.5 to 5 stars.
         public var rating: Double?
         public var liked: Bool
+        /// When the member last watched it (the diary's « Watched Date »), else when they logged it.
+        public var watchedAt: Date?
 
-        public init(tmdbID: Int? = nil, name: String, year: String? = nil, rating: Double? = nil, liked: Bool = false) {
+        public init(tmdbID: Int? = nil, name: String, year: String? = nil, rating: Double? = nil, liked: Bool = false,
+                    watchedAt: Date? = nil) {
             self.tmdbID = tmdbID
             self.name = name
             self.year = year
             self.rating = rating
             self.liked = liked
+            self.watchedAt = watchedAt
         }
 
         /// The opinion a Letterboxd entry gives, or nil for a middling rating or none.
@@ -81,13 +85,16 @@ public enum LetterboxdImport {
         let column = { (name: String) in header.firstIndex { $0.trimmingCharacters(in: .whitespaces) == name } }
         guard let nameIndex = column("Name") else { return [] }
         let yearIndex = column("Year"), ratingIndex = column("Rating")
+        // The diary has the viewing's own date; the other files only the day the entry was logged.
+        let dateIndex = column("Watched Date") ?? column("Date")
         return rows.dropFirst().compactMap { row in
             guard row.indices.contains(nameIndex) else { return nil }
             let name = row[nameIndex].trimmingCharacters(in: .whitespaces)
             guard !name.isEmpty else { return nil }
             let year = yearIndex.flatMap { row.indices.contains($0) ? row[$0] : nil }.flatMap { $0.isEmpty ? nil : $0 }
             let rating = ratingIndex.flatMap { row.indices.contains($0) ? Double(row[$0]) : nil }
-            return Film(name: name, year: year, rating: rating)
+            let date = dateIndex.flatMap { row.indices.contains($0) ? Self.day(row[$0]) : nil }
+            return Film(name: name, year: year, rating: rating, watchedAt: date)
         }
     }
 
@@ -140,9 +147,20 @@ public enum LetterboxdImport {
             }
             known.liked = known.liked || film.liked
             known.rating = film.rating ?? known.rating
+            // The latest viewing: a rewatch logged in the diary counts more than the first one.
+            known.watchedAt = [known.watchedAt, film.watchedAt].compactMap { $0 }.max()
             byKey[key] = known
         }
         return order.compactMap { byKey[$0] }
+    }
+
+    /// « 2024-03-17 », as Letterboxd writes dates, at noon UTC so the day stays the same in every time zone.
+    static func day(_ text: String) -> Date? {
+        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
     }
 
     /// RFC 4180: quoted fields may hold commas, line breaks and doubled quotes.
@@ -242,14 +260,14 @@ public enum LetterboxdImport {
         summary.notFound = matches.notFound
         for (film, item) in matches.items {
             if !library.isSeen(anyOf: [item.id]) {
-                library.markSeen(item)
+                library.markSeen(item, at: film.watchedAt)
                 summary.seen += 1
             } else {
                 summary.alreadySeen += 1
             }
             let hasOpinion = library.feedbackEntries.contains { $0.id == item.id }
             if let feedback = film.feedback, !hasOpinion {
-                library.setFeedback(feedback, for: item)
+                library.setFeedback(feedback, for: item, at: film.watchedAt)
                 if feedback == .liked { summary.liked += 1 } else { summary.disliked += 1 }
             }
         }
@@ -306,7 +324,8 @@ private final class FeedReader: NSObject, XMLParserDelegate {
             if let fields, let id = fields["tmdb:movieId"].flatMap(Int.init), let title = fields["letterboxd:filmTitle"] {
                 films.append(.init(tmdbID: id, name: title, year: fields["letterboxd:filmYear"],
                                    rating: fields["letterboxd:memberRating"].flatMap(Double.init),
-                                   liked: fields["letterboxd:memberLike"] == "Yes"))
+                                   liked: fields["letterboxd:memberLike"] == "Yes",
+                                   watchedAt: fields["letterboxd:watchedDate"].flatMap(LetterboxdImport.day)))
             }
             fields = nil
         } else if fields != nil {

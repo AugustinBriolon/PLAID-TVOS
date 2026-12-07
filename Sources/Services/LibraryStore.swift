@@ -105,9 +105,9 @@ public final class LibraryStore {
         [profileID.uuidString, String(syncRevision)] + feedbackByID.values.map { "\($0.id)=\($0.value.rawValue)" }.sorted()
     }
 
-    /// Records the opinion; giving the same one again withdraws it.
-    public func setFeedback(_ value: TitleFeedback, for item: MediaItem) {
-        let timestamp = now()
+    /// Records the opinion; giving the same one again withdraws it. `at`: when it was given elsewhere (an import).
+    public func setFeedback(_ value: TitleFeedback, for item: MediaItem, at date: Date? = nil) {
+        let timestamp = date ?? now()
         if feedbackByID[item.id]?.value == value {
             feedbackByID[item.id] = nil
             withdrawnFeedbackByID[item.id] = timestamp
@@ -246,8 +246,9 @@ public final class LibraryStore {
 
     /// A title seen elsewhere: stored as a finished play of the title, so it syncs, leaves the suggestions and seeds
     /// them like a film watched to the end. Episode marks of a series are left as they are.
-    public func markSeen(_ item: MediaItem) {
-        updateProgress(item: item, video: nil, position: 1, duration: 1)
+    /// `at`: when it was watched elsewhere (a Letterboxd diary date), so the suggestions weigh it by its real age.
+    public func markSeen(_ item: MediaItem, at date: Date? = nil) {
+        updateProgress(item: item, video: nil, position: 1, duration: 1, at: date)
     }
 
     /// Undoes `markSeen` (or a film watched to the end) for every id the title is known under.
@@ -271,9 +272,9 @@ public final class LibraryStore {
         return entry.position
     }
 
-    public func updateProgress(item: MediaItem, video: VideoItem?, position: Double, duration: Double) {
+    public func updateProgress(item: MediaItem, video: VideoItem?, position: Double, duration: Double, at date: Date? = nil) {
         guard position.isFinite, duration.isFinite, duration > 0 else { return }
-        let entry = PlaybackProgress(item: item, video: video, position: position, duration: duration, updatedAt: now())
+        let entry = PlaybackProgress(item: item, video: video, position: position, duration: duration, updatedAt: date ?? now())
         progressByID[entry.id] = entry
         if deletedProgressByID.removeValue(forKey: entry.id) != nil {
             persist(deletedProgressByID, key: StorageKey.deletedProgress(profileID))

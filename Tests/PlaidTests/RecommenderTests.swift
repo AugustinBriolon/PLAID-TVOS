@@ -17,10 +17,24 @@ struct RecommenderTests {
 
     @Test func likedTitlesSeedFirstThenTheMostRecentlyWatched() {
         let progress = [watched(movie("old")), watched(movie("recent"))]
-        let seeds = Recommender.seeds(progress: progress, feedback: [opinion(movie("loved"), .liked)], scope: nil)
+        let seeds = Recommender.seeds(progress: progress, feedback: [opinion(movie("loved"), .liked)], scope: nil, now: clock.now())
         #expect(seeds.map(\.item.id) == ["loved", "recent", "old"])
-        #expect(seeds[0].weight == Recommender.likedWeight)
+        #expect(abs(seeds[0].weight - Recommender.likedWeight) < 0.01)
         #expect(seeds[1].weight > seeds[2].weight)
+    }
+
+    @Test func anOldLikeCountsLessThanARecentOneButStaysAboveAWatch() {
+        let now = clock.now()
+        let years = { (n: Double) in now.addingTimeInterval(-n * 365 * 86_400) }
+        #expect(Recommender.likedWeight(givenAt: now, now: now) == Recommender.likedWeight)
+        #expect(abs(Recommender.likedWeight(givenAt: years(2), now: now) - Recommender.likedWeight / 2) < 0.001)
+        #expect(Recommender.likedWeight(givenAt: years(10), now: now) == Recommender.minimumLikedWeight)
+        // Imported from Letterboxd: the film liked last month seeds before the one liked in 2016.
+        let feedback = [FeedbackEntry(item: movie("2016"), value: .liked, updatedAt: years(10)),
+                        FeedbackEntry(item: movie("lastMonth"), value: .liked, updatedAt: years(0.08))]
+        let seeds = Recommender.seeds(progress: [], feedback: feedback, scope: nil, now: now)
+        #expect(seeds.map(\.item.id) == ["lastMonth", "2016"])
+        #expect(seeds[0].weight > seeds[1].weight)
     }
 
     @Test func aTitleBarelyStartedOrDislikedNeverSeeds() {

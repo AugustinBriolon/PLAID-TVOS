@@ -31,6 +31,26 @@ struct LetterboxdImportTests {
         #expect(LetterboxdImport.parseCSV("Date,Name,Year\n2024-01-02,Alien,1979\n").first?.rating == nil)
     }
 
+    @MainActor
+    @Test func theDiaryDateBecomesWhenTheFilmWasSeen() async {
+        let diary = "Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n2024-05-02,Alien,1979,x,4.5,,,2024-04-30\n2025-01-10,Alien,1979,x,5,Yes,,2025-01-09\n"
+        let films = LetterboxdImport.merged(LetterboxdImport.parseCSV(diary))
+        #expect(films.count == 1)
+        #expect(films[0].watchedAt == LetterboxdImport.day("2025-01-09"), "the latest viewing")
+        #expect(films[0].rating == 5)
+        #expect(LetterboxdImport.day("bad") == nil)
+
+        var service = StubService()
+        service.searchResults = [.movie: [MediaItem(id: "tmdb:348", name: "Alien", type: .movie, releaseInfo: "1979")]]
+        service.curated = [MediaItem(id: "tmdb:348", name: "Alien", type: .movie)]
+        let library = LibraryStore(defaults: UserDefaults(suiteName: "letterboxd-dates-\(UUID())")!)
+        _ = await LetterboxdImport.apply(films, to: library, service: service, language: "fr-FR")
+        #expect(library.progress(for: "tmdb:348")?.updatedAt == LetterboxdImport.day("2025-01-09"))
+        #expect(library.feedbackEntries.first?.updatedAt == LetterboxdImport.day("2025-01-09"))
+        // The feed carries the same date.
+        #expect(LetterboxdImport.parseFeed(Data(feed.utf8)).first?.watchedAt == nil)
+    }
+
     @Test func onlyPlainUsernamesMakeAFeedURL() {
         #expect(LetterboxdImport.feedURL(username: " @dave ")?.absoluteString == "https://letterboxd.com/dave/rss/")
         #expect(LetterboxdImport.feedURL(username: "a/b?c") == nil)

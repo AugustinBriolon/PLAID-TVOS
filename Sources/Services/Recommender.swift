@@ -14,16 +14,26 @@ enum Recommender {
     /// Below this share of a film or an episode, a title was tried, not watched.
     static let minimumWatchedFraction = 0.2
     static let likedWeight = 1.5
+    /// A liked title this old counts half: an opinion from years ago (a Letterboxd import) says less than last month's.
+    static let likedHalfLife: TimeInterval = 2 * 365 * 86_400
+    /// A liked title never counts less than a recent watch.
+    static let minimumLikedWeight = 0.75
+
+    /// `likedWeight`, halved every `likedHalfLife` since the opinion was given.
+    static func likedWeight(givenAt date: Date, now: Date) -> Double {
+        let age = max(0, now.timeIntervalSince(date))
+        return max(minimumLikedWeight, likedWeight * pow(0.5, age / likedHalfLife))
+    }
 
     /// Liked titles first, then the most recently watched ones; a disliked title never seeds.
     /// `scope` keeps one type: a film's recommendations are films, a series' are series.
-    static func seeds(progress: [PlaybackProgress], feedback: [FeedbackEntry], scope: MediaType?) -> [Seed] {
+    static func seeds(progress: [PlaybackProgress], feedback: [FeedbackEntry], scope: MediaType?, now: Date = Date()) -> [Seed] {
         let inScope = { (item: MediaItem) in scope == nil || item.type == scope }
         let disliked = Set(feedback.filter { $0.value == .disliked }.map(\.id))
         let liked = feedback
             .filter { $0.value == .liked && inScope($0.item) }
             .sorted { $0.updatedAt > $1.updatedAt }
-            .map { Seed(item: $0.item, weight: likedWeight) }
+            .map { Seed(item: $0.item, weight: likedWeight(givenAt: $0.updatedAt, now: now)) }
         let likedIDs = Set(liked.map(\.item.id))
 
         // One entry per title: its most recent progress that counts as watched.
