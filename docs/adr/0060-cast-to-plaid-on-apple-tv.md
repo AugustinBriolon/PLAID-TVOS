@@ -211,6 +211,29 @@ Accepted.
     `play()` interrupted by the player's own buffering pause no longer counts as a TV error.
   - Still open: whether a real Chromecast with Google TV or the tester's Philips plays the 4K HEVC stream. The
     tester's next report from build 202612071226 answers it.
+- Amended 2026-12-07 (tester reports 31 to 33, build 202612061918, « Sarah (Chromecast) », receiver user agent
+  `X11; Linux armv7l … CrKey/1.56`): a 4K HEVC source got `LOAD_FAILED` (the film came back to the phone with the
+  notice); then two 1080p H.264 sources played, and the TV's player stopped on an error 0.3 and 0.5 s after `PLAYING`,
+  which the phone read as the TV leaving. Picture and segments were fine (found at once); the stream's sound was 5.1
+  AAC, which a Chromecast up to the 3rd generation does not decode (Plex and Jellyfin cap AAC at 2 channels for
+  Chromecasts). The receiver's error status was not logged; it now is.
+  - `CastDeviceProfile.surroundSound`: 5.1 AAC for a Google TV Streamer and TVs with Cast built in, stereo AAC (192
+    kb/s) for « Chromecast », Ultra and Nest Hub. Profiles kept before read as stereo. An error within 5 s of
+    `PLAYING` with 5.1 sound restarts the stream once in stereo at the same second, in the same report, and the
+    device keeps stereo.
+  - The receiver's user agent tells the one shared model name apart: Cast OS (`X11 … CrKey`) is a 1st to 3rd
+    generation (1080p H.264 at most, stereo), Android a Chromecast with Google TV (4K HEVC, 5.1). Learned at the
+    first cast, so « Lire sur » then says « ne lit pas » for 4K HEVC on that device.
+  - Asked before sending (owner: find the best compatible source, say when there is none, never block): the question
+    now also comes for a source the TV may not show when another source of the film surely plays
+    (`CastDeviceProfile.asks`). Its buttons: switch to that source and send, « Envoyer quand même », « Fermer »; with
+    no compatible source it says so and keeps « Envoyer quand même » and « Fermer ».
+  - AirPlay video asks the same question when the sound goes to an AirPlay screen (route id, `airplay:<uid>`):
+    H.264 up to 1080p surely plays on any AirPlay screen; HEVC and 4K are « peut-être » until an AirPlay video to that
+    screen plays (or the Apple player refuses it, or the TV does not take the picture). « Fermer » leaves the sound on
+    the TV and the picture on the phone. AirPlay screens then show in the source list's « Pour [TV] » filter too.
+  - Not checked on a device (no Chromecast, no Xcode here): stereo on the tester's Chromecast, and the question on
+    an AirPlay route change. The tester's next report says whether the stereo stream plays.
 
 ## Consequences
 

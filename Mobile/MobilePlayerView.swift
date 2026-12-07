@@ -23,6 +23,8 @@ struct MobilePlayerView: View {
     /// The side that just skipped (−10 or 10), shown briefly; `skipCount` drives the haptic tick.
     @State private var skipFlash: Double?
     @State private var skipCount = 0
+    /// An AirPlay screen that cannot (or may not) show the source playing: asked before the picture goes to it.
+    @State private var airPlayQuestion: AirPlayQuestion?
     @ScaledMetric(relativeTo: .largeTitle) private var playGlyph: CGFloat = 44
 
     private static let autoHideDelay: Duration = .seconds(5)
@@ -88,14 +90,23 @@ struct MobilePlayerView: View {
                                  moveSubtitleDelay: controller.moveSubtitleDelay)
             }
         }
+        .sheet(item: $airPlayQuestion) { question in
+            CastRefusalSheet(name: question.name, limits: question.limits, format: question.format,
+                             alternative: question.alternative, certain: question.certain, onSwitch: { alternative in
+                controller?.switchSource(to: alternative, for: question.name)
+                controller?.engine.airPlayVideoTarget = question.name
+            }, onTry: {
+                controller?.engine.airPlayVideoTarget = question.name
+            })
+        }
         .task(id: playback.session?.id) {
             guard let session = playback.session else { return }
             let controller = controller ?? PlayerController(playback: playback)
             self.controller = controller
             externalDisplay.video = controller.engine.videoView
-            controller.engine.airPlayVideoTarget = AppPreferences.shared.airPlayVideo ? externalDisplay.soundName : nil
             if nowPlaying == nil { nowPlaying = NowPlaying(controller: controller) }
             controller.load(session)
+            sendPicture(to: externalDisplay.soundName)
             interact()
         }
         .task(id: lastInteraction) {
@@ -108,9 +119,7 @@ struct MobilePlayerView: View {
         // iOS runs the lock screen's clock from the rate: a refresh on each change and every 5 s keeps it right.
         .onChange(of: controller?.engine.phase) { nowPlaying?.update() }
         .onChange(of: airPlayOpen) { _, open in if !open { interact() } }
-        .onChange(of: externalDisplay.soundName) { _, name in
-            controller?.engine.airPlayVideoTarget = AppPreferences.shared.airPlayVideo ? name : nil
-        }
+        .onChange(of: externalDisplay.soundName) { _, name in sendPicture(to: name) }
         .onChange(of: Int((controller?.engine.currentTime ?? 0) / 5)) { nowPlaying?.update() }
         // A Chromecast reads the film from this iPhone: locked, the phone stops serving it and the TV stalls
         // (a tester's TV lost the film 90 s after the phone went to sleep). Same for a film watched here.
@@ -121,6 +130,35 @@ struct MobilePlayerView: View {
             nowPlaying = nil
             externalDisplay.video = nil
             controller?.close()
+        }
+    }
+
+    /// The sound went to an AirPlay screen: the picture follows (« Vidéo en AirPlay »), unless that screen cannot, or
+    /// may not, show this source while another source of the film surely plays there; then the viewer picks.
+    private func sendPicture(to name: String?) {
+        guard let controller else { return }
+        airPlayQuestion = nil
+        guard AppPreferences.shared.airPlayVideo, let name, let route = ExternalDisplay.airPlayRoute() else {
+            controller.engine.airPlayVideoTarget = nil
+            return
+        }
+        let profile = CastDeviceMemory.shared.profile(id: VLCPlayerEngine.airPlayDeviceID(route.id), model: nil, fallback: .airPlay)
+        let media = controller.engine.castMedia ?? controller.currentStream.map { CastMedia(release: $0.release) }
+        let verdict = media.map(profile.verdict) ?? .plays
+        guard let media, verdict != .plays else {
+            controller.engine.airPlayVideoTarget = name
+            return
+        }
+        Task {
+            let alternative = await controller.compatibleSource(for: profile)
+            // The route changed while the sources were ranked: that change asks its own question.
+            guard externalDisplay.soundName == name else { return }
+            guard CastDeviceProfile.asks(verdict, hasAlternative: alternative != nil) else {
+                controller.engine.airPlayVideoTarget = name
+                return
+            }
+            airPlayQuestion = AirPlayQuestion(name: name, limits: profile.limits, format: media.label,
+                                              alternative: alternative, certain: verdict == .cannot)
         }
     }
 
@@ -547,4 +585,14 @@ private struct AirPlayButton: UIViewRepresentable {
         return view
     }
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+}
+
+/// What the AirPlay question shows: the screen, what it surely plays, the source playing and a source it surely shows.
+private struct AirPlayQuestion: Identifiable {
+    let name: String
+    let limits: String
+    let format: String
+    let alternative: StreamItem?
+    let certain: Bool
+    var id: String { name }
 }

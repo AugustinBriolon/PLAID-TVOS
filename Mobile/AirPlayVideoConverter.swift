@@ -12,6 +12,8 @@ final class AirPlayVideoConverter: @unchecked Sendable {
         var audioTrack: Int32?
         var startTime = 0.0
         var firstSegment: Int?
+        /// 6 for 5.1 AAC, 2 for a device that decodes stereo AAC only (a Chromecast up to the 3rd generation).
+        var audioChannels = 6
     }
 
     /// libVLC writes the stream's header once it has waited this long (in film time, milliseconds) for every track,
@@ -65,9 +67,10 @@ final class AirPlayVideoConverter: @unchecked Sendable {
         Thread.detachNewThread { [self] in read(job, anchor: anchor, soundDelay: soundDelay, onFirstSegment: onFirstSegment) }
         let media = VLCMedia(url: job.source)
         // `avformat{mux=mp4}`: the only libVLC muxer whose output Apple's players take (its own `mp4frag` is refused,
-        // `mux=hls` crashes). shortcut: always 5.1 AAC, the layout checked on a Samsung TV; follow the source's
-        // channels once stereo and 7.1 films are tested.
-        media.addOption(":sout=#transcode{acodec=mp4a,ab=384,channels=6}:std{access=file,mux=avformat{mux=mp4,options={movflags=frag_keyframe+empty_moov+default_base_moof+frag_discont}},dst=\(pipe.path)}")
+        // `mux=hls` crashes). 5.1 AAC, the layout checked on a Samsung TV, unless the device takes stereo only.
+        // shortcut: follow the source's channels once stereo and 7.1 films are tested.
+        let channels = job.audioChannels == 2 ? 2 : 6
+        media.addOption(":sout=#transcode{acodec=mp4a,ab=\(channels == 2 ? 192 : 384),channels=\(channels)}:std{access=file,mux=avformat{mux=mp4,options={movflags=frag_keyframe+empty_moov+default_base_moof+frag_discont}},dst=\(pipe.path)}")
         // A planned start is a keyframe the file lists: libVLC opens exactly there (a hair later, or rounding picks
         // the keyframe before).
         if seek > 0 { media.addOption(":start-time=\(String(format: "%.3f", seek + (job.firstSegment == nil ? 0 : 0.005)))") }

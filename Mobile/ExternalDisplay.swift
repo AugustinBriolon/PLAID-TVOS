@@ -35,7 +35,12 @@ final class ExternalDisplay {
     }
 
     private static func airPlayRouteName() -> String? {
-        AVAudioSession.sharedInstance().currentRoute.outputs.first { $0.portType == .airPlay }?.portName
+        airPlayRoute()?.name
+    }
+
+    /// The AirPlay device the sound goes to: its route's id (stays while the device keeps its name) and its name.
+    nonisolated static func airPlayRoute() -> (id: String, name: String)? {
+        AVAudioSession.sharedInstance().currentRoute.outputs.first { $0.portType == .airPlay }.map { ($0.uid, $0.portName) }
     }
 
     func connect(_ scene: UIWindowScene) {

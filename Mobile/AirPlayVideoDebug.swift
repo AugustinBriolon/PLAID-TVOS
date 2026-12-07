@@ -131,7 +131,7 @@ enum AirPlayVideoDebug {
     }
 
     private static func runCast(of source: URL, to endpoint: NWEndpoint, at start: Double) async {
-        let cast = ChromecastPlayback(source: source, endpoint: endpoint, title: "Plaid debug cast", artwork: nil)
+        let cast = ChromecastPlayback(source: source, endpoint: endpoint, title: "Plaid debug cast", artwork: nil, surroundSound: true)
         self.cast = cast
         cast.onChange = { [weak cast] in
             guard let cast else { return }

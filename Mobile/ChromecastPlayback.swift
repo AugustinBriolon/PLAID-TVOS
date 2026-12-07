@@ -12,6 +12,14 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     /// The receiver played or paused this film at least once: a failure after that is the TV leaving, not a film it
     /// cannot play.
     private(set) var hasPlayed = false
+    /// The TV's player stopped on an error within a few seconds of starting: the stream, not the TV leaving
+    /// (a tester's Chromecast, 0.3 s after PLAYING with 5.1 sound, 2026-12-07).
+    private(set) var stoppedRightAfterStart = false
+    /// The user agent the TV's player asks the stream with: it tells a Chromecast's generation.
+    private(set) var receiverAgent: String?
+    /// 5.1 AAC; false sends stereo, for a device that decodes stereo AAC only.
+    let surroundSound: Bool
+    private var playingSince: Date?
 
     private let source: URL
     private let endpoint: NWEndpoint
@@ -41,8 +49,11 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     /// How long the TV gets to start the film once asked: it downloads the playlist and the first segments.
     private static let loadDelay: TimeInterval = 30
     private static let connectDelay: TimeInterval = 10
+    /// An error this soon after the film started playing is the stream's, not the TV leaving.
+    private static let rightAfterStart: TimeInterval = 5
     /// - Parameter endpoint: the TV's Cast service on the Wi-Fi.
-    init(source: URL, endpoint: NWEndpoint, title: String?, artwork: URL?) {
+    init(source: URL, endpoint: NWEndpoint, title: String?, artwork: URL?, surroundSound: Bool) {
+        self.surroundSound = surroundSound
         self.source = source
         self.endpoint = endpoint
         self.title = title
@@ -75,7 +86,13 @@ final class ChromecastPlayback: RemoteVideoPlayback {
                 guard mine == attempt else { return }
                 // Without the file's keyframe list the playlist grows as the film is converted: live again.
                 guard let plan else { return fail(.conversion("no keyframe index, no whole-film playlist")) }
-                let started = try await AirPlayVideoSession.start(source: source, at: seconds, audioTrack: audioTrack, plan: plan)
+                let started = try await AirPlayVideoSession.start(source: source, at: seconds, audioTrack: audioTrack,
+                                                                  audioChannels: surroundSound ? 6 : 2, plan: plan) { [weak self] agent in
+                    Task { @MainActor in
+                        guard let self, self.receiverAgent == nil else { return }
+                        self.receiverAgent = agent
+                    }
+                }
                 guard mine == attempt else { return started.stop() }
                 session = started
                 pendingLoad = seconds
@@ -209,7 +226,10 @@ final class ChromecastPlayback: RemoteVideoPlayback {
             // The platform closes the link when the TV is taken by something else.
             if message.source == transport || message.source == CastMessage.platform { fail(.receiver("closed by the TV")) }
         case (CastMessage.media, "MEDIA_STATUS"):
-            if let status = CastPayload.mediaStatus(payload) { mediaChanged(to: status) }
+            guard let status = CastPayload.mediaStatus(payload) else { break }
+            // The receiver's own words on an error (detailed error code, extended status): the report needs them.
+            if status.idleReason == "ERROR" { note("error status: \(message.payload.prefix(400))") }
+            mediaChanged(to: status)
         case (CastMessage.media, "LOAD_FAILED"), (CastMessage.media, "INVALID_REQUEST"), (CastMessage.media, "ERROR"):
             // Real receivers also answer these to a LOAD they cannot take: waiting for the 30 s deadline hid why.
             fail(.refusedByTV(String(message.payload.prefix(160))))
@@ -256,11 +276,18 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         switch new.playerState {
         case "PLAYING", "PAUSED":
             hasPlayed = true
+            if new.playerState == "PLAYING", playingSince == nil { playingSince = Date() }
             set(new.playerState == "PLAYING" ? .playing : .paused)
         case "IDLE" where new.idleReason == "FINISHED":
             set(.ended)
         case "IDLE" where new.idleReason == "ERROR":
-            // Before it ever played, the TV's player could not read the stream; after, it lost it.
+            // Before it ever played, the TV's player could not read the stream; right after it started, it could not
+            // decode it (its sound, as a rule); later, it lost it.
+            if let playingSince, Date().timeIntervalSince(playingSince) < Self.rightAfterStart {
+                stoppedRightAfterStart = true
+                let after = String(format: "%.1f", Date().timeIntervalSince(playingSince))
+                return fail(.receiver("the TV's player stopped on an error \(after) s after it started"))
+            }
             fail(hasPlayed ? .receiver("the TV's player stopped on an error") : .refusedByTV("the TV's player stopped on an error"))
         default:
             // Buffering, or idle between two loads: the last state stands.

@@ -22,6 +22,9 @@ struct MobileCastSheet: View {
         let name: String
         let limits: String
         let alternative: StreamItem?
+        /// The TV surely cannot show the source; false: it may not (its model does not tell), and a source it
+        /// surely shows exists.
+        let certain: Bool
         var id: ObjectIdentifier { ObjectIdentifier(device) }
     }
 
@@ -75,7 +78,8 @@ struct MobileCastSheet: View {
         // A modal, the same on every iOS: a confirmation dialog is an action sheet on iOS 18 and an arrow popover
         // from iOS 26.
         .sheet(item: $refusal) { refusal in
-            CastRefusalSheet(name: refusal.name, limits: refusal.limits, format: media?.label ?? "", alternative: refusal.alternative, onSwitch: { alternative in
+            CastRefusalSheet(name: refusal.name, limits: refusal.limits, format: media?.label ?? "", alternative: refusal.alternative,
+                             certain: refusal.certain, onSwitch: { alternative in
                 controller.switchSource(to: alternative, thenCastTo: refusal.device)
                 dismiss()
             }, onTry: { send(refusal.device) })
@@ -101,13 +105,16 @@ struct MobileCastSheet: View {
         let note = symbol == "tv" ? media.map { chromecasts.profile(for: device).note(for: $0) } : nil
         return deviceRow(chromecasts.label(for: device), symbol: symbol, verdict: note, isCurrent: controller.engine.castRenderer === device,
                          isSending: lookingUp === device) {
-            guard note?.verdict == .cannot else { return send(device) }
+            // A source it may not show is sent at once when no other would surely do better; else the viewer picks.
+            guard let verdict = note?.verdict, verdict != .plays else { return send(device) }
             lookingUp = device
             Task {
-                let alternative = await controller.compatibleSource(for: chromecasts.profile(for: device))
+                let profile = chromecasts.profile(for: device)
+                let alternative = await controller.compatibleSource(for: profile)
                 lookingUp = nil
-                refusal = Refusal(device: device, name: chromecasts.label(for: device),
-                                  limits: chromecasts.profile(for: device).limits, alternative: alternative)
+                guard CastDeviceProfile.asks(verdict, hasAlternative: alternative != nil) else { return send(device) }
+                refusal = Refusal(device: device, name: chromecasts.label(for: device), limits: profile.limits,
+                                  alternative: alternative, certain: verdict == .cannot)
             }
         }
     }
@@ -199,13 +206,16 @@ extension CastVerdict {
     }
 }
 
-/// Asked before sending to a TV that cannot show the source playing: what it cannot show, what it can, and the
-/// way out. The source switch comes first when there is one; nothing is disabled.
+/// Asked before sending to a TV that cannot (or may not) show the source playing: what it cannot show, what it
+/// surely shows, and the way out: the best source of the film it surely shows, when there is one; send anyway; close.
+/// Nothing is blocked. Used for a Chromecast (« Lire sur ») and for an AirPlay screen (the player's AirPlay button).
 struct CastRefusalSheet: View {
     let name: String
     let limits: String
     let format: String
     let alternative: StreamItem?
+    /// False: the TV may not show it (its model does not tell); the words say « peut-être ».
+    var certain = true
     let onSwitch: (StreamItem) -> Void
     let onTry: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -235,11 +245,11 @@ struct CastRefusalSheet: View {
 
     private var message: some View {
         VStack(spacing: Theme.Spacing.s) {
-            Image(systemName: "tv.slash")
+            Image(systemName: certain ? "tv.slash" : "questionmark.circle")
                 .font(.largeTitle)
-                .foregroundStyle(Theme.Palette.danger)
+                .foregroundStyle(certain ? Theme.Palette.danger : Theme.Palette.rating)
                 .accessibilityHidden(true)
-            Text("« \(name) » ne peut pas lire cette source")
+            Text(certain ? "« \(name) » ne peut pas lire cette source" : "« \(name) » ne lit peut-être pas cette source")
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
@@ -270,10 +280,10 @@ struct CastRefusalSheet: View {
                 dismiss()
                 onTry()
             } label: {
-                Text("Essayer quand même").frame(maxWidth: .infinity)
+                Text("Envoyer quand même").frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
-            Button("Annuler", role: .cancel) { dismiss() }
+            Button("Fermer", role: .cancel) { dismiss() }
                 .foregroundStyle(Theme.Palette.textSecondary)
         }
         .controlSize(.large)
@@ -281,7 +291,9 @@ struct CastRefusalSheet: View {
 
     private var explanation: String {
         let source = format.isEmpty ? "Cette source" : "Cette source est en \(format)"
-        let way = alternative == nil ? " Aucune autre source de ce film ne passe sûrement sur cette TV." : " Une autre source du même film passe, au même moment du film."
+        let way = alternative == nil
+            ? " Aucune source de ce film ne passe à coup sûr sur cette TV : vous pouvez l'envoyer quand même."
+            : " Une autre source du même film passe à coup sûr, au même moment du film."
         return "\(source) ; cette TV lit à coup sûr \(limits).\(way)"
     }
 }

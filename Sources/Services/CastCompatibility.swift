@@ -136,20 +136,38 @@ public enum CastVerdict: Equatable, Sendable {
 public struct CastDeviceProfile: Codable, Equatable, Sendable {
     public var sure: CastCapability
     public var best: CastCapability
+    /// The device decodes 5.1 AAC; else the phone sends the sound as stereo AAC. A Chromecast up to the 3rd
+    /// generation and the Ultra decode stereo AAC only (Plex and Jellyfin cap AAC at 2 channels for them): a tester's
+    /// Chromecast stopped on an error half a second after it started playing a 5.1 stream (2026-12-07).
+    public var surroundSound: Bool
 
-    public init(sure: CastCapability, best: CastCapability) {
-        (self.sure, self.best) = (sure, best)
+    public init(sure: CastCapability, best: CastCapability, surroundSound: Bool = true) {
+        (self.sure, self.best, self.surroundSound) = (sure, best, surroundSound)
+    }
+
+    private enum CodingKeys: String, CodingKey { case sure, best, surroundSound }
+
+    /// Profiles kept before `surroundSound` existed read as stereo: the safe sound for any device.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sure = try container.decode(CastCapability.self, forKey: .sure)
+        best = try container.decode(CastCapability.self, forKey: .best)
+        surroundSound = try container.decodeIfPresent(Bool.self, forKey: .surroundSound) ?? false
     }
 
     private static let fullHD = CastCapability(codecs: [.h264], maxHeight: 1080)
     private static let uhd = CastCapability(codecs: [.h264, .hevc, .vp9], maxHeight: 2160)
+
+    /// An AirPlay screen publishes no codecs: H.264 up to 1080p plays on any of them (Apple TV HD included); HEVC and
+    /// 4K depend on the device (an Apple TV 4K or a recent TV), learned by its first AirPlay video.
+    public static let airPlay = CastDeviceProfile(sure: fullHD, best: CastCapability(codecs: [.h264, .hevc], maxHeight: 2160))
 
     /// From the model a device announces (`md`), after Google's « Supported Media for Google Cast » table. A TV
     /// with Cast built in announces its own model number: assumed to be like a Google TV, until a cast says.
     public static func forModel(_ model: String?) -> CastDeviceProfile {
         switch model?.trimmingCharacters(in: .whitespaces).lowercased() {
         case "chromecast ultra":
-            return .init(sure: uhd, best: uhd)
+            return .init(sure: uhd, best: uhd, surroundSound: false)
         case "google tv streamer":
             var streamer = uhd
             streamer.codecs.insert(.av1)
@@ -159,9 +177,28 @@ public struct CastDeviceProfile: Codable, Equatable, Sendable {
             return .init(sure: hd, best: hd)
         case "google nest hub", "google nest hub max":
             let hub = CastCapability(codecs: [.h264, .vp9], maxHeight: 720)
-            return .init(sure: hub, best: hub)
+            return .init(sure: hub, best: hub, surroundSound: false)
+        case "chromecast":
+            // A 3rd generation (stereo AAC only) or a Chromecast with Google TV: stereo until the device says which.
+            return .init(sure: fullHD, best: uhd, surroundSound: false)
         default:
             return .init(sure: fullHD, best: uhd)
+        }
+    }
+
+    /// What the receiver's own user agent tells, for the one model name two devices share (« Chromecast »): the
+    /// Cast OS of a 1st to 3rd generation (`X11; Linux armv7l … CrKey`, the tester's, 2026-12-07) plays 1080p H.264
+    /// with stereo sound; a Chromecast with Google TV runs Android. Other models already say what they are.
+    public mutating func learn(userAgent: String, model: String?) {
+        guard model?.trimmingCharacters(in: .whitespaces).lowercased() == "chromecast" else { return }
+        if userAgent.contains("Android") {
+            sure = Self.uhd
+            best = Self.uhd
+            surroundSound = true
+        } else if userAgent.contains("CrKey"), userAgent.contains("X11") {
+            sure = Self.fullHD
+            best = Self.fullHD
+            surroundSound = false
         }
     }
 
@@ -205,6 +242,12 @@ public struct CastDeviceProfile: Codable, Equatable, Sendable {
         let size = sure.maxHeight >= 2160 ? "4K" : "\(sure.maxHeight)p"
         let order: [CastVideoCodec] = [.h264, .hevc, .vp9, .av1]
         return "jusqu'au \(size), en \(order.filter(sure.codecs.contains).map(\.label).joined(separator: " ou "))"
+    }
+
+    /// Whether to ask before sending: always for a source the device cannot show, and for one it may not show when
+    /// another source of the film surely plays (the viewer then picks; nothing is ever blocked).
+    public static func asks(_ verdict: CastVerdict, hasAlternative: Bool) -> Bool {
+        verdict == .cannot || (verdict == .mayPlay && hasAlternative)
     }
 
     /// The best-ranked source this device surely plays, other than the one playing; nil when none does.

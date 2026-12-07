@@ -26,18 +26,26 @@ public final class CastDeviceMemory: @unchecked Sendable {
         lock.withLock { stored }
     }
 
-    /// What the device plays: as learned, else as its model says.
-    public func profile(id: String?, model: String?) -> CastDeviceProfile {
-        lock.withLock { stored.first { $0.id == id }?.profile } ?? .forModel(model)
+    /// What the device plays: as learned, else as its model says (`fallback` for a device with no model: AirPlay).
+    public func profile(id: String?, model: String?, fallback: CastDeviceProfile? = nil) -> CastDeviceProfile {
+        lock.withLock { stored.first { $0.id == id }?.profile } ?? fallback ?? .forModel(model)
     }
 
     /// Records a cast's outcome; the device moves to the front.
-    public func learn(id: String, name: String, model: String?, media: CastMedia, played: Bool) {
+    public func learn(id: String, name: String, model: String?, media: CastMedia, played: Bool, fallback: CastDeviceProfile? = nil) {
+        update(id: id, name: name, model: model, fallback: fallback) { profile in
+            played ? profile.learn(played: media) : profile.learn(refused: media)
+        }
+    }
+
+    /// Changes what is known of a device (its user agent, the sound it refused); the device moves to the front.
+    public func update(id: String, name: String, model: String?, fallback: CastDeviceProfile? = nil,
+                       _ change: (inout CastDeviceProfile) -> Void) {
         lock.withLock {
             var devices = stored
-            var device = devices.first { $0.id == id } ?? Device(id: id, name: name, model: model, profile: .forModel(model))
+            var device = devices.first { $0.id == id } ?? Device(id: id, name: name, model: model, profile: fallback ?? .forModel(model))
             device.name = name
-            played ? device.profile.learn(played: media) : device.profile.learn(refused: media)
+            change(&device.profile)
             devices.removeAll { $0.id == id }
             devices.insert(device, at: 0)
             defaults.set(try? JSONEncoder().encode(Array(devices.prefix(Self.limit))), forKey: Self.key)

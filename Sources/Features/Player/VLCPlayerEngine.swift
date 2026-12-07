@@ -295,14 +295,18 @@ final class VLCPlayerEngine: NSObject {
     }
 
     /// False when the TV's address is unknown: the cast then goes through libVLC.
-    private func beginCastStream(of url: URL, at seconds: Double) -> Bool {
+    /// - Parameter surround: nil sends the sound the device is known to decode (5.1 or stereo AAC).
+    private func beginCastStream(of url: URL, at seconds: Double, surround: Bool? = nil) -> Bool {
         guard let service = castRenderer.flatMap(ChromecastFinder.shared.service(for:)) else {
             CastDiagnostics.shared.note("no single Cast announcement has this name: libVLC casts, timeline shown as live")
             return false
         }
         let wasPaused = phase == .paused
         player.setRendererItem(nil)
-        let playback = ChromecastPlayback(source: url, endpoint: service.endpoint, title: mediaTitle, artwork: mediaArtworkURL)
+        let surround = surround ?? CastDeviceMemory.shared.profile(id: service.id, model: service.model).surroundSound
+        CastDiagnostics.shared.note("Cast stream sound: \(surround ? "5.1" : "stereo") AAC")
+        let playback = ChromecastPlayback(source: url, endpoint: service.endpoint, title: mediaTitle, artwork: mediaArtworkURL,
+                                          surroundSound: surround)
         playback.onChange = { [weak self] in self?.remoteChanged() }
         remote = playback
         phase = .opening
@@ -323,8 +327,19 @@ final class VLCPlayerEngine: NSObject {
     private func castStreamFailed(_ cast: ChromecastPlayback, reason: String) {
         guard let url = currentURL else { return }
         let resume = currentTime
+        learnReceiver(of: cast)
         if case .refusedByTV = cast.failure { learnCastOutcome(played: false) }
-        guard !cast.hasPlayed else {
+        // Stopped on an error as soon as it started: a device that decodes stereo AAC only, sent 5.1. Once more in
+        // stereo, at the same second, in the same report; the device keeps stereo from now on.
+        if cast.stoppedRightAfterStart, cast.surroundSound {
+            CastDiagnostics.shared.note("\(reason): once more with stereo sound")
+            learnCastDevice { $0.surroundSound = false }
+            cast.stop(closingReceiver: false)
+            remote = nil
+            lastRemoteState = nil
+            if beginCastStream(of: url, at: resume, surround: false) { return }
+        }
+        guard !cast.hasPlayed || cast.stoppedRightAfterStart else {
             endRemoteVideo(reason)
             castRenderer = nil
             castName = nil
@@ -480,9 +495,30 @@ final class VLCPlayerEngine: NSObject {
 
     /// What the TV turned out to play, kept for the next time this film or another goes to it.
     private func learnCastOutcome(played: Bool) {
-        guard let renderer = castRenderer, let media = castMedia,
-              let service = ChromecastFinder.shared.service(for: renderer), let id = service.id else { return }
-        CastDeviceMemory.shared.learn(id: id, name: renderer.name, model: service.model, media: media, played: played)
+        guard let media = castMedia else { return }
+        learnCastDevice { played ? $0.learn(played: media) : $0.learn(refused: media) }
+    }
+
+    /// What the TV's player says it is (« Chromecast » is a 3rd generation or a Google TV).
+    private func learnReceiver(of cast: ChromecastPlayback) {
+        guard let agent = cast.receiverAgent, let model = castRenderer.flatMap(ChromecastFinder.shared.service(for:))?.model else { return }
+        learnCastDevice { $0.learn(userAgent: agent, model: model) }
+    }
+
+    private func learnCastDevice(_ change: (inout CastDeviceProfile) -> Void) {
+        guard let renderer = castRenderer, let service = ChromecastFinder.shared.service(for: renderer), let id = service.id else { return }
+        CastDeviceMemory.shared.update(id: id, name: renderer.name, model: service.model, change)
+    }
+
+    /// The AirPlay screen the sound goes to, as « Lire sur » and the source list know it: by its route's id.
+    static func airPlayDeviceID(_ uid: String) -> String { "airplay:\(uid)" }
+
+    /// What the AirPlay screen turned out to play. Only failures the picture explains count: a conversion that
+    /// failed says nothing about the TV.
+    private func learnAirPlayOutcome(played: Bool) {
+        guard let media = castMedia, let route = ExternalDisplay.airPlayRoute() else { return }
+        CastDeviceMemory.shared.learn(id: Self.airPlayDeviceID(route.id), name: route.name, model: nil, media: media,
+                                      played: played, fallback: .airPlay)
     }
 
     private var trackInformation: [[String: Any]] { player.media?.tracksInformation as? [[String: Any]] ?? [] }
@@ -514,7 +550,11 @@ final class VLCPlayerEngine: NSObject {
             lastRemoteState = remote.state
             let line = "\(remote is ChromecastPlayback ? "Cast stream" : "AirPlay video") \(remote.state) film time \(Int(remote.filmTime)) \(remote.summary)"
             CastDiagnostics.shared.note(line)
-            if remote is ChromecastPlayback, remote.state == .playing { learnCastOutcome(played: true) }
+            if let cast = remote as? ChromecastPlayback, remote.state == .playing {
+                learnCastOutcome(played: true)
+                learnReceiver(of: cast)
+            }
+            if remote is AirPlayVideoPlayback, remote.state == .playing { learnAirPlayOutcome(played: true) }
             #if DEBUG
             Self.debugMark(line)
             #endif
@@ -530,6 +570,10 @@ final class VLCPlayerEngine: NSObject {
         case .failed:
             let reason = remote.failure?.summary ?? "failed"
             if let cast = remote as? ChromecastPlayback { return castStreamFailed(cast, reason: reason) }
+            switch remote.failure {
+            case .playerRefused, .pictureNotTaken: learnAirPlayOutcome(played: false)
+            default: break
+            }
             airPlayVideoFailed = true
             leaveAirPlayVideo(reason)
         }

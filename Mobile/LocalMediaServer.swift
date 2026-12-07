@@ -11,6 +11,8 @@ final class LocalMediaServer: @unchecked Sendable {
     /// For the cast diagnostic; only touched on `queue`.
     private var requests = 0
     private var agents: Set<String> = []
+    /// Told each new user agent: a Chromecast's says which generation it is. Set before `start`.
+    var onUserAgent: (@Sendable (String) -> Void)?
 
     /// A request the TV waited this long for is worth a line however many came before.
     private static let slowAnswer: TimeInterval = 2
@@ -79,6 +81,7 @@ final class LocalMediaServer: @unchecked Sendable {
         let isEarly = requests <= Self.firstRequestsNoted
         if let agent = request.userAgent, agents.insert(agent).inserted {
             CastDiagnostics.shared.note("stream asked by \(connection.endpoint): \(agent)")
+            onUserAgent?(agent)
         }
         // Off the server's queue: an answer may wait many seconds for a segment being converted.
         DispatchQueue.global(qos: .userInitiated).async { [self] in

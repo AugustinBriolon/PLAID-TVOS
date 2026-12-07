@@ -10,6 +10,7 @@ final class AirPlayVideoSession {
 
     private let source: URL
     private let audioTrack: Int32?
+    private let audioChannels: Int
     private let store: AirPlayVideoStore
     private let server: LocalMediaServer
     private var converter: AirPlayVideoConverter?
@@ -23,10 +24,14 @@ final class AirPlayVideoSession {
 
     /// Starts converting `source` around `seconds` and returns once there is something to play.
     /// - Parameter plan: the film cut ahead on its keyframes, when the file lists them.
-    static func start(source: URL, at seconds: Double, audioTrack: Int32? = nil, plan: HLSPlan? = nil) async throws -> AirPlayVideoSession {
+    /// - Parameter audioChannels: 6 (5.1 AAC) or 2, for a device that decodes stereo AAC only.
+    /// - Parameter onUserAgent: each new user agent asking the stream: the TV's player says what it is.
+    static func start(source: URL, at seconds: Double, audioTrack: Int32? = nil, audioChannels: Int = 6, plan: HLSPlan? = nil,
+                      onUserAgent: (@Sendable (String) -> Void)? = nil) async throws -> AirPlayVideoSession {
         let store = try AirPlayVideoStore(plan: plan)
         let root = "/\(UUID().uuidString)/"
         let server = try LocalMediaServer(root: root) { [store] name in store.answer(for: name) }
+        server.onUserAgent = onUserAgent
         let port = try await server.start()
         // The TV can never reach the phone's own loopback: without a Wi-Fi address, say so instead of sending it.
         guard let host = Self.wifiAddress() else {
@@ -34,7 +39,8 @@ final class AirPlayVideoSession {
             throw NoWiFiAddress()
         }
         let address = "http://\(host):\(port)\(root)\(AirPlayVideoStore.playlistName)"
-        let session = AirPlayVideoSession(playlist: URL(string: address)!, source: source, audioTrack: audioTrack, store: store, server: server)
+        let session = AirPlayVideoSession(playlist: URL(string: address)!, source: source, audioTrack: audioTrack,
+                                          audioChannels: audioChannels, store: store, server: server)
         let (ready, isReady) = AsyncStream.makeStream(of: Void.self)
         session.onFirstSegment = { isReady.yield() }
         do {
@@ -55,10 +61,11 @@ final class AirPlayVideoSession {
         return session
     }
 
-    private init(playlist: URL, source: URL, audioTrack: Int32?, store: AirPlayVideoStore, server: LocalMediaServer) {
+    private init(playlist: URL, source: URL, audioTrack: Int32?, audioChannels: Int, store: AirPlayVideoStore, server: LocalMediaServer) {
         self.playlist = playlist
         self.source = source
         self.audioTrack = audioTrack
+        self.audioChannels = audioChannels
         self.store = store
         self.server = server
         store.onRestart = { [weak self] segment, run in
@@ -78,7 +85,7 @@ final class AirPlayVideoSession {
         if let plan = store.plan { return store.prepare(plan.index(at: seconds)) }
         let converter = AirPlayVideoConverter(store: store, run: 0)
         self.converter = converter
-        try converter.start(.init(source: source, audioTrack: audioTrack, startTime: seconds)) { [weak self] in
+        try converter.start(.init(source: source, audioTrack: audioTrack, startTime: seconds, audioChannels: audioChannels)) { [weak self] in
             Task { @MainActor in self?.onFirstSegment?() }
         }
     }
@@ -88,7 +95,7 @@ final class AirPlayVideoSession {
         converter?.stop()
         let converter = AirPlayVideoConverter(store: store, run: run)
         self.converter = converter
-        try converter.start(.init(source: source, audioTrack: audioTrack, firstSegment: segment)) { [weak self] in
+        try converter.start(.init(source: source, audioTrack: audioTrack, firstSegment: segment, audioChannels: audioChannels)) { [weak self] in
             Task { @MainActor in self?.onFirstSegment?() }
         }
     }

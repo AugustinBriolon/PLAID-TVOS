@@ -130,4 +130,69 @@ struct CompatibleSourceTests {
         #expect(CastDeviceProfile.forModel("Chromecast Ultra").compatibleSource(in: ranked, excluding: "https://a.example/1")?.url
                 == "https://a.example/2")
     }
+
+    // MARK: - Sound, receiver and AirPlay (2026-12-07 reports)
+
+    private let castOSAgent = "Mozilla/5.0 (X11; Linux armv7l) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.225 Safari/537.36 CrKey/1.56.500000"
+
+    @Test func aClassicChromecastGetsStereoSoundAndAGoogleTVOr5point1() {
+        #expect(!CastDeviceProfile.forModel("Chromecast").surroundSound)
+        #expect(!CastDeviceProfile.forModel("Chromecast Ultra").surroundSound)
+        #expect(CastDeviceProfile.forModel("Google TV Streamer").surroundSound)
+        #expect(CastDeviceProfile.forModel("49PUS8503/12").surroundSound)
+    }
+
+    @Test func theCastOSUserAgentSaysAChromecastIsAThirdGeneration() {
+        var profile = CastDeviceProfile.forModel("Chromecast")
+        #expect(profile.verdict(CastMedia(codec: .hevc, height: 2160)) == .mayPlay)
+        profile.learn(userAgent: castOSAgent, model: "Chromecast")
+        #expect(profile.verdict(CastMedia(codec: .hevc, height: 2160)) == .cannot)
+        #expect(profile.verdict(CastMedia(codec: .h264, height: 1080)) == .plays)
+        #expect(!profile.surroundSound)
+    }
+
+    @Test func anAndroidUserAgentSaysAChromecastIsAGoogleTV() {
+        var profile = CastDeviceProfile.forModel("Chromecast")
+        profile.learn(userAgent: "Mozilla/5.0 (Linux; Android 12; Chromecast) CrKey/1.56.500000 DeviceType/AndroidTV", model: "Chromecast")
+        #expect(profile.verdict(CastMedia(codec: .hevc, height: 2160)) == .plays)
+        #expect(profile.surroundSound)
+    }
+
+    @Test func otherModelsIgnoreTheUserAgent() {
+        var profile = CastDeviceProfile.forModel("Chromecast Ultra")
+        profile.learn(userAgent: castOSAgent, model: "Chromecast Ultra")
+        #expect(profile == .forModel("Chromecast Ultra"))
+    }
+
+    @Test func aProfileKeptBeforeSurroundSoundExistedReadsAsStereo() throws {
+        let old = #"{"sure":{"codecs":["h264"],"maxHeight":1080},"best":{"codecs":["h264","hevc"],"maxHeight":2160}}"#
+        let profile = try JSONDecoder().decode(CastDeviceProfile.self, from: Data(old.utf8))
+        #expect(!profile.surroundSound)
+        #expect(profile.verdict(CastMedia(codec: .hevc, height: 2160)) == .mayPlay)
+    }
+
+    @Test func anAirPlayScreenSurelyPlays1080pH264AndMayPlay4KHEVC() {
+        #expect(CastDeviceProfile.airPlay.verdict(CastMedia(codec: .h264, height: 1080)) == .plays)
+        #expect(CastDeviceProfile.airPlay.verdict(CastMedia(codec: .hevc, height: 2160)) == .mayPlay)
+        var learned = CastDeviceProfile.airPlay
+        learned.learn(played: CastMedia(codec: .hevc, height: 2160))
+        #expect(learned.verdict(CastMedia(codec: .hevc, height: 2160)) == .plays)
+    }
+
+    @Test func askOnlyWhenTheTVCannotOrWhenABetterSourceExists() {
+        #expect(CastDeviceProfile.asks(.cannot, hasAlternative: false))
+        #expect(CastDeviceProfile.asks(.cannot, hasAlternative: true))
+        #expect(CastDeviceProfile.asks(.mayPlay, hasAlternative: true))
+        #expect(!CastDeviceProfile.asks(.mayPlay, hasAlternative: false))
+        #expect(!CastDeviceProfile.asks(.plays, hasAlternative: true))
+    }
+
+    @Test func theMemoryKeepsWhatAnAirPlayScreenPlayedUnderItsOwnFallback() {
+        let memory = CastDeviceMemory(defaults: UserDefaults(suiteName: "tests.cast.\(UUID().uuidString)")!)
+        #expect(memory.profile(id: "airplay:x", model: nil, fallback: .airPlay) == .airPlay)
+        memory.learn(id: "airplay:x", name: "Salon", model: nil, media: CastMedia(codec: .hevc, height: 2160), played: false, fallback: .airPlay)
+        #expect(memory.profile(id: "airplay:x", model: nil, fallback: .airPlay).verdict(CastMedia(codec: .hevc, height: 2160)) == .cannot)
+        memory.update(id: "cc", name: "Sarah", model: "Chromecast") { $0.surroundSound = true }
+        #expect(memory.profile(id: "cc", model: "Chromecast").surroundSound)
+    }
 }

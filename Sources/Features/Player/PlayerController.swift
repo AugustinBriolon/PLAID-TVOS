@@ -203,15 +203,23 @@ final class PlayerController {
     /// Plays `stream` from this second, then sends it to `renderer` as soon as it plays: a TV that cannot show
     /// the source playing gets one it can (« Lire sur »).
     func switchSource(to stream: StreamItem, thenCastTo renderer: VLCRendererItem) {
-        guard let session else { return }
+        guard switchSource(to: stream, for: renderer.name) else { return }
+        pendingCast = (renderer, stream.id)
+    }
+
+    /// Plays `stream` from this second: a source the TV named `device` can show (AirPlay video then follows by
+    /// itself as soon as it plays). False when no film is open.
+    @discardableResult
+    func switchSource(to stream: StreamItem, for device: String) -> Bool {
+        guard let session else { return false }
         let resume = engine.currentTime
         if engine.isCasting { engine.cast(to: nil) }
         var next = PlaybackSession(item: session.item, video: session.video, episodes: session.episodes,
                                    candidates: [stream] + session.candidates.filter { $0.id != stream.id }, resumePosition: resume)
         next.trackPreferences = session.trackPreferences
-        CastDiagnostics.shared.note("source switched for « \(renderer.name) »: \(stream.release.resolution?.label ?? "?") \(CastMedia(release: stream.release).label)")
+        CastDiagnostics.shared.note("source switched for « \(device) »: \(stream.release.resolution?.label ?? "?") \(CastMedia(release: stream.release).label)")
         load(next)
-        pendingCast = (renderer, stream.id)
+        return true
     }
     #endif
 
