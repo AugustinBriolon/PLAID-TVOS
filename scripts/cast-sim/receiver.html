@@ -8,6 +8,7 @@ const profile = JSON.parse(new URLSearchParams(location.search).get('profile'));
 const VIDEO = { avc1: 'h264', avc3: 'h264', hvc1: 'hevc', hev1: 'hevc', vp8: 'vp8', vp09: 'vp9', vp9: 'vp9', av01: 'av1', dvh1: 'dolbyvision', dvhe: 'dolbyvision' };
 const AUDIO = { mp4a: 'mp4a', 'ac-3': 'ac-3', 'ec-3': 'ec-3', opus: 'opus', vorbis: 'vorbis', flac: 'flac', mp3: 'mp3' };
 const refusals = [];
+let hevc = false; // a HEVC track the profile takes: headless Chrome cannot decode it
 function allows(type, height) {
   const codecs = (/codecs="?([^";]+)/.exec(type) || [])[1];
   if (!codecs) return true; // the container alone: the codecs are checked when a track is added
@@ -16,6 +17,7 @@ function allows(type, height) {
     if (VIDEO[prefix]) {
       const max = profile.video[VIDEO[prefix]];
       if (!max || (height && height > max)) { refusals.push(`${codec}${height ? ' ' + height + 'p' : ''}`); return false; }
+      if (VIDEO[prefix] === 'hevc') hevc = true;
     } else if (AUDIO[prefix]) {
       if (!profile.audio.includes(AUDIO[prefix])) { refusals.push(codec); return false; }
     }
@@ -53,7 +55,7 @@ v.addEventListener('error', () => { error = error || `video element error ${v.er
 window.sim = {
   // `url` the stream; `hls` whether it is a playlist (Plaid's whole-film stream) or a single file (libVLC's cast).
   async load(url, start, autoplay, hls) {
-    error = null; refusals.length = 0; seekTarget = null;
+    error = null; refusals.length = 0; seekTarget = null; hevc = false;
     if (player) { await player.destroy(); player = null; }
     v.removeAttribute('src'); v.load();
     v.autoplay = autoplay;
@@ -68,7 +70,9 @@ window.sim = {
         v.src = url; if (start) v.currentTime = start;
         await new Promise((ok, ko) => { v.onloadedmetadata = ok; v.onerror = () => ko(new Error(`video element error ${v.error && v.error.code}`)); setTimeout(() => ko(new Error('no metadata after 20 s')), 20000); });
       }
-      if (autoplay) await v.play().catch(e => { error = `play(): ${e.message}`; });
+      // A play() cut short by the player's own pause (buffering a heavy 4K start) is not a failure: a real receiver
+      // keeps going once data comes. Only a refusal (NotAllowedError, NotSupportedError) is.
+      if (autoplay) await v.play().catch(e => { if (e.name !== 'AbortError') error = `play(): ${e.message}`; else v.play().catch(() => {}); });
       return { ok: true };
     } catch (e) {
       error = `${e.code ? 'shaka ' + e.code : e.message}${refusals.length ? ' (refused: ' + refusals.join(', ') + ')' : ''}`;
@@ -81,7 +85,7 @@ window.sim = {
   status() {
     const q = v.getVideoPlaybackQuality();
     return {
-      kind, error, refusals: [...refusals], ended: v.ended, paused: v.paused, readyState: v.readyState, seeking: v.seeking,
+      kind, error, refusals: [...refusals], hevc, ended: v.ended, paused: v.paused, readyState: v.readyState, seeking: v.seeking,
       currentTime: v.currentTime, duration: Number.isFinite(v.duration) ? v.duration : null,
       live: player ? player.isLive() : !Number.isFinite(v.duration),
       width: v.videoWidth, height: v.videoHeight, frames: presented, frameTime, decodedFrames: q.totalVideoFrames,

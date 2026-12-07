@@ -22,6 +22,9 @@ import tls from 'node:tls';
 import { createHash } from 'node:crypto';
 
 const COMMON_AUDIO = ['mp4a', 'mp3', 'opus', 'vorbis', 'flac'];
+// Headless Chrome on a Mac has no HEVC decoder: a profile that takes HEVC loads it (the type check passes) and then
+// shows no picture, as ffmpeg's own HEVC HLS does. Check HEVC with AVPlayer instead (ADR 0060); the verdict says so.
+const HEVC_UNCHECKED = 'HEVC cannot be decoded by headless Chrome: picture and sound not judged, check the stream with AVPlayer';
 const PROFILES = {
   // Chromecast 1st to 3rd generation: no HEVC, nothing above 1080p.
   'chromecast-3': { model: 'Chromecast', video: { h264: 1080, vp8: 1080 }, audio: COMMON_AUDIO },
@@ -251,6 +254,7 @@ setInterval(async () => {
   const s = await status().catch(() => null);
   if (!s) return;
   maxFrames = Math.max(maxFrames, s.frames);
+  if (s.hevc) media.hevc = true;
   maxAudio = Math.max(maxAudio, s.audioBytes);
   if (s.frames > 0 && s.width > 0) checks.picture = checks.picture ?? true;
   // Playing with a picture that stopped while the clock runs: the TV shows a still frame.
@@ -284,6 +288,7 @@ function finish() {
   if (finished || sender) return;
   finished = true;
   if (checks.load === null) notes.push('nothing was loaded: the sender never reached LOAD');
+  if (media.hevc && !maxFrames) notes.push(HEVC_UNCHECKED);
   log('verdict', { profile: profileName, checks, notes, maxFrames, maxAudioBytes: maxAudio });
   quit(Object.values(checks).some(v => v === false) || checks.load === null ? 1 : 0);
 }
