@@ -39,6 +39,12 @@ Accepted.
   and nothing goes back to Letterboxd: it has no public write API, so the sync is one way.
 - Letterboxd's public pages past the first answer 403 to apps: reading the full history from the username alone is
   not possible.
+- Each imported film keeps its viewing date (the diary's « Watched Date », the latest rewatch, else the day it was
+  logged; the feed's `letterboxd:watchedDate`): its « Déjà vu » and its opinion are stored at that date instead of
+  the import's. The suggestions then see a film watched in 2016 as old, and a liked title's weight halves every two
+  years, never below a recent watch's (`Recommender.likedWeight(givenAt:now:)`). A later « Rewind » reads the same
+  dates. Sync is unchanged: the newest write still wins, so a title unmarked on another screen after its Letterboxd
+  date stays unmarked.
 - Following the watchlist from the username was tried and removed the same day: Letterboxd has no watchlist feed, and
   reading its page breaks Letterboxd's terms (§6.11, no scraper or automated extraction) and guideline 5.2.2. The
   watchlist comes from the export zip only.
