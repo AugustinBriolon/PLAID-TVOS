@@ -36,7 +36,7 @@ struct MobileLetterboxdView: View {
             } header: {
                 Text("Profil Letterboxd")
             } footer: {
-                Text("Votre profil doit être public. Plaid lit les cinquante derniers films de votre journal, puis le relit à chaque ouverture de l’app. Aucun mot de passe n’est demandé.")
+                Text("Votre profil doit être public. À chaque ouverture de l’app, Plaid reprend les derniers films de votre journal et ajoute à Ma liste ce que vous mettez dans votre watchlist. Aucun mot de passe n’est demandé.")
             }
             Section {
                 Button {
@@ -163,8 +163,44 @@ enum LetterboxdSync {
         }
         UserDefaults.standard.set(Date(), forKey: "letterboxd.\(profileID.uuidString).lastSync")
         let films = LetterboxdImport.parseFeed(data)
-        guard !films.isEmpty else { return Outcome(message: "Aucun film dans le journal de ce profil.", succeeded: false) }
-        return Outcome(message: await LetterboxdImport.apply(films, to: library, service: MediaService()).message, succeeded: true)
+        let service = MediaService()
+        var parts: [String] = []
+        if !films.isEmpty { parts.append(await LetterboxdImport.apply(films, to: library, service: service).message) }
+        if let added = await syncWatchlist(username: name, library: library, service: service), added > 0 {
+            parts.append("\(added) film\(added > 1 ? "s" : "") de la watchlist ajouté\(added > 1 ? "s" : "") à Ma liste")
+        }
+        guard !parts.isEmpty else { return Outcome(message: "Aucun film dans le journal de ce profil.", succeeded: false) }
+        return Outcome(message: parts.joined(separator: " · "), succeeded: true)
+    }
+
+    /// Pages of the watchlist read at most: the newest additions come first.
+    static let watchlistPages = 2
+    /// Titles of the watchlist already read, so a sync only searches TMDB for the new ones.
+    private static func knownWatchlistKey(_ username: String) -> String { "letterboxd.watchlist.\(username.lowercased())" }
+
+    /// Adds the films newly put on the Letterboxd watchlist to Ma liste. Nil when the page could not be read (blocked,
+    /// changed): the diary still syncs. Never removes a film from Ma liste.
+    @MainActor
+    static func syncWatchlist(username: String, library: LibraryStore, service: MediaProviding) async -> Int? {
+        let key = knownWatchlistKey(username)
+        let known = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        var fresh: [LetterboxdImport.Film] = [], read: [String] = []
+        for page in 1...watchlistPages {
+            guard let url = LetterboxdImport.watchlistURL(username: username, page: page),
+                  let (data, response) = try? await URLSession.shared.data(from: url),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { return page == 1 ? nil : 0 }
+            let films = LetterboxdImport.parseWatchlistPage(String(decoding: data, as: UTF8.self))
+            let ids = films.map { "\($0.name)|\($0.year ?? "")" }
+            read += ids
+            fresh += zip(films, ids).filter { !known.contains($0.1) }.map(\.0)
+            // A page with a film already read: the older ones were read before too.
+            if films.isEmpty || ids.contains(where: known.contains) { break }
+        }
+        // Keep what was read before as well: a film past the pages read is not new.
+        UserDefaults.standard.set(Array(known.union(read)), forKey: key)
+        guard !fresh.isEmpty else { return 0 }
+        let matches = await LetterboxdImport.match(fresh, service: service, language: AppPreferences.shared.metadataLanguage)
+        return LetterboxdImport.addWatchlist(matches, to: library)
     }
 
     /// At launch: the feed again when a username is set and the last read is older than `refreshInterval`.

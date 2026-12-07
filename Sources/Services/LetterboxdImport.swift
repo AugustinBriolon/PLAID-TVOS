@@ -63,6 +63,34 @@ public enum LetterboxdImport {
         return URL(string: "https://letterboxd.com/\(name)/rss/")
     }
 
+    /// A page of the public watchlist, `page` from 1. Letterboxd has no watchlist feed: its page is read (ADR 0047).
+    public static func watchlistURL(username: String, page: Int = 1) -> URL? {
+        feedURL(username: username).flatMap { URL(string: page > 1 ? "../watchlist/page/\(page)/" : "../watchlist/", relativeTo: $0)?.absoluteURL }
+    }
+
+    /// The films of a watchlist page, newest addition first, by the « Name (Year) » each poster carries.
+    /// shortcut: reads the page's HTML, upgrade if Letterboxd ever opens a watchlist feed or API.
+    public static func parseWatchlistPage(_ html: String) -> [Film] {
+        let pattern = try! NSRegularExpression(pattern: #"data-item-name="([^"]+)""#)
+        return pattern.matches(in: html, range: NSRange(html.startIndex..., in: html)).compactMap { match in
+            Range(match.range(at: 1), in: html).map { posterName(decodingEntities(String(html[$0]))) }
+        }
+    }
+
+    /// « Heat (1995) » → Heat, 1995. A film without a year keeps its whole name.
+    static func posterName(_ text: String) -> Film {
+        guard text.hasSuffix(")"), let open = text.lastIndex(of: "("),
+              case let year = String(text[text.index(after: open)..<text.index(before: text.endIndex)]),
+              year.count == 4, Int(year) != nil else { return Film(name: text) }
+        return Film(name: text[..<open].trimmingCharacters(in: .whitespaces), year: year)
+    }
+
+    private static func decodingEntities(_ text: String) -> String {
+        guard text.contains("&") else { return text }
+        let named = ["&amp;": "&", "&quot;": "\"", "&#039;": "'", "&#39;": "'", "&apos;": "'", "&lt;": "<", "&gt;": ">"]
+        return named.reduce(text) { $0.replacingOccurrences(of: $1.key, with: $1.value) }
+    }
+
     /// Diary entries of the RSS feed. Lists and reviews without a TMDB film id are skipped.
     public static func parseFeed(_ data: Data) -> [Film] {
         let reader = FeedReader()
