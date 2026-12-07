@@ -226,7 +226,7 @@ struct StreamsViewModelTests {
             stream("[RD+] T", "Movie 2160p MULTi VFF HDR\n👤 3 💾 18 GB ⚙️ X", url: "https://b"),
             stream("[RD+] T", "Movie 1080p WEB\n👤 3 💾 4.5 GB ⚙️ X", url: "https://c"),
         ]
-        let model = StreamsViewModel(service: service)
+        let model = StreamsViewModel(service: service, device: .all)
         await model.load(type: .movie, videoID: "tt1", extensions: ["https://extension.test"])
 
         #expect(model.facets.map(\.facet) == [.all, .resolution(.uhd), .resolution(.fullHD), .french])

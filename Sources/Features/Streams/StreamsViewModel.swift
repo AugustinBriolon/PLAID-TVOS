@@ -21,10 +21,13 @@ final class StreamsViewModel {
     @ObservationIgnored private let service: MediaProviding
     @ObservationIgnored private var prefetched: [StreamItem]?
     @ObservationIgnored private var largestSize: Int64 = 0
+    /// What this device plays; injected in tests so the ranking does not depend on the Apple TV they run on.
+    @ObservationIgnored private let device: DeviceCapabilities?
 
-    init(service: MediaProviding = MediaService(), initialStreams: [StreamItem]? = nil) {
+    init(service: MediaProviding = MediaService(), initialStreams: [StreamItem]? = nil, device: DeviceCapabilities? = nil) {
         self.service = service
         prefetched = initialStreams
+        self.device = device
     }
 
     var playableCount: Int { streams.filter(\.isPlayable).count }
@@ -82,7 +85,7 @@ final class StreamsViewModel {
         } else {
             fetched = await service.fetchStreams(type: type, id: videoID, extensionBaseURLs: extensions)
         }
-        let device = DeviceCapabilities.current
+        let device = self.device ?? .current
         let keepsUnplayable = filter == .all
         // Parsing hundreds of release names would hitch the focus engine on an Apple TV HD: off the main actor.
         let (ranked, presented) = await Task.detached(priority: .userInitiated) {
