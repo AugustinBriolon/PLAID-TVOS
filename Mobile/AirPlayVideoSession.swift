@@ -16,6 +16,7 @@ final class AirPlayVideoSession {
     private var onFirstSegment: (@Sendable () -> Void)?
 
     struct ConversionTimedOut: Error {}
+    struct NoWiFiAddress: Error {}
 
     /// A film libVLC cannot rewrap (VC-1) or a dead link never gives a first segment.
     private static let firstSegmentTimeout: Duration = .seconds(20)
@@ -27,7 +28,12 @@ final class AirPlayVideoSession {
         let root = "/\(UUID().uuidString)/"
         let server = try LocalMediaServer(root: root) { [store] name in store.answer(for: name) }
         let port = try await server.start()
-        let address = "http://\(Self.wifiAddress() ?? "127.0.0.1"):\(port)\(root)\(AirPlayVideoStore.playlistName)"
+        // The TV can never reach the phone's own loopback: without a Wi-Fi address, say so instead of sending it.
+        guard let host = Self.wifiAddress() else {
+            server.stop()
+            throw NoWiFiAddress()
+        }
+        let address = "http://\(host):\(port)\(root)\(AirPlayVideoStore.playlistName)"
         let session = AirPlayVideoSession(playlist: URL(string: address)!, source: source, audioTrack: audioTrack, store: store, server: server)
         let (ready, isReady) = AsyncStream.makeStream(of: Void.self)
         session.onFirstSegment = { isReady.yield() }

@@ -285,7 +285,7 @@ final class VLCPlayerEngine: NSObject {
         castName = renderer?.name
         guard let renderer else {
             player.setRendererItem(nil)
-            return open(url, startAt: resume)
+            return open(url, startAt: resume, options: currentOptions)
         }
         let video = renderer.flags & Int32(VLCRendererPlay.playsVideo.rawValue) != 0
         beginDiagnostic(device: "Cast « \(renderer.name) »")
@@ -314,7 +314,8 @@ final class VLCPlayerEngine: NSObject {
     private func castWithLibVLC(_ url: URL, at seconds: Double) {
         player.setRendererItem(castRenderer)
         attachCastLogger()
-        open(url, startAt: seconds)
+        // Same headers as the phone: a source that needs them refuses the cast without.
+        open(url, startAt: seconds, options: currentOptions)
     }
 
     /// The whole-film stream failed. Before the TV ever played it, the film is one this TV cannot take that way:
@@ -327,7 +328,7 @@ final class VLCPlayerEngine: NSObject {
             endRemoteVideo(reason)
             castRenderer = nil
             castName = nil
-            return open(url, startAt: resume)
+            return open(url, startAt: resume, options: currentOptions)
         }
         // libVLC would convert any other picture with an encoder the phone lacks: the TV would play the sound alone.
         if let video = videoFormat, !CastCompatibility.libVLCCastKeepsPicture(videoCodec: video.codec) {
@@ -336,7 +337,7 @@ final class VLCPlayerEngine: NSObject {
             endRemoteVideo(reason)
             castRenderer = nil
             castName = nil
-            return open(url, startAt: resume)
+            return open(url, startAt: resume, options: currentOptions)
         }
         CastDiagnostics.shared.note("whole-film stream refused (\(reason)): libVLC casts instead")
         cast.stop(closingReceiver: false)
@@ -494,7 +495,7 @@ final class VLCPlayerEngine: NSObject {
         guard remote != nil, let url = currentURL else { return }
         let resume = currentTime
         endRemoteVideo(reason)
-        open(url, startAt: resume)
+        open(url, startAt: resume, options: currentOptions)
     }
 
     /// `reason` goes to the diagnostic the session sends as it ends.

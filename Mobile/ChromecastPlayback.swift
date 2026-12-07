@@ -143,7 +143,9 @@ final class ChromecastPlayback: RemoteVideoPlayback {
                 guard let self, let connection, self.connection === connection else { return }
                 switch state {
                 case .ready: self.opened()
-                case .failed(let error), .waiting(let error): self.fail(.receiver("connection: \(error)"))
+                case .failed(let error): self.fail(.receiver("connection: \(error)"))
+                // Often a Wi-Fi blip the link recovers from: the connect deadline below still ends it.
+                case .waiting(let error): self.note("connection waiting: \(error)")
                 case .preparing: self.note("connecting to \(self.endpoint)")
                 default: break
                 }
@@ -208,7 +210,8 @@ final class ChromecastPlayback: RemoteVideoPlayback {
             if message.source == transport || message.source == CastMessage.platform { fail(.receiver("closed by the TV")) }
         case (CastMessage.media, "MEDIA_STATUS"):
             if let status = CastPayload.mediaStatus(payload) { mediaChanged(to: status) }
-        case (CastMessage.media, "LOAD_FAILED"):
+        case (CastMessage.media, "LOAD_FAILED"), (CastMessage.media, "INVALID_REQUEST"), (CastMessage.media, "ERROR"):
+            // Real receivers also answer these to a LOAD they cannot take: waiting for the 30 s deadline hid why.
             fail(.refusedByTV(String(message.payload.prefix(160))))
         case (CastMessage.media, "LOAD_CANCELLED"):
             fail(.receiver("\(type) \(String(message.payload.prefix(160)))"))
