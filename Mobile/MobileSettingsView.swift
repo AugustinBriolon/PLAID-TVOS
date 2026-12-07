@@ -10,6 +10,7 @@ struct MobileSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showsProfiles = false
     @State private var showsPaywall = false
+    @State private var showsNotifications = false
     @State private var confirmsSignOut = false
 
     var body: some View {
@@ -43,6 +44,14 @@ struct MobileSettingsView: View {
                         } label: {
                             Label("Téléchargements", systemImage: "arrow.down.circle")
                         }
+                    }
+                }
+                Section {
+                    // Also on Ma liste's bell; Réglages is where people look for it.
+                    Button {
+                        showsNotifications = true
+                    } label: {
+                        Label("Notifications", systemImage: "bell")
                     }
                 }
                 Section {
@@ -90,6 +99,7 @@ struct MobileSettingsView: View {
             .fullScreenCover(isPresented: $showsProfiles) {
                 MobileProfilesView { showsProfiles = false }
             }
+            .sheet(isPresented: $showsNotifications) { NotificationSettingsView() }
             .fullScreenCover(isPresented: $showsPaywall) {
                 MobileSubscriptionPaywallView()
             }
