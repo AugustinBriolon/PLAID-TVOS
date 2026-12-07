@@ -77,6 +77,51 @@ struct LetterboxdImportTests {
         #expect(reported.last == films.count)
     }
 
+    /// A Letterboxd export cut down by hand: watched.csv deflated (Alien 41 times and Crouching Tiger), the rest
+    /// stored; ratings.csv rates Alien 4.5, likes/films.csv hearts Crouching Tiger, watchlist.csv holds Heat and
+    /// deleted/watched.csv holds Cats, removed by the member.
+    private let exportZip = Data(base64Encoded: "UEsDBBQAAgAIAGFch11k4iL7tAAAACkEAAALAAAAd2F0Y2hlZC5jc3bt0rEKwjAQxvHdpwidT8id1dpR7KAgDqKDY7RHDWgKIUJ9eysILvneQMj0hwv5kWtcUtq7h9JZXaSdpqTx0g+tOR22E7FSTi2Ph1Z3r4G4rmoafl2oWMf+eb350Jmj7zSS2fi21WCa6Lo+FCTWWnp9R+Qzkrlq7DPQS9DnoC9Ar0Bfgl7nO1vQGXTgZeBl4GXgZeBl4GXgZeAV4BXgFeAV4BXgFeAV4BXgFfS/4P3//czv5xtQSwMECgACAAAAYVyHXUD7HOxBAAAAQQAAAAsAAAByYXRpbmdzLmNzdkRhdGUsTmFtZSxZZWFyLExldHRlcmJveGQgVVJJLFJhdGluZwoyMDI0LTAxLTAxLEFsaWVuLDE5NzkseCw0LjUKUEsDBAoAAgAAAGFch10S5E4PNQAAADUAAAANAAAAd2F0Y2hsaXN0LmNzdkRhdGUsTmFtZSxZZWFyLExldHRlcmJveGQgVVJJCjIwMjQtMDEtMDMsSGVhdCwxOTk1LHoKUEsDBAoAAgAAAGFch10S/Be7UQAAAFEAAAAPAAAAbGlrZXMvZmlsbXMuY3N2RGF0ZSxOYW1lLFllYXIsTGV0dGVyYm94ZCBVUkkKMjAyNC0wMS0wNCwiQ3JvdWNoaW5nIFRpZ2VyLCBIaWRkZW4gRHJhZ29uIiwyMDAwLHkKUEsDBAoAAgAAAGFch10sns5KNQAAADUAAAATAAAAZGVsZXRlZC93YXRjaGVkLmNzdkRhdGUsTmFtZSxZZWFyLExldHRlcmJveGQgVVJJCjIwMjQtMDEtMDUsQ2F0cywyMDE5LHcKUEsBAh4DFAACAAgAYVyHXWTiIvu0AAAAKQQAAAsAAAAAAAAAAQAAAKSBAAAAAHdhdGNoZWQuY3N2UEsBAh4DCgACAAAAYVyHXUD7HOxBAAAAQQAAAAsAAAAAAAAAAQAAAKSB3QAAAHJhdGluZ3MuY3N2UEsBAh4DCgACAAAAYVyHXRLkTg81AAAANQAAAA0AAAAAAAAAAQAAAKSBRwEAAHdhdGNobGlzdC5jc3ZQSwECHgMKAAIAAABhXIddEvwXu1EAAABRAAAADwAAAAAAAAABAAAApIGnAQAAbGlrZXMvZmlsbXMuY3N2UEsBAh4DCgACAAAAYVyHXSyezko1AAAANQAAABMAAAAAAAAAAQAAAKSBJQIAAGRlbGV0ZWQvd2F0Y2hlZC5jc3ZQSwUGAAAAAAUABQArAQAAiwIAAAAA")!
+
+    @Test func readsTheWholeExportZipWithRatingsHeartsAndWatchlist() throws {
+        let zipped = try #require(ZipArchive.files(in: exportZip))
+        #expect(zipped.keys.sorted() == ["deleted/watched.csv", "likes/films.csv", "ratings.csv", "watched.csv", "watchlist.csv"])
+        #expect(ZipArchive.files(in: Data("Date,Name\n".utf8)) == nil)
+        let export = LetterboxdImport.parseExport(zipped.mapValues { String(decoding: $0, as: UTF8.self) })
+        // One entry per film, deleted entries left out.
+        #expect(export.seen.map(\.name) == ["Alien", "Crouching Tiger, Hidden Dragon"])
+        #expect(export.seen[0].rating == 4.5)
+        #expect(export.seen.map(\.feedback) == [.liked, .liked])
+        #expect(export.seen[1].liked)
+        #expect(export.watchlist.map(\.name) == ["Heat"])
+    }
+
+    @Test func aFilmDatedAYearApartOnTMDBStillMatches() {
+        let results = [MediaItem(id: "tmdb:1", name: "Anatomie", type: .movie, releaseInfo: "2024"),
+                       MediaItem(id: "tmdb:2", name: "Anatomie", type: .movie, releaseInfo: "1990")]
+        #expect(LetterboxdImport.bestMatch(year: "2023", among: results)?.id == "tmdb:1")
+        #expect(LetterboxdImport.bestMatch(year: "1990", among: results)?.id == "tmdb:2")
+        #expect(LetterboxdImport.bestMatch(year: "1970", among: results) == nil)
+        #expect(LetterboxdImport.bestMatch(year: nil, among: results)?.id == "tmdb:1")
+    }
+
+    @MainActor
+    @Test func theWatchlistGoesToMyListExceptFilmsAlreadySeen() async {
+        var service = StubService()
+        service.searchResults = [.movie: [MediaItem(id: "tmdb:949", name: "Heat", type: .movie, releaseInfo: "1995"),
+                                          MediaItem(id: "tmdb:348", name: "Alien", type: .movie, releaseInfo: "1979")]]
+        service.curated = [MediaItem(id: "tmdb:949", name: "Heat", type: .movie), MediaItem(id: "tmdb:348", name: "Alien", type: .movie)]
+        let library = LibraryStore(defaults: UserDefaults(suiteName: "letterboxd-auto-\(UUID())")!)
+        library.markSeen(MediaItem(id: "tmdb:348", name: "Alien", type: .movie))
+        let films = [LetterboxdImport.Film(name: "Heat", year: "1995"), LetterboxdImport.Film(name: "Alien", year: "1979")]
+        let matches = await LetterboxdImport.match(films, service: service, language: "fr-FR")
+        #expect(LetterboxdImport.addWatchlist(matches, to: library) == 1)
+        #expect(library.isInMyList("tmdb:949"))
+        #expect(!library.isInMyList("tmdb:348"))
+        // A second import adds nothing and removes nothing.
+        #expect(LetterboxdImport.addWatchlist(matches, to: library) == 0)
+        #expect(library.isInMyList("tmdb:949"))
+    }
+
     @MainActor
     @Test func watchlistFilmsAreAddedToMyListOnlyWhenChosenAndOnce() {
         let library = LibraryStore(defaults: UserDefaults(suiteName: "letterboxd-watchlist-\(UUID())")!)

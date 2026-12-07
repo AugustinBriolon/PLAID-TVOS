@@ -2,8 +2,8 @@ import Foundation
 
 /// Brings what a profile logged on Letterboxd into Plaid (ADR 0047): seen films become « Déjà vu », a heart or a
 /// rating of 4 stars or more « J'aime », 2 stars or less « Je n'aime pas ». Letterboxd has no public API: the public
-/// RSS feed of a member's diary carries TMDB ids for the last fifty or so films, and the account's CSV export
-/// carries the whole history by name and year.
+/// RSS feed of a member's diary carries TMDB ids for the last fifty or so films, and the account's export (a zip of
+/// CSV files) carries the whole history by name and year: seen films, ratings, hearts and the watchlist.
 public enum LetterboxdImport {
     public struct Film: Equatable, Sendable {
         public var tmdbID: Int?
@@ -91,6 +91,60 @@ public enum LetterboxdImport {
         }
     }
 
+    /// What a Letterboxd export says, file by file: the films seen with their rating and heart, and the watchlist.
+    public struct Export: Equatable, Sendable {
+        public var seen: [Film] = []
+        public var watchlist: [Film] = []
+
+        public init(seen: [Film] = [], watchlist: [Film] = []) {
+            self.seen = seen
+            self.watchlist = watchlist
+        }
+
+        public var isEmpty: Bool { seen.isEmpty && watchlist.isEmpty }
+    }
+
+    /// The files of an export, from its zip or picked one by one, by their path in the zip (or their file name).
+    /// `likes/films.csv` holds the hearts; `deleted/` and `orphaned/` hold entries the member removed.
+    public static func parseExport(_ files: [String: String]) -> Export {
+        var seen: [Film] = [], export = Export()
+        // ratings.csv last: it holds each film's current rating, the diary the rating of each viewing.
+        let order = ["diary.csv", "watched.csv", "reviews.csv", "ratings.csv", "films.csv"]
+        let paths = files.keys.filter { !$0.hasPrefix("deleted/") && !$0.hasPrefix("orphaned/") && !$0.hasPrefix("__MACOSX/") }
+        for path in paths.sorted(by: { (order.firstIndex(of: fileName($0)) ?? 0) < (order.firstIndex(of: fileName($1)) ?? 0) }) {
+            guard let text = files[path] else { continue }
+            switch fileName(path) {
+            case "watchlist.csv": export.watchlist += parseCSV(text)
+            // `likes/films.csv`, or picked alone from the likes folder.
+            case "films.csv": seen += parseCSV(text).map { var film = $0; film.liked = true; return film }
+            case "diary.csv", "watched.csv", "reviews.csv", "ratings.csv": seen += parseCSV(text)
+            default: continue
+            }
+        }
+        export.seen = merged(seen)
+        return export
+    }
+
+    private static func fileName(_ path: String) -> String { path.split(separator: "/").last.map(String.init)?.lowercased() ?? "" }
+
+    /// One entry per film: a heart in any file stays, the last rating read wins. Fewer TMDB searches too: the diary,
+    /// the watched list and the ratings name the same films.
+    static func merged(_ films: [Film]) -> [Film] {
+        var order: [String] = [], byKey: [String: Film] = [:]
+        for film in films {
+            let key = "\(film.name.lowercased())|\(film.year ?? "")"
+            guard var known = byKey[key] else {
+                order.append(key)
+                byKey[key] = film
+                continue
+            }
+            known.liked = known.liked || film.liked
+            known.rating = film.rating ?? known.rating
+            byKey[key] = known
+        }
+        return order.compactMap { byKey[$0] }
+    }
+
     /// RFC 4180: quoted fields may hold commas, line breaks and doubled quotes.
     static func csvRows(_ text: String) -> [[String]] {
         var rows: [[String]] = [], row: [String] = [], field = ""
@@ -134,6 +188,8 @@ public enum LetterboxdImport {
 
     /// Searches running at once for films the export names without a TMDB id: one at a time, 472 films took minutes.
     static let searchConcurrency = 8
+    /// Film details fetched at once after the search.
+    static let detailBatch = 20
 
     /// Finds each film on TMDB: by its id when the feed gives one, else by name and year. `progress` gets the number
     /// of films looked up so far, out of `films.count`.
@@ -161,7 +217,13 @@ public enum LetterboxdImport {
                 enqueue()
             }
         }
-        let items = await service.fetchCuratedTitles(tmdbIDs: Array(byID.keys), type: .movie, language: language)
+        // In batches: a whole history at once drew TMDB's rate limit, and refused titles counted as not found.
+        var items: [MediaItem] = []
+        let ids = Array(byID.keys)
+        for start in stride(from: 0, to: ids.count, by: detailBatch) {
+            items += await service.fetchCuratedTitles(tmdbIDs: Array(ids[start..<min(start + detailBatch, ids.count)]),
+                                                      type: .movie, language: language)
+        }
         matches.items = items.compactMap { item in
             Int(item.id.dropFirst("tmdb:".count)).flatMap { byID[$0] }.map { (film: $0, item: item) }
         }
@@ -194,6 +256,13 @@ public enum LetterboxdImport {
         return summary
     }
 
+    /// Adds the watchlist films to My List, except those already there or already seen: never removes one.
+    /// Returns how many were added.
+    @MainActor
+    public static func addWatchlist(_ matches: Matches, to library: LibraryStore) -> Int {
+        addToMyList(matches.items.map(\.item).filter { !library.isSeen(anyOf: [$0.id]) }, library: library)
+    }
+
     /// Adds the chosen watchlist films to My List; one already there stays as it is. Returns how many were added.
     @MainActor
     @discardableResult
@@ -206,8 +275,15 @@ public enum LetterboxdImport {
     /// A film from the CSV export, found by name and year among TMDB's search results.
     private static func findID(of film: Film, service: MediaProviding) async -> Int? {
         guard let results = try? await service.searchCatalog(type: .movie, query: film.name), !results.isEmpty else { return nil }
-        let match = results.first { $0.releaseInfo == film.year } ?? (film.year == nil ? results.first : nil)
-        return match.flatMap { Int($0.id.dropFirst("tmdb:".count)) }
+        return bestMatch(year: film.year, among: results).flatMap { Int($0.id.dropFirst("tmdb:".count)) }
+    }
+
+    /// The same year first, else a year apart: Letterboxd dates a film by its first festival screening, TMDB often by
+    /// its release, a year later.
+    static func bestMatch(year: String?, among results: [MediaItem]) -> MediaItem? {
+        guard let year, let wanted = Int(year) else { return results.first }
+        return results.first { $0.releaseInfo == year }
+            ?? results.first { $0.releaseInfo.flatMap(Int.init).map { abs($0 - wanted) == 1 } ?? false }
     }
 }
 
