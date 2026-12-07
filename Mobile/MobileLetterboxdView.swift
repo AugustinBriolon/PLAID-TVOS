@@ -29,14 +29,14 @@ struct MobileLetterboxdView: View {
                     if isWorking {
                         Label { Text("Import en cours…") } icon: { ProgressView() }
                     } else {
-                        Label("Importer mon journal", systemImage: "arrow.down.circle")
+                        Label("Synchroniser", systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
                 .disabled(LetterboxdImport.feedURL(username: username) == nil || isWorking)
             } header: {
-                Text("Profil Letterboxd")
+                Text("Suivi automatique")
             } footer: {
-                Text("Votre profil doit être public. À chaque ouverture de l’app, Plaid reprend les derniers films de votre journal et ajoute à Ma liste ce que vous mettez dans votre watchlist. Aucun mot de passe n’est demandé.")
+                Text("Profil public, sans mot de passe. Nouveaux films vus et watchlist repris à chaque ouverture.")
             }
             Section {
                 Button {
@@ -45,7 +45,7 @@ struct MobileLetterboxdView: View {
                     if let lookedUp {
                         Label { Text("Recherche des films… \(lookedUp.done) / \(lookedUp.total)") } icon: { ProgressView() }
                     } else {
-                        Label("Importer un export complet", systemImage: "doc.text")
+                        Label("Importer l’export (.zip)", systemImage: "doc.zipper")
                     }
                 }
                 .disabled(isWorking)
@@ -53,11 +53,13 @@ struct MobileLetterboxdView: View {
                     ProgressView(value: Double(lookedUp.done), total: Double(max(lookedUp.total, 1)))
                         .tint(Theme.Palette.accent)
                 }
+            } header: {
+                Text("Tout l’historique, une fois")
             } footer: {
-                Text("Sur letterboxd.com : Réglages › Import & Export › Export Your Data, puis choisissez ici le fichier .zip reçu. Plaid reprend tous vos films vus, vos notes, vos coups de cœur et votre watchlist, ajoutée à Ma liste. Rien n’est retiré de Ma liste.")
+                Text("letterboxd.com › Réglages › Import & Export › Export Your Data.")
             }
             if let result {
-                Section("Dernier import") {
+                Section {
                     Label {
                         Text(result.message)
                     } icon: {
@@ -66,11 +68,6 @@ struct MobileLetterboxdView: View {
                     }
                     .opacity(isWorking ? 0.4 : 1)
                 }
-            }
-            Section {
-                Text("Les films vus sont marqués « Déjà vu ». Un cœur ou une note de 4 étoiles et plus donne « J’aime », 2 étoiles ou moins « Je n’aime pas ». Vos avis déjà donnés dans Plaid sont gardés. Tout cela affine « Pourrait vous plaire ».")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.Palette.textSecondary)
             }
         }
         .navigationTitle("Letterboxd")

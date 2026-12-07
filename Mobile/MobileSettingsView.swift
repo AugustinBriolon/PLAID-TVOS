@@ -37,15 +37,6 @@ struct MobileSettingsView: View {
                         Label("Offres et abonnement", systemImage: "sparkles")
                     }
                 }
-                if extensions.offersDownloads || !downloads.downloads.isEmpty {
-                    Section {
-                        NavigationLink {
-                            MobileDownloadsView()
-                        } label: {
-                            Label("Téléchargements", systemImage: "arrow.down.circle")
-                        }
-                    }
-                }
                 Section {
                     // Also on Ma liste's bell; Réglages is where people look for it.
                     Button {
@@ -53,23 +44,23 @@ struct MobileSettingsView: View {
                     } label: {
                         Label("Notifications", systemImage: "bell")
                     }
+                    if extensions.offersDownloads || !downloads.downloads.isEmpty {
+                        NavigationLink {
+                            MobileDownloadsView()
+                        } label: {
+                            Label("Téléchargements", systemImage: "arrow.down.circle")
+                        }
+                    }
+                    sectionLink(.playback)
+                    sectionLink(.metadata)
                 }
                 Section {
+                    sectionLink(.account)
+                    sectionLink(.extensions)
                     NavigationLink {
                         MobileLetterboxdView()
                     } label: {
                         Label("Letterboxd", systemImage: "film.stack")
-                    }
-                } footer: {
-                    Text("Vos films vus et vos notes affinent « Pourrait vous plaire ».")
-                }
-                Section {
-                    ForEach(SettingsSection.allCases) { section in
-                        NavigationLink {
-                            page(section).navigationTitle(section.title).navigationBarTitleDisplayMode(.inline)
-                        } label: {
-                            Label(section.title, systemImage: section.symbol)
-                        }
                     }
                 }
                 Section {
@@ -83,6 +74,7 @@ struct MobileSettingsView: View {
                     } label: {
                         Label("Proposer une idée", systemImage: "lightbulb")
                     }
+                    sectionLink(.about)
                 }
                 Section {
                     Button("Se déconnecter", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
@@ -124,6 +116,14 @@ struct MobileSettingsView: View {
         case .playback: MobilePlaybackSettings()
         case .extensions: MobileExtensionSettings()
         case .about: MobileAboutSettings()
+        }
+    }
+
+    private func sectionLink(_ section: SettingsSection) -> some View {
+        NavigationLink {
+            page(section).navigationTitle(section.title).navigationBarTitleDisplayMode(.inline)
+        } label: {
+            Label(section.title, systemImage: section.symbol)
         }
     }
 
