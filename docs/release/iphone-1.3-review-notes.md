@@ -132,6 +132,27 @@ Why (App Review gate, guidelines of 2026-10-16, checked 2026-12-06):
 > notification opens the title's page. Turning a switch off removes its pending notifications. To try them with the
 > demo account, add a running series or an upcoming film to Ma liste first.
 
+## Debrid clip, cast fixes and Letterboxd export (builds from 2026-12-07)
+
+Why (App Review gate, guidelines read 2026-12-07):
+- 2.1: unit tests pass (473, on an Apple TV HD); cast checked against the simulated Chromecast (H.264 passes on four
+  profiles). No new screen without an exit.
+- 2.3.1: each change is visible and described below; « Notifications » is now also a row in Réglages.
+- 5.1.1: nothing new leaves the device. The Letterboxd zip is read on the phone; only TMDB searches by film title go
+  out, as for the CSV import before. App Privacy is unchanged.
+- 5.2.2: the export is the member's own data, which Letterboxd lets them download; no Letterboxd page is read. A
+  watchlist sync that read the public page was removed before this build.
+
+> Playback (iPhone, iPad and Apple TV): a source that plays a clip of a minute or two instead of the episode (a debrid
+> service that has not fetched the file yet) is no longer counted as watched; the next source is tried, and when none
+> is left the alert says so and offers « Réessayer ».
+>
+> Letterboxd (iPhone/iPad, Réglages > Letterboxd): « Importer l'export (.zip) » takes the zip Letterboxd sends from its
+> settings (Import & Export > Export Your Data) and marks the films seen, with ratings and hearts as opinions; the
+> watchlist is added to Ma liste. Nothing is removed from Ma liste.
+>
+> Réglages (iPhone/iPad) is grouped in fewer sections and has a « Notifications » row.
+
 ## Search and release calendar (builds from 2026-12-03, iPhone, iPad and Apple TV)
 
 Why (App Review gate, guidelines of 2026-10-16, checked 2026-12-03):
