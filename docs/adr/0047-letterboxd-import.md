@@ -39,11 +39,6 @@ Accepted.
   and nothing goes back to Letterboxd: it has no public write API, so the sync is one way.
 - Letterboxd's public pages past the first answer 403 to apps: reading the full history from the username alone is
   not possible.
-- The watchlist follows Letterboxd with the username alone (owner's request): it has no RSS feed (403), so the sync
-  reads the public page `/<username>/watchlist/` (and page 2 when page 1 is all new), takes each poster's
-  « Name (Year) », and adds the films not read before to Ma liste through the same TMDB match. This is the page
-  reading Option C rejected, kept narrow: public page only, no password, two requests every six hours at most, add
-  only. When the page is blocked or changes, the watchlist stops updating silently; the diary feed still syncs.
 
 ## Options considered
 
