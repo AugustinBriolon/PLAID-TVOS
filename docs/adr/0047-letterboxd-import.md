@@ -26,6 +26,20 @@ Accepted.
 - What the import writes is ordinary library data: it syncs to the Apple TV like any « Déjà vu » or opinion. The
   username stays on the iPhone.
 
+### Update 2026-12-07: the whole export
+
+- The feed stops at about fifty films, and the CSV import only read the files picked one by one: owners missed films,
+  ratings and hearts. The page now takes the export's **zip** as Letterboxd sends it (loose CSV files still work).
+  `ZipArchive` reads it with Apple's Compression framework: stored and deflated entries, no ZIP64.
+- `diary.csv`, `watched.csv`, `reviews.csv`, `ratings.csv` and `likes/films.csv` are merged into one entry per film:
+  a heart in any file stays, `ratings.csv` gives the current rating. `deleted/` and `orphaned/` are left out.
+- A film without a same-year TMDB result matches one a year apart (festival year against release year).
+- Film details are fetched twenty at a time: a whole history at once drew TMDB's rate limit, counted as not found.
+- `watchlist.csv` goes to Ma liste without asking, except films already seen. Nothing is ever removed from Ma liste,
+  and nothing goes back to Letterboxd: it has no public write API, so the sync is one way.
+- Letterboxd's public pages past the first answer 403 to apps: reading the full history from the username alone is
+  not possible.
+
 ## Options considered
 
 ### Option A: public feed plus CSV export (chosen)
