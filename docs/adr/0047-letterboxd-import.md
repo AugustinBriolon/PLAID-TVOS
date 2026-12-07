@@ -39,6 +39,9 @@ Accepted.
   and nothing goes back to Letterboxd: it has no public write API, so the sync is one way.
 - Letterboxd's public pages past the first answer 403 to apps: reading the full history from the username alone is
   not possible.
+- Following the watchlist from the username was tried and removed the same day: Letterboxd has no watchlist feed, and
+  reading its page breaks Letterboxd's terms (§6.11, no scraper or automated extraction) and guideline 5.2.2. The
+  watchlist comes from the export zip only.
 
 ## Options considered
 
