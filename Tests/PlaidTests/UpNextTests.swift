@@ -15,7 +15,8 @@ struct UpNextTests {
         #expect(UpNext.creditsStart(duration: 1420, chapters: []) == 1360)
         // « Credits » in the first half is an opening sequence, and « Edge » is not « ED ».
         let early = [UpNext.Chapter(name: "Credits", start: 30), UpNext.Chapter(name: "Edge of night", start: 1000)]
-        #expect(UpNext.creditsStart(duration: 1420, chapters: early) == 1360)
+        #expect(UpNext.creditsStart(duration: 1420, chapters: early) == 1360)        // A file shorter than two minutes is not seen from its first second.
+        #expect(UpNext.creditsStart(duration: 62, chapters: []) == 31)
     }
 
     @Test func creditsRunningToTheEndShowTheCardAtTheChapterAndFillOnWhatIsWatched() {

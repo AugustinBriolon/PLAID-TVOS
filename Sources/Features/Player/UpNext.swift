@@ -66,9 +66,9 @@ enum UpNext {
     }
 
     /// Where the end credits start: the last chapter named like credits in the second half, else `fallbackLead`
-    /// before the end.
+    /// before the end, never before the middle: a short file is not seen from its first second.
     static func creditsStart(duration: Double, chapters: [Chapter]) -> Double {
-        creditsIndex(duration: duration, chapters: chapters).map { chapters[$0].start } ?? max(duration - fallbackLead, 0)
+        creditsIndex(duration: duration, chapters: chapters).map { chapters[$0].start } ?? max(duration - fallbackLead, duration / 2)
     }
 
     private static func creditsIndex(duration: Double, chapters: [Chapter]) -> Int? {

@@ -38,6 +38,8 @@ enum PlaybackFailure: Equatable {
     case unreadable
     /// The picture was playing, then the source stopped sending (cut or frozen) and no other source took over.
     case interrupted
+    /// The source played a short clip instead of the film: a debrid service that has not fetched the file yet.
+    case notReady
 
     /// « Lecture » found nothing to try.
     static func noCandidates(_ lookup: StreamLookup, extensionCount: Int) -> PlaybackFailure {
@@ -77,6 +79,7 @@ enum PlaybackFailure: Equatable {
         case .unsupported: "unsupported"
         case .unreadable: "format"
         case .interrupted: "cut"
+        case .notReady: "not_ready"
         }
     }
 
@@ -106,6 +109,8 @@ enum PlaybackFailure: Equatable {
             "Ce fichier n’a pas pu être lu sur cet appareil. Essayez « Choisir une source »."
         case .interrupted:
             "La source a interrompu la lecture. Votre position est gardée : relancez la lecture, ou essayez « Choisir une source »."
+        case .notReady:
+            "Le service de débridage n’a pas encore ce fichier. Réessayez dans quelques minutes, ou essayez « Choisir une source »."
         }
     }
 }
@@ -150,5 +155,26 @@ struct PlaybackWatchdog: Equatable {
 
     static func endedEarly(currentTime: Double, duration: Double) -> Bool {
         duration > 0 && duration - currentTime > cutMargin
+    }
+
+    /// Shorter than this, a file is not an episode or a film.
+    static let placeholderLength: Double = 120
+    /// Shorter than this share of the title's runtime, a file is not the title.
+    static let placeholderShare = 0.3
+
+    /// A debrid service that has not fetched the file yet answers with a short clip that says so: it must never
+    /// count as watched. `runtime` is the title's announced runtime in seconds, when known.
+    static func isPlaceholder(duration: Double, runtime: Double?) -> Bool {
+        guard duration > 0 else { return false }
+        if duration < placeholderLength { return true }
+        guard let runtime, runtime >= 600 else { return false }
+        return duration < runtime * placeholderShare
+    }
+
+    /// Seconds in a runtime as TMDB gives it (« 45 min »).
+    /// shortcut: reads only « N min », upgrade when an extension's own runtime format (« 1h30 ») reaches the player.
+    static func runtimeSeconds(_ runtime: String?) -> Double? {
+        guard let runtime, runtime.hasSuffix(" min"), let minutes = Int(runtime.dropLast(4)) else { return nil }
+        return Double(minutes) * 60
     }
 }

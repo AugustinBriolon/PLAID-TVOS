@@ -44,6 +44,9 @@ final class PlaybackCoordinator {
     private static let prefetchLifetime: TimeInterval = 600
     var isResolving: Bool { resolvingItem != nil }
     var errorMessage: String?
+    /// What the last « Lecture » asked for, so « Réessayer » after a failure asks the extensions again.
+    @ObservationIgnored private var lastPlay: (item: MediaItem, video: VideoItem?, episodes: [VideoItem]?, preferred: StreamItem?)?
+    var canRetry: Bool { lastPlay != nil }
 
     @ObservationIgnored private let service: MediaProviding
     @ObservationIgnored private let extensions: ExtensionStore
@@ -74,6 +77,7 @@ final class PlaybackCoordinator {
     func play(item: MediaItem, video: VideoItem? = nil, episodes: [VideoItem]? = nil, preferred: StreamItem? = nil,
               startAt: Double? = nil, keepsPlayer: Bool = false) async {
         guard !isResolving else { return }
+        lastPlay = (item, video, episodes, preferred)
         // Drop any prior session first so a new PlayerView cannot overlap a live VLC instance.
         if session != nil, !keepsPlayer { close() }
         resolveToken += 1
@@ -224,6 +228,14 @@ final class PlaybackCoordinator {
         )
     }
 
+    /// « Réessayer » in the failure alert: the same title, episode and picked source, with fresh links.
+    func retryLastPlay() async {
+        guard let last = lastPlay else { return }
+        errorMessage = nil
+        prefetched = nil
+        await play(item: last.item, video: last.video, episodes: last.episodes, preferred: last.preferred)
+    }
+
     func playNextEpisode() async {
         guard let current = session, let next = current.nextEpisode else { return }
         await play(item: current.item, video: next, episodes: current.episodes, keepsPlayer: true)
@@ -272,17 +284,18 @@ final class PlaybackCoordinator {
 
     /// Every candidate failed to open or to keep playing. The player closes at once; the alert follows once the
     /// last link has said why (refused, expired, no network, or readable but not by this player).
-    func playbackFailed(lastURL: URL? = nil, interrupted: Bool = false) {
+    /// `notReady`: the last source played a debrid service's « not ready » clip; its link answers, so it is not asked.
+    func playbackFailed(lastURL: URL? = nil, interrupted: Bool = false, notReady: Bool = false) {
         session = nil
         resolveToken += 1
         let token = resolveToken
         Task { @MainActor in
-            let probe: LinkProbe = if let lastURL { await self.probeLink(lastURL) } else { .unknown }
+            let probe: LinkProbe = if let lastURL, !notReady { await self.probeLink(lastURL) } else { .unknown }
             // Let the player cover finish dismissing: an alert presented in the same turn is dropped.
             try? await Task.sleep(for: .milliseconds(350))
             // Another title started meanwhile: its player must not get this alert.
             guard token == self.resolveToken else { return }
-            self.fail(.playerGaveUp(probe, interrupted: interrupted))
+            self.fail(notReady ? .notReady : .playerGaveUp(probe, interrupted: interrupted))
         }
     }
 

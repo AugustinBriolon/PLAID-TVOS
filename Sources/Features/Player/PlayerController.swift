@@ -31,6 +31,8 @@ final class PlayerController {
     private(set) var isStalled = false
     /// The source in use had started playing before it was dropped: its file is readable, the source stopped.
     @ObservationIgnored private var droppedWhilePlaying = false
+    /// The last source dropped was a debrid service's « not ready » clip, not the title.
+    @ObservationIgnored private var droppedPlaceholder = false
 
     /// A file whose video cannot be decoded plays audio only; give up on it after this much playback.
     static let noPictureTimeout: Double = 6
@@ -54,6 +56,16 @@ final class PlayerController {
     var currentStream: StreamItem? {
         guard let session, candidateIndex < session.candidates.count else { return nil }
         return session.candidates[candidateIndex]
+    }
+
+    /// A short clip a debrid service plays while it fetches the file: never watched, never the next episode.
+    /// A downloaded file is what the viewer kept, whatever its length.
+    private var playsPlaceholder: Bool {
+        // The debug test series may play a short clip on purpose.
+        guard let url = currentStream?.playableURL, !url.isFileURL,
+              session?.item.id != PlaybackCoordinator.testLinkItemID else { return false }
+        return PlaybackWatchdog.isPlaceholder(duration: engine.duration,
+                                              runtime: PlaybackWatchdog.runtimeSeconds(session?.item.runtime))
     }
 
     private var creditsStart: Double { UpNext.creditsStart(duration: engine.duration, chapters: engine.chapters) }
@@ -228,7 +240,8 @@ final class PlayerController {
         guard let session, candidateIndex < session.candidates.count else {
             monitor?.cancel()
             engine.stop()
-            playback.playbackFailed(lastURL: session?.candidates.last?.playableURL, interrupted: droppedWhilePlaying)
+            playback.playbackFailed(lastURL: session?.candidates.last?.playableURL, interrupted: droppedWhilePlaying,
+                                    notReady: droppedPlaceholder)
             return
         }
         let candidate = session.candidates[candidateIndex]
@@ -262,9 +275,11 @@ final class PlayerController {
         }
     }
 
-    private func fallBackToNextCandidate(interrupted: Bool = false) {
+    private func fallBackToNextCandidate(interrupted: Bool = false, placeholder: Bool = false) {
         droppedWhilePlaying = interrupted
-        let resumeAt = engine.currentTime > 0 ? engine.currentTime : session?.resumePosition
+        droppedPlaceholder = placeholder
+        // A clip's second means nothing in the film.
+        let resumeAt = engine.currentTime > 0 && !placeholder ? engine.currentTime : session?.resumePosition
         candidateIndex += 1
         startCandidate(at: resumeAt)
     }
@@ -284,6 +299,10 @@ final class PlayerController {
             case .fine: break
             }
         case .ended:
+            if playsPlaceholder {
+                fallBackToNextCandidate(placeholder: true)
+                return
+            }
             saveProgress(force: true)
             // Cut by the server long before the end: not a finished episode, so no « vu » and no next episode.
             if PlaybackWatchdog.endedEarly(currentTime: engine.currentTime, duration: engine.duration) {
@@ -292,6 +311,10 @@ final class PlayerController {
             }
             nextEpisode == nil ? close() : playNextEpisode()
         case .playing:
+            if playsPlaceholder {
+                fallBackToNextCandidate(placeholder: true)
+                return
+            }
             if engine.playedSeconds >= Self.noPictureTimeout && !engine.hasVideoOutput && engine.expectsPicture {
                 fallBackToNextCandidate()
                 return
@@ -411,7 +434,7 @@ final class PlayerController {
     }
 
     private func saveProgress(force: Bool) {
-        guard engine.duration > 0, engine.currentTime > 0 else { return }
+        guard engine.duration > 0, engine.currentTime > 0, !playsPlaceholder else { return }
         let position = UpNext.savedPosition(currentTime: engine.currentTime, duration: engine.duration, creditsStart: creditsStart)
         let reachedCredits = position == engine.duration
         // Entering the credits saves at once: closing the player there must find the episode seen.

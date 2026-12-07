@@ -90,6 +90,25 @@ struct PlaybackCoordinatorTests {
         #expect(coordinator.errorMessage != nil)
     }
 
+    @Test func aNotReadyClipNamesTheDebridServiceAndRetryAsksAgain() async {
+        var service = StubService()
+        service.streams["tt9"] = [stream("[RD+]", "1080p", url: "https://clip")]
+        let coordinator = makeCoordinator(service)
+        var probed = false
+        coordinator.probeLink = { _ in probed = true; return .reachable }
+        #expect(!coordinator.canRetry)
+        await coordinator.play(item: movie("tt9"))
+        coordinator.playbackFailed(lastURL: URL(string: "https://clip"), notReady: true)
+        try? await Task.sleep(for: .milliseconds(800))
+        #expect(!probed)
+        #expect(coordinator.errorMessage == PlaybackFailure.notReady.message)
+        #expect(coordinator.canRetry)
+
+        await coordinator.retryLastPlay()
+        #expect(coordinator.errorMessage == nil)
+        #expect(coordinator.session?.candidates.first?.url == "https://clip")
+    }
+
     @Test func seriesResumeTheWatchedEpisodeAndQueueTheNextOne() async {
         let series = show("tt1")
         var service = StubService()

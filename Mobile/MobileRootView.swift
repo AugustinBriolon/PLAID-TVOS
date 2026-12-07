@@ -99,6 +99,9 @@ struct MobileRootView: View {
             set: { if !$0 { playback.errorMessage = nil } }
         )) {
             Button("OK", role: .cancel) {}
+            if playback.canRetry {
+                Button("Réessayer") { Task { await playback.retryLastPlay() } }
+            }
         } message: {
             Text(playback.errorMessage ?? "")
         }

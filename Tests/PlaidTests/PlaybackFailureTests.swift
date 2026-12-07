@@ -28,6 +28,24 @@ struct PlaybackFailureTests {
         #expect(failure.code == "notice")
     }
 
+    @Test func aDebridNotReadyClipIsNeverTheTitle() {
+        // The minute-long clip a debrid service plays while it fetches the file.
+        #expect(PlaybackWatchdog.isPlaceholder(duration: 62, runtime: nil))
+        #expect(PlaybackWatchdog.isPlaceholder(duration: 62, runtime: 2700))
+        // Five minutes for a 45-minute episode is not the episode; a short episode of its own length is.
+        #expect(PlaybackWatchdog.isPlaceholder(duration: 300, runtime: 2700))
+        #expect(!PlaybackWatchdog.isPlaceholder(duration: 660, runtime: 720))
+        #expect(!PlaybackWatchdog.isPlaceholder(duration: 2580, runtime: 2700))
+        // Length not known yet, or no runtime to compare with.
+        #expect(!PlaybackWatchdog.isPlaceholder(duration: 0, runtime: 2700))
+        #expect(!PlaybackWatchdog.isPlaceholder(duration: 300, runtime: nil))
+        #expect(PlaybackWatchdog.runtimeSeconds("45 min") == 2700)
+        #expect(PlaybackWatchdog.runtimeSeconds("1h30") == nil)
+        #expect(PlaybackWatchdog.runtimeSeconds(nil) == nil)
+        #expect(PlaybackFailure.notReady.code == "not_ready")
+        #expect(PlaybackFailure.notReady.message.contains("Réessayez"))
+    }
+
     @Test func theLastLinkTellsWhyThePlayerGaveUp() {
         #expect(PlaybackFailure.playerGaveUp(.status(403)) == .linkRefused(403))
         #expect(PlaybackFailure.playerGaveUp(.status(429)).code == "link:429")
