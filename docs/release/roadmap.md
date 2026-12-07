@@ -36,3 +36,11 @@ app degrades without breaking.
 - Apple TV home: going up or down between rows lands on the card the viewer left (focus audit 2026-11-27, design
   choice pending the owner's go).
 - « Catalogue indisponible »: read the new `empty:r…:n…:i…` codes in `home_failed` events and find the cause.
+
+## Later (owner's ideas, 2026-12-07)
+
+- **Letterboxd history for the suggestions.** The export's `diary.csv` dates each viewing and `ratings.csv` gives each
+  film's rating; the import keeps only « Déjà vu » and a liked/disliked opinion. Keep the watch date and the star
+  rating per film so the recommender can weigh recent and highly rated films more than old, middling ones.
+- **Rewind.** A yearly recap of what each profile watched (films, series, hours, top genres and people), built from the
+  watch history and the imported Letterboxd dates. Needs the dates above first.
