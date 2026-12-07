@@ -11,7 +11,7 @@ struct SagaCard: View {
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                     HStack(spacing: Theme.Spacing.xs) {
-                        Text("\(saga.partsCount) films")
+                        Text(saga.titleCountLabel)
                             .font(Theme.Typography.caption)
                             .fontWeight(.bold)
                             .foregroundStyle(Theme.Palette.textPrimary)
@@ -42,6 +42,6 @@ struct SagaCard: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(saga.displayName), saga de \(saga.partsCount) films")
+            .accessibilityLabel("\(saga.displayName), saga de \(saga.titleCountLabel)")
     }
 }

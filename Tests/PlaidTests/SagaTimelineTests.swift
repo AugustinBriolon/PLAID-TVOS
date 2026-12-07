@@ -41,6 +41,33 @@ struct SagaTimelineTests {
         #expect(SagaTimeline.forCollection(10)?.advice?.contains("ordre de sortie") == true)
     }
 
+    /// The card announced TMDB's collection count (« 3 films » for The Lord of the Rings) while the page listed the
+    /// whole universe: the card, the page header and the list now count the same titles.
+    @Test func cardCountsWhatThePageLists() {
+        let threeFilms = (1...3).map { MediaItem(id: "tmdb:\($0)", name: "F", type: .movie, releaseInfo: "200\($0)") }
+        for timeline in SagaTimeline.all {
+            for id in timeline.collections {
+                let saga = SagaCollection(id: "collection:\(id)", tmdbCollectionID: id, name: "S", overview: nil, posterPath: nil,
+                                          backdropPath: nil, partsCount: threeFilms.count, parts: threeFilms)
+                #expect(saga.titleCountLabel == timeline.countLabel(), "\(timeline.key)")
+                #expect(saga.titleCountLabel.hasPrefix("\(timeline.entries.count) "), "\(timeline.key)")
+            }
+            // The page header counts every entry before loading, then the titles actually listed.
+            #expect(SagaTimelineViewModel.summary(of: timeline, listed: nil)?.hasPrefix(timeline.countLabel() + " · ") == true)
+            #expect(SagaTimelineViewModel.summary(of: timeline, listed: 2)?.hasPrefix(timeline.countLabel(listed: 2) + " · ") == true)
+        }
+        #expect(SagaTimeline.forCollection(119)?.countLabel().hasSuffix(" titres") == true) // a series among the films
+        #expect(SagaTimeline.forCollection(10)?.countLabel() == "12 films")
+        // A plain collection: its films, loaded or not.
+        let dune = SagaCollection(id: "collection:726871", tmdbCollectionID: 726871, name: "Dune Collection", overview: nil,
+                                  posterPath: nil, backdropPath: nil, partsCount: 3, parts: threeFilms)
+        #expect(dune.titleCountLabel == "3 films")
+        let unloaded = SagaCollection(id: "collection:1", tmdbCollectionID: 1, name: "X", overview: nil, posterPath: nil,
+                                      backdropPath: nil, partsCount: 1)
+        #expect(unloaded.titleCountLabel == "1 film")
+        #expect(SagaTimeline.countLabel(0, allFilms: false) == "0 titre")
+    }
+
     @Test func assemblesSeasonsGamesAndMissingTitles() {
         let entries: [SagaTimeline.Entry] = [
             .title(7, .series, form: .series, season: 1, released: "2021-06-09"),

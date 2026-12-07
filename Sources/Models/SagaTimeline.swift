@@ -86,6 +86,18 @@ public struct SagaTimeline: Equatable, Sendable {
         entries.enumerated().sorted { ($0.element.released, $0.offset) < ($1.element.released, $1.offset) }.map(\.element)
     }
 
+    /// « 1 film », « 12 films », « 68 titres »: a list of films only counts films, a mix of forms (series, shorts,
+    /// games) counts titles. The one wording of a saga's count, on its card and on its page.
+    public static func countLabel(_ count: Int, allFilms: Bool) -> String {
+        "\(count) \(allFilms ? "film" : "titre")\(count > 1 ? "s" : "")"
+    }
+
+    /// The count of what this universe's page lists: `listed` once its titles are loaded (a title TMDB did not return
+    /// is left out of the list, so out of the count too), every entry before that.
+    public func countLabel(listed: Int? = nil) -> String {
+        Self.countLabel(listed ?? entries.count, allFilms: entries.allSatisfy { $0.form == .film })
+    }
+
     /// The universe a TMDB collection opens, or nil when its page simply lists the collection in release order.
     public static func forCollection(_ collectionID: Int) -> SagaTimeline? {
         all.first { $0.collections.contains(collectionID) }

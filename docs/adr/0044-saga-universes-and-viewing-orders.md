@@ -71,6 +71,16 @@ Accepted.
 
 - Sagas without a universe keep the page of ADR 0043.
 
+## Amendment 2026-12-07: one count on the card and the page
+
+The owner saw a saga card announce fewer films than its page then listed. The card showed TMDB's collection count
+(3 for The Lord of the Rings), while the page of a collection that opens a universe lists the universe (8 titles with
+The Hobbit and the series). The card, the page's header and the iPhone saga page now share one label
+(`SagaCollection.titleCountLabel`, `SagaTimeline.countLabel`): the universe's entries, « titres » when they mix forms,
+« films » otherwise. Once the page has loaded, its header counts the titles it actually lists (a title TMDB did not
+return is left out). Left as is: a universe title TMDB does not return still counts on the Home card, which does not
+load every title.
+
 ## References
 
 - [ADR 0043](0043-saga-pages-without-accent-colours.md)

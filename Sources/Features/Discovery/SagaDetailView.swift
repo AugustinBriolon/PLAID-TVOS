@@ -97,8 +97,7 @@ struct SagaDetailView: View {
     }
 
     private var summaryLine: String {
-        let count = saga.parts.isEmpty ? saga.partsCount : saga.parts.count
-        return ["\(count) film\(count > 1 ? "s" : "")", saga.yearSpan].compactMap { $0 }.joined(separator: " · ")
+        [saga.titleCountLabel, saga.yearSpan].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// Two pills, the chosen one filled: a segmented control is hard to read with a remote.

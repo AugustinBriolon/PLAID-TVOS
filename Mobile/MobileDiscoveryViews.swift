@@ -243,8 +243,7 @@ struct MobileSagaView: View {
     }
 
     private var summaryLine: String {
-        let count = saga.parts.isEmpty ? saga.partsCount : saga.parts.count
-        return ["\(count) film\(count > 1 ? "s" : "")", saga.yearSpan].compactMap { $0 }.joined(separator: " · ")
+        [saga.titleCountLabel, saga.yearSpan].compactMap { $0 }.joined(separator: " · ")
     }
 
     var body: some View {

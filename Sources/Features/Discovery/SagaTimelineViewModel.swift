@@ -44,13 +44,14 @@ final class SagaTimelineViewModel {
         order == .story ? storyEntries : releaseEntries
     }
 
-    /// « 68 titres · 2008–2026 », « 9 films · 1977–2026 ».
+    /// « 68 titres · 2008–2026 », « 9 films · 1977–2026 »: once loaded, the count is that of the titles listed.
     var summary: String? {
+        Self.summary(of: timeline, listed: state == .loaded ? storyEntries.count : nil)
+    }
+
+    nonisolated static func summary(of timeline: SagaTimeline, listed: Int?) -> String? {
         guard let first = timeline.releaseOrder.first?.releaseYear, let last = timeline.releaseOrder.last?.releaseYear else { return nil }
-        let count = timeline.entries.count
-        let allFilms = timeline.entries.allSatisfy { $0.form == .film }
-        let noun = allFilms ? "film\(count > 1 ? "s" : "")" : "titre\(count > 1 ? "s" : "")"
-        return "\(count) \(noun) · " + (first == last ? first : "\(first)–\(last)")
+        return timeline.countLabel(listed: listed) + " · " + (first == last ? first : "\(first)–\(last)")
     }
 
     func load() async {

@@ -206,6 +206,15 @@ public struct SagaCollection: Identifiable, Hashable, Sendable {
         return result
     }
 
+    /// What the saga's page lists, as « 9 films » or « 68 titres »: the universe's titles when the collection opens
+    /// one (ADR 0044), else the collection's own films. The card shows this so it never announces fewer titles than
+    /// the page then lists: TMDB's collection counts only its own films (3 for The Lord of the Rings, 4 for The
+    /// Matrix), the universe adds the other collection, the series, the shorts and the games.
+    public var titleCountLabel: String {
+        if let timeline = SagaTimeline.forCollection(tmdbCollectionID) { return timeline.countLabel() }
+        return SagaTimeline.countLabel(parts.isEmpty ? partsCount : parts.count, allFilms: true)
+    }
+
     /// "1977–2019", or one year when every film shares it; `nil` while the films are not loaded.
     public var yearSpan: String? {
         let years = parts.compactMap(\.releaseInfo).filter { !$0.isEmpty }.sorted()
