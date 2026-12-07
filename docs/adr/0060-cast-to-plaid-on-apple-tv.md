@@ -199,6 +199,18 @@ Accepted.
   - Not covered: AirPlay (the system picks the device, which publishes no codecs) and the Android TV codec list
     (assumed like Google TV until a cast says). The switch to a compatible source is unit-tested and the question
     seen on screen, but the switch itself was not run end to end (the debug film has no other source).
+- Amended 2026-12-07 (tester reports 8 to 10, cast-sim matrix):
+  - Every reopen during a cast now keeps the source's own libVLC options (the headers some servers ask for): they
+    were dropped, so such a source could neither cast nor come back to the phone.
+  - A receiver answering `INVALID_REQUEST` or `ERROR` to a LOAD fails the stream at once, like `LOAD_FAILED`; it
+    used to wait for the 30 s deadline. A connection in `waiting` (a Wi-Fi blip) keeps the 10 s connect deadline
+    instead of failing at once. Without a Wi-Fi address the stream is not offered: the TV never gets `127.0.0.1`.
+  - HEVC in the simulator: headless Chrome on a Mac decodes no HEVC (ffmpeg's own HEVC HLS shows no picture there
+    either), so a HEVC profile cannot judge picture or sound; the verdict now says so. The rewrapped HEVC stream was
+    checked with AVPlayer instead: 148 frames in 8 s, no stall, as ffmpeg's reference stream. The simulator's
+    `play()` interrupted by the player's own buffering pause no longer counts as a TV error.
+  - Still open: whether a real Chromecast with Google TV or the tester's Philips plays the 4K HEVC stream. The
+    tester's next report from build 202612071226 answers it.
 
 ## Consequences
 
