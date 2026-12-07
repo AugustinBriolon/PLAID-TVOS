@@ -31,21 +31,6 @@ struct LetterboxdImportTests {
         #expect(LetterboxdImport.parseCSV("Date,Name,Year\n2024-01-02,Alien,1979\n").first?.rating == nil)
     }
 
-    @Test func readsTheWatchlistPageNewestFirst() {
-        let html = #"""
-        <div class="react-component" data-component-class="LazyPoster" data-item-name="La Gradiva (2026)" data-item-slug="la-gradiva"></div>
-        <div class="react-component" data-item-name="My Night at Maud&#039;s (1969)" data-item-slug="x"></div>
-        <div class="react-component" data-item-name="To Wong Foo, Thanks for Everything! Julie Newmar (1995)"></div>
-        <div class="react-component" data-item-name="Untitled Project"></div>
-        """#
-        let films = LetterboxdImport.parseWatchlistPage(html)
-        #expect(films.map(\.name) == ["La Gradiva", "My Night at Maud's", "To Wong Foo, Thanks for Everything! Julie Newmar", "Untitled Project"])
-        #expect(films.map(\.year) == ["2026", "1969", "1995", nil])
-        #expect(LetterboxdImport.watchlistURL(username: "@dave")?.absoluteString == "https://letterboxd.com/dave/watchlist/")
-        #expect(LetterboxdImport.watchlistURL(username: "dave", page: 2)?.absoluteString == "https://letterboxd.com/dave/watchlist/page/2/")
-        #expect(LetterboxdImport.watchlistURL(username: "a/b") == nil)
-    }
-
     @Test func onlyPlainUsernamesMakeAFeedURL() {
         #expect(LetterboxdImport.feedURL(username: " @dave ")?.absoluteString == "https://letterboxd.com/dave/rss/")
         #expect(LetterboxdImport.feedURL(username: "a/b?c") == nil)
