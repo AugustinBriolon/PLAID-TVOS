@@ -260,7 +260,7 @@ struct MobileSubscriptionPaywallView: View {
             .foregroundStyle(Theme.Palette.textSecondary)
             .disabled(entitlements.isPurchasing)
 
-            Text("Renouvellement automatique sur votre compte Apple, sauf résiliation 24 h avant la fin de la période (Réglages › Compte). [Conditions](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/) · [Confidentialité](https://plaid-tv.pages.dev/privacy/)")
+            Text("Renouvellement automatique sur votre compte Apple, sauf résiliation 24 h avant la fin de la période (Réglages › Compte). [Conditions](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/) · [Confidentialité](https://plaidtv.com/privacy/)")
                 .font(.caption2)
                 .foregroundStyle(Theme.Palette.textTertiary)
                 .multilineTextAlignment(.center)

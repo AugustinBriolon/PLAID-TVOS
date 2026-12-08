@@ -9,6 +9,7 @@ cd "$(dirname "$0")/../backend"
 API="${STRIPE_API_BASE:-https://api.stripe.com/v1}"
 WRANGLER="${WRANGLER:-npx wrangler}"
 VERSION="2026-08-26.dahlia"
+# Stays on the pages.dev host (ADR 0077): moving it would create a new endpoint with a new whsec_ secret.
 WEBHOOK_URL="https://plaid-tv.pages.dev/api/billing/stripe/webhook"
 EVENTS=(checkout.session.completed checkout.session.async_payment_succeeded checkout.session.async_payment_failed
   customer.subscription.created customer.subscription.updated customer.subscription.deleted
@@ -104,8 +105,8 @@ for product in ${(k)BY_PRODUCT}; do
   done
   index=$((index + 1))
 done
-PORTAL+=(--data-urlencode "business_profile[privacy_policy_url]=https://plaid-tv.pages.dev/privacy/"
-  --data-urlencode "default_return_url=https://plaid-tv.pages.dev/#compte")
+PORTAL+=(--data-urlencode "business_profile[privacy_policy_url]=https://plaidtv.com/privacy/"
+  --data-urlencode "default_return_url=https://plaidtv.com/#compte")
 DEFAULT_PORTAL=$(stripe GET /billing_portal/configurations -G --data-urlencode "is_default=true" | first_id || true)
 if [ -n "$DEFAULT_PORTAL" ]; then
   stripe POST "/billing_portal/configurations/$DEFAULT_PORTAL" "${PORTAL[@]}" >/dev/null

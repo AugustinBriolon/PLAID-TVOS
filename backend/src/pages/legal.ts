@@ -156,7 +156,7 @@ Suppression du compte
 • Dans l’app (Réglages → Compte) : « Supprimer le compte » efface immédiatement le compte et les données cloud associées (profils, Ma liste, progression, sessions, extensions synchronisées).
 
 Contact
-• support : https://plaid-tv.pages.dev/support/
+• support : https://plaidtv.com/support/
 • a.briolon92@gmail.com`;
 
 export const privacyPolicyHTML = shell(

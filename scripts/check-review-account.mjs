@@ -6,7 +6,7 @@
 //   node scripts/check-review-account.mjs                                     public checks only
 //   PLAID_REVIEW_PASSWORD=… node scripts/check-review-account.mjs             plus the sign-in
 // Exit code 1 when a check fails, 2 when the sign-in was asked for and could not run.
-const API = process.env.PLAID_API || 'https://plaid-tv.pages.dev';
+const API = process.env.PLAID_API || 'https://plaidtv.com';
 const EMAIL = process.env.PLAID_REVIEW_EMAIL || 'review@plaid-tv.app';
 const PASSWORD = process.env.PLAID_REVIEW_PASSWORD;
 // The four Creative Commons films the demo extension serves (backend/src/demo-extension.ts).

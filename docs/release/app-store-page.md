@@ -49,7 +49,7 @@ Extensions de lecture (optionnelles) : vous pouvez relier vos propres sources vi
 Abonnements Plaid Pro et Ultra (mensuels ou annuels, renouvellement automatique) : plus de profils, plus d'écrans et la synchronisation cloud du foyer. Le paiement est débité sur votre compte Apple ; l'abonnement se renouvelle sauf annulation au moins 24 h avant la fin de la période, depuis les réglages de votre compte Apple.
 
 Conditions d'utilisation : https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-Confidentialité : https://plaid-tv.pages.dev/privacy/
+Confidentialité : https://plaidtv.com/privacy/
 
 Données films et séries fournies par TMDB. Ce produit utilise l'API TMDB sans être approuvé ni certifié par TMDB. Disponibilités sur les plateformes : JustWatch.
 ```

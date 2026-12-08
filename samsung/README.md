@@ -12,7 +12,7 @@ with a warning (phase 0 evidence, `docs/superpowers/specs/2026-11-15-phase-0-evi
 ### 1. In the TV's browser (nothing to install) — recommended for a remote tester
 
 Once the owner has done the two steps below, the tester opens the Samsung TV's web browser at
-**https://plaid-tv.pages.dev/tv/**. Arrows move, OK opens, Back returns. Playback uses the browser's video player,
+**https://plaidtv.com/tv/**. Arrows move, OK opens, Back returns. Playback uses the browser's video player,
 which reads MP4 / H.264 well and MKV less reliably than the installed app.
 
 Owner, once:

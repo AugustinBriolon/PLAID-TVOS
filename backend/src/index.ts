@@ -25,6 +25,8 @@ import {
   MAX_EXTENSIONS_PER_ACCOUNT,
   DEVICE_FAIR_USE_CAP,
   normalizeProfileId,
+  PUBLIC_ORIGIN,
+  LEGACY_HOST,
 } from './shared.ts';
 import { handleDemoExtension } from './demo-extension.ts';
 import { recomputePlan } from './entitlements.ts';
@@ -347,6 +349,8 @@ function htmlPage(body: string): Response {
   });
 }
 
+const LEGACY_HTML_PATHS = new Set(['/', '/pair', '/admin', '/privacy', '/privacy/', '/support', '/support/']);
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -359,6 +363,12 @@ export default {
           'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Device-Name, X-Device-Model, X-Client-Kind',
         },
       });
+    }
+
+    // Pages for people move to the public domain (ADR 0077); the API and /demo stay on the old host for installed apps.
+    const legacyPage = url.hostname === LEGACY_HOST && LEGACY_HTML_PATHS.has(url.pathname);
+    if (request.method === 'GET' && (legacyPage || url.hostname === 'www.plaidtv.com')) {
+      return Response.redirect(`${PUBLIC_ORIGIN}${url.pathname}${url.search}`, 301);
     }
 
     // MARK: - Web Companion Interface (HTML pour iPhone/Mac lors du scan QR)

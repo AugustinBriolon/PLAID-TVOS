@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Packages the Samsung TV app (ADR 0059): samsung/dist/Plaid-Samsung.wgt (unsigned) and the hosted copy served at
-# plaid-tv.pages.dev/tv (site/public/tv). Usage: scripts/package-samsung.sh
+# plaidtv.com/tv (site/public/tv). Usage: scripts/package-samsung.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -721,6 +721,17 @@ test('the pairing link uses the host the request came through', async () => {
   assert.match(data.verifyUrl, /^https:\/\/plaid-tv\.pages\.dev\/pair\?code=/);
 });
 
+test('pages on the old host move to plaidtv.com while the API and the demo stay', async () => {
+  const page = await worker.fetch(new Request('https://plaid-tv.pages.dev/pair?code=ABC123'), env);
+  assert.equal(page.status, 301);
+  assert.equal(page.headers.get('Location'), 'https://plaidtv.com/pair?code=ABC123');
+  assert.notEqual((await worker.fetch(new Request('https://plaid-tv.pages.dev/api/editorial'), env)).status, 301);
+  assert.equal((await worker.fetch(new Request('https://plaid-tv.pages.dev/demo/manifest.json'), env)).status, 200);
+  assert.equal((await worker.fetch(new Request('https://abc123.plaid-tv.pages.dev/'), env)).status, 200, 'preview deployments are not redirected');
+  assert.equal((await worker.fetch(new Request('https://plaidtv.com/privacy/'), env)).status, 200);
+  assert.equal((await worker.fetch(new Request('https://www.plaidtv.com/support/'), env)).headers.get('Location'), 'https://plaidtv.com/support/');
+});
+
 test('the portal learns whether an added extension returns links the TV can play', async () => {
   const { token } = await register();
   const other = await register('other@example.com');

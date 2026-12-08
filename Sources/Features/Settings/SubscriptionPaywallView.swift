@@ -307,7 +307,7 @@ struct SubscriptionPaywallView: View {
             Abonnement à renouvellement automatique, facturé sur votre compte Apple. Il se renouvelle sauf \
             annulation au moins 24 h avant la fin de la période (Réglages → Compte).
             Conditions d’utilisation : apple.com/legal/internet-services/itunes/dev/stdeula
-            Confidentialité : plaid-tv.pages.dev/privacy
+            Confidentialité : plaidtv.com/privacy
             """)
                 .font(Theme.Typography.caption)
                 .foregroundStyle(Theme.Palette.textTertiary)

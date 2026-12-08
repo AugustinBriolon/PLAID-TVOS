@@ -239,3 +239,7 @@ export function normalizeProfileId(id: unknown): string | null {
   }
   return trimmed.toLowerCase();
 }
+
+/** Public domain since ADR 0077; builds from before it call LEGACY_HOST, which stays live for them. */
+export const PUBLIC_ORIGIN = 'https://plaidtv.com';
+export const LEGACY_HOST = 'plaid-tv.pages.dev';
