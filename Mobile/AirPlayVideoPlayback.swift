@@ -212,11 +212,22 @@ final class AirPlayVideoPlayback: RemoteVideoPlayback {
         return "external \(player.isExternalPlaybackActive) whole film \(session?.isWholeFilm == true) error \(error)"
     }
 
-    /// The item's error and the latest entry of its error log: the HTTP status the TV or the player got, if any.
+    /// The item's error with the address that failed and the errors under it, then the latest entry of its error log:
+    /// a « host not found » from the TV names no host otherwise.
     private static func describeError(of item: AVPlayerItem) -> String {
-        let error = (item.error as NSError?).map { "\($0.domain) \($0.code) \($0.localizedDescription)" } ?? "-"
+        let error = (item.error as NSError?).map(describe) ?? "-"
         guard let event = item.errorLog()?.events.last else { return error }
-        return "\(error); log \(event.errorDomain) \(event.errorStatusCode) \(event.errorComment ?? "")"
+        return "\(error); log \(event.errorDomain) \(event.errorStatusCode) \(event.errorComment ?? "") uri \(CastDiagnostics.redact(event.uri ?? "-"))"
+    }
+
+    /// « domain code text (url …) <- underlying … », source addresses cut to their domain like every cast line.
+    static func describe(_ error: NSError) -> String {
+        var text = "\(error.domain) \(error.code) \(error.localizedDescription)"
+        let url = (error.userInfo[NSURLErrorFailingURLStringErrorKey] as? String)
+            ?? (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.absoluteString
+        if let url { text += " (url \(CastDiagnostics.redact(url)))" }
+        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError { text += " <- " + describe(underlying) }
+        return text
     }
 
     private func fail(_ failure: AirPlayVideoFailure) {
