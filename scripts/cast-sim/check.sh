@@ -12,6 +12,7 @@ cd "$(dirname "$0")/../.."
 PROFILE="$1"; FILM="$2"
 SIM="${3:-$(xcrun simctl list devices booted | grep -m1 -oE '[0-9A-F-]{36}')}"
 OUT="${OUT:-$(mktemp -d)}"
+mkdir -p "$OUT"
 NAME="Plaid Sim"
 : "${CHROME_PATH:?set CHROME_PATH to Chrome for Testing}"
 

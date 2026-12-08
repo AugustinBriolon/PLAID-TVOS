@@ -72,6 +72,8 @@ const debugPort = 9300 + Math.floor(Math.random() * 600);
 const chrome = spawn(chromePath, [
   '--headless=new', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${join(work, 'chrome')}`,
   '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--no-first-run', '--no-default-browser-check',
+  // CAST_SIM_PROXY_PAC: the network's proxy script, when Shaka's CDN is only reachable through it.
+  ...(process.env.CAST_SIM_PROXY_PAC ? [`--proxy-pac-url=${process.env.CAST_SIM_PROXY_PAC}`] : []),
   `http://127.0.0.1:${page.address().port}/?profile=${encodeURIComponent(JSON.stringify(profile))}`,
 ], { stdio: 'ignore' });
 children.push(chrome);
