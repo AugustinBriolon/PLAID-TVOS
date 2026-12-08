@@ -1874,3 +1874,28 @@ test('editorial feed: only a list signed with the owner key is stored, never an 
   assert.match(served.res.headers.get('Cache-Control') || '', /public/);
   assert.deepEqual((await call('/api/admin/editorial', { token: admin })).data.notices, []);
 });
+
+test('TV web apps: the TMDB relay serves their paths, adds the key itself and refuses the rest (ADR 0059, 0083)', async () => {
+  const original = globalThis.fetch;
+  const asked: URL[] = [];
+  globalThis.fetch = (async (input: any) => { asked.push(new URL(String(input))); return Response.json({ results: [] }); }) as any;
+  try {
+    assert.equal((await call('/api/tmdb/trending/movie/week')).status, 503, 'no key: unavailable, nothing fetched');
+    assert.equal(asked.length, 0);
+    env.TMDB_API_KEY = 'server-key';
+    const used = ['trending/all/day', 'discover/tv', 'search/multi', 'movie/603', 'tv/1399/external_ids',
+      'tv/1399/season/1', 'movie/603/recommendations'];
+    for (const path of used) {
+      const res = await call(`/api/tmdb/${path}?language=fr-FR&api_key=client-key`);
+      assert.equal(res.status, 200, path);
+      assert.equal(res.res.headers.get('Access-Control-Allow-Origin'), '*', path);
+    }
+    assert.ok(asked.every((u) => u.searchParams.get('api_key') === 'server-key' && u.searchParams.get('language') === 'fr-FR'));
+    for (const path of ['account', 'movie/603/account_states', 'person/1', 'authentication/token/new']) {
+      assert.equal((await call(`/api/tmdb/${path}`)).status, 404, path);
+    }
+    assert.equal(asked.length, used.length, 'a refused path never reaches TMDB');
+  } finally {
+    globalThis.fetch = original;
+  }
+});
