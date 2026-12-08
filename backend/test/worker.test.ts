@@ -754,6 +754,27 @@ test('the admin sees which build each app runs and who still calls the old host'
   assert.equal(versions[0].version, 'ios 1.5 (202612090900)script', 'a request without the header keeps the version');
 });
 
+test('episode numbering is relayed for a valid IMDb id only, and cached a day', async () => {
+  const original = globalThis.fetch;
+  const asked: string[] = [];
+  globalThis.fetch = (async (input: any) => {
+    asked.push(String(input));
+    return new Response('{"meta":{"videos":[]}}', { status: 200 });
+  }) as typeof fetch;
+  try {
+    const ok = await call('/api/episodes/tt13911284');
+    assert.equal(ok.status, 200);
+    assert.equal(ok.res.headers.get('Cache-Control'), 'public, max-age=86400');
+    assert.deepEqual(ok.data, { meta: { videos: [] } });
+    assert.equal((await call('/api/episodes/../admin')).status, 404);
+    assert.equal((await call('/api/episodes/tt1?x=1')).status, 200);
+    assert.equal(asked.length, 2, 'an invalid id never reaches the source');
+    assert.ok(asked.every((u) => /^https:\/\/[^/]+\/meta\/series\/tt\d+\.json$/.test(u)));
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test('the portal learns whether an added extension returns links the TV can play', async () => {
   const { token } = await register();
   const other = await register('other@example.com');

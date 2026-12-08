@@ -11,10 +11,10 @@ struct EpisodeNumberingTests {
         let tmdb = (1...25).map { n in
             episode("tt13911284:1:\(n)", 1, n, n <= 13 ? "2023-04-\(String(format: "%02d", n))" : "2026-01-\(String(format: "%02d", n - 13))", "FR \(n)")
         } + [episode("tt13911284:0:1", 0, 1, "2026-01-01", "Spécial")]
-        let cinemeta = (1...13).map { episode("tt13911284:1:\($0)", 1, $0, "2023-04-\(String(format: "%02d", $0))T14:45:00.000Z", "EN") }
+        let imdb = (1...13).map { episode("tt13911284:1:\($0)", 1, $0, "2023-04-\(String(format: "%02d", $0))T14:45:00.000Z", "EN") }
             + (1...12).map { episode("tt13911284:2:\($0)", 2, $0, "2026-01-\(String(format: "%02d", $0))T15:00:00.000Z", "EN") }
             + [episode("tt13911284:0:1", 0, 1, "2026-01-01T00:00:00.000Z", "Special EN")]
-        let aligned = EpisodeNumbering.align(tmdb: tmdb, cinemeta: cinemeta)
+        let aligned = EpisodeNumbering.align(tmdb: tmdb, imdb: imdb)
         #expect(aligned.count == 26)
         let firstOfSeasonTwo = aligned.first { $0.season == 2 && $0.episodeNumber == 1 }
         #expect(firstOfSeasonTwo?.id == "tt13911284:2:1")
@@ -28,9 +28,9 @@ struct EpisodeNumberingTests {
 
     @Test func keepsTMDBWhenTheNumberingAgrees() {
         let tmdb = [episode("tt1:1:1", 1, 1, "2020-01-01", "Un"), episode("tt1:1:2", 1, 2, "2020-01-08", "Deux")]
-        let cinemeta = [episode("tt1:1:1", 1, 1, "2020-01-01", "One"), episode("tt1:1:2", 1, 2, "2020-01-08", "Two")]
-        #expect(EpisodeNumbering.align(tmdb: tmdb, cinemeta: cinemeta) == tmdb)
-        #expect(EpisodeNumbering.align(tmdb: tmdb, cinemeta: nil) == tmdb)
+        let imdb = [episode("tt1:1:1", 1, 1, "2020-01-01", "One"), episode("tt1:1:2", 1, 2, "2020-01-08", "Two")]
+        #expect(EpisodeNumbering.align(tmdb: tmdb, imdb: imdb) == tmdb)
+        #expect(EpisodeNumbering.align(tmdb: tmdb, imdb: nil) == tmdb)
     }
 
     @Test func aDayApartIsTheSameBroadcast() {

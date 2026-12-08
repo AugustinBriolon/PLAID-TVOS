@@ -37,6 +37,7 @@ import { downloadAllowlist } from './downloads.ts';
 import { recordEvent, APP_EVENTS, appEventsAllowed } from './metrics.ts';
 import { submitReport } from './reports.ts';
 import { proxyTmdb } from './tmdb-proxy.ts';
+import { relayEpisodes } from './episode-numbering.ts';
 import { sendCast, nextCast, castStatus, pulse } from './cast.ts';
 import { handleStripeApi, cancelStripeSubscription, stripeBillingState } from './stripe.ts';
 import type { Env, PlaidPlan, PlanLimits, SessionKind } from './shared.ts';
@@ -1110,6 +1111,11 @@ export default {
       if (url.pathname === '/api/cast/next' && request.method === 'GET') return nextCast(env, session.accountId, session.sessionId ?? undefined);
       if (url.pathname === '/api/cast/status' && request.method === 'GET') return castStatus(env, session.accountId, url.searchParams.get('id'));
       return json({ error: 'Route introuvable' }, 404);
+    }
+
+    // MARK: - GET /api/episodes/<imdb id> (IMDb episode numbering, ADR 0079)
+    if (url.pathname.startsWith('/api/episodes/') && request.method === 'GET') {
+      return relayEpisodes(url);
     }
 
     // MARK: - GET /api/tmdb/* (catalog relay for the Samsung TV app, ADR 0059)

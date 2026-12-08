@@ -1,16 +1,16 @@
 import Foundation
 
-/// Stream add-ons find an episode by its IMDb numbering (`tt…:season:episode`), the one Stremio's catalog Cinemeta
-/// uses. TMDB sometimes numbers a series differently: Hell's Paradise has one 25-episode season on TMDB and two
-/// seasons of 13 and 12 on IMDb, so « S1E14 » found nothing (ADR 0048). When the two disagree, episodes take
-/// Cinemeta's numbering and keep TMDB's localized titles, summaries and stills, matched by air date.
+/// Stream add-ons find an episode by its IMDb numbering (`tt…:season:episode`). TMDB sometimes numbers a series
+/// differently: Hell's Paradise has one 25-episode season on TMDB and two seasons of 13 and 12 on IMDb, so « S1E14 »
+/// found nothing (ADR 0048). When the two disagree, episodes take the IMDb numbering and keep TMDB's localized
+/// titles, summaries and stills, matched by air date. The list comes through the Worker (ADR 0079).
 public enum EpisodeNumbering {
-    /// Cinemeta's episodes of a series, numbered as the add-ons expect, or nil when it does not know it.
-    public static func cinemetaEpisodes(imdbID: String, session: URLSession = .shared) async -> [VideoItem]? {
-        guard let url = URL(string: "https://v3-cinemeta.strem.io/meta/series/\(imdbID).json"),
+    /// A series' episodes numbered as the add-ons expect, or nil when the list is unknown or unreachable.
+    public static func imdbEpisodes(imdbID: String, baseURL: String, session: URLSession = .shared) async -> [VideoItem]? {
+        guard let url = URL(string: "\(baseURL)/api/episodes/\(imdbID)"),
               let (data, response) = try? await session.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200,
-              let payload = try? JSONDecoder().decode(CinemetaPayload.self, from: data) else { return nil }
+              let payload = try? JSONDecoder().decode(EpisodeListPayload.self, from: data) else { return nil }
         let episodes = payload.meta.videos.compactMap { video -> VideoItem? in
             guard let season = video.season, let number = video.number ?? video.episode,
                   video.id == "\(imdbID):\(season):\(number)" else { return nil }
@@ -21,16 +21,16 @@ public enum EpisodeNumbering {
         return episodes.isEmpty ? nil : episodes
     }
 
-    /// TMDB's episodes when their numbering matches Cinemeta's; otherwise Cinemeta's numbering with TMDB's text.
-    public static func align(tmdb: [VideoItem], cinemeta: [VideoItem]?) -> [VideoItem] {
-        guard let cinemeta, !cinemeta.isEmpty else { return tmdb }
+    /// TMDB's episodes when their numbering matches IMDb's; otherwise IMDb's numbering with TMDB's text.
+    public static func align(tmdb: [VideoItem], imdb: [VideoItem]?) -> [VideoItem] {
+        guard let imdb, !imdb.isEmpty else { return tmdb }
         let key = { (video: VideoItem) in "\(video.season):\(video.episodeNumber)" }
         let regular = { (videos: [VideoItem]) in Set(videos.filter { $0.season > 0 }.map(key)) }
-        guard regular(tmdb) != regular(cinemeta) else { return tmdb }
+        guard regular(tmdb) != regular(imdb) else { return tmdb }
 
         // Regular episodes match regular ones and specials specials: a special often airs the day a season starts.
         var unused = tmdb
-        return chronological(cinemeta).map { target in
+        return chronological(imdb).map { target in
             let candidates = unused.indices.filter { (unused[$0].season == 0) == (target.season == 0) }
             guard let match = candidates.first(where: { sameDay(unused[$0].released, target.released) }) else { return target }
             let source = unused.remove(at: match)
@@ -57,7 +57,7 @@ public enum EpisodeNumbering {
         videos.sorted { ($0.released ?? "9999", $0.season, $0.episodeNumber) < ($1.released ?? "9999", $1.season, $1.episodeNumber) }
     }
 
-    /// Air dates one day apart are the same broadcast: Cinemeta keeps the UTC date, TMDB the local one.
+    /// Air dates one day apart are the same broadcast: the IMDb list keeps the UTC date, TMDB the local one.
     static func sameDay(_ left: String?, _ right: String?) -> Bool {
         guard let left = day(left), let right = day(right) else { return false }
         return abs(left.timeIntervalSince(right)) <= 86_400
@@ -73,7 +73,7 @@ public enum EpisodeNumbering {
     }
 }
 
-private struct CinemetaPayload: Decodable {
+private struct EpisodeListPayload: Decodable {
     struct Meta: Decodable { let videos: [Video] }
     struct Video: Decodable {
         let id: String
