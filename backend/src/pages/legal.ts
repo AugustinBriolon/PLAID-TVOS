@@ -1,8 +1,10 @@
 /** Static legal HTML pages — same material language as the foyer portal. */
 
 import { brandMark, faviconLink } from './ui-kit.ts';
+import { APP_ORIGIN } from '../shared.ts';
 
-const shell = (title: string, body: string) => `<!DOCTYPE html>
+/** The page document; `head` adds tags such as a description or structured data. */
+export const shell = (title: string, body: string, head = '') => `<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="utf-8">
@@ -10,6 +12,7 @@ const shell = (title: string, body: string) => `<!DOCTYPE html>
   <meta name="theme-color" content="#141414">
   <title>${title} — Plaid</title>
   ${faviconLink}
+  ${head}
   <style>
     :root {
       --canvas: #141414;
@@ -105,7 +108,7 @@ const shell = (title: string, body: string) => `<!DOCTYPE html>
   <div class="wrap">
     <div class="top">
       <a class="brand" href="/">${brandMark}Plaid</a>
-      <a class="back" href="/">Espace compte</a>
+      <a class="back" href="${APP_ORIGIN}/">Espace compte</a>
     </div>
     ${body}
   </div>
@@ -173,7 +176,7 @@ export const supportPage = (turnstileSiteKey?: string) => shell(
    <p class="lede">Plaid est une app Apple TV, iPhone et iPad pour découvrir films et séries, gérer les profils du foyer et reprendre la lecture.</p>
    <div class="card">
      <h2>Compte &amp; appareils</h2>
-     <p>Ouvrez <a href="/">l’espace compte</a> pour jumeler une Apple TV, gérer vos extensions ou vos appareils.</p>
+     <p>Ouvrez <a href="${APP_ORIGIN}/">l’espace compte</a> pour jumeler une Apple TV, gérer vos extensions ou vos appareils.</p>
      <h2>Ce qu’il faut savoir</h2>
      <ul>
        <li><strong>Appareils.</strong> Gratuit : 1 appareil Apple. Pro : 3. Ultra : sans limite pour un foyer (plafond technique de 50). Au-delà, le plus ancien appareil est déconnecté et l’app vous le dit.</li>

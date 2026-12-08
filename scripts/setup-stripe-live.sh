@@ -106,7 +106,7 @@ for product in ${(k)BY_PRODUCT}; do
   index=$((index + 1))
 done
 PORTAL+=(--data-urlencode "business_profile[privacy_policy_url]=https://plaidtv.com/privacy/"
-  --data-urlencode "default_return_url=https://plaidtv.com/#compte")
+  --data-urlencode "default_return_url=https://app.plaidtv.com/#compte")
 DEFAULT_PORTAL=$(stripe GET /billing_portal/configurations -G --data-urlencode "is_default=true" | first_id || true)
 if [ -n "$DEFAULT_PORTAL" ]; then
   stripe POST "/billing_portal/configurations/$DEFAULT_PORTAL" "${PORTAL[@]}" >/dev/null

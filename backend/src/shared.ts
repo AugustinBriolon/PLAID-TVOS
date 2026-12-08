@@ -241,5 +241,13 @@ export function normalizeProfileId(id: unknown): string | null {
 }
 
 /** Public domain since ADR 0077; builds from before it call LEGACY_HOST, which stays live for them. */
-export const PUBLIC_ORIGIN = 'https://plaidtv.com';
+export const PUBLIC_HOST = 'plaidtv.com';
+export const PUBLIC_ORIGIN = `https://${PUBLIC_HOST}`;
 export const LEGACY_HOST = 'plaid-tv.pages.dev';
+/** The account portal and the admin console live on their own host; plaidtv.com is the product page (ADR 0081). */
+export const APP_ORIGIN = 'https://app.plaidtv.com';
+
+/** Where links into the portal (pairing QR, Stripe returns) point: its own host, or the host in use on a preview or test. */
+export function portalOrigin(url: URL): string {
+  return [PUBLIC_HOST, `www.${PUBLIC_HOST}`, LEGACY_HOST].includes(url.hostname) ? APP_ORIGIN : url.origin;
+}

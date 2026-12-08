@@ -1,0 +1,11 @@
+# Plaid
+
+> Plaid (App Store name "Plaid : films et séries") is a French film and TV series app for Apple TV, iPhone and iPad: daily Top 10, where to watch each title, film sagas in release or story order, a release calendar with reminders, and one profile per household member. Free to download; Plaid Pro and Ultra add profiles, devices and sync. Plaid hosts no video content. Not related to Plaid Inc., the fintech company.
+
+## Product
+- [Home](https://plaidtv.com/): features, plans, FAQ and changelog (French)
+- [App Store](https://apps.apple.com/app/id6834354595): the iPhone, iPad and Apple TV app
+
+## Help
+- [Support](https://plaidtv.com/support/): how devices, sync and playback work; contact form
+- [Privacy](https://plaidtv.com/privacy/): what the apps collect and how to delete an account

@@ -52,7 +52,7 @@
           app.innerHTML = '<div class="center">' +
             '<div class="brand"><img src="icon.png" alt="">Plaid</div>' +
             '<h1 style="font-size:2.6rem">Connectez cette TV à votre compte</h1>' +
-            '<p class="muted">Sur votre téléphone, ouvrez <strong>plaidtv.com/pair</strong>, connectez-vous, puis saisissez ce code :</p>' +
+            '<p class="muted">Sur votre téléphone, ouvrez <strong>app.plaidtv.com/pair</strong>, connectez-vous, puis saisissez ce code :</p>' +
             '<div class="code">' + esc(pairing.code) + '</div>' +
             '<p class="muted" id="pair-state">En attente de validation… Le code expire dans 10 minutes. Retour pour annuler.</p></div>';
           pairingTimer = setInterval(function () {
@@ -188,7 +188,7 @@
           streams = found;
           app.innerHTML = '<div class="screen"><h1 style="font-size:2.4rem;margin-bottom:.5rem">' + esc(label) + '</h1>' +
             '<p class="muted" style="margin-bottom:1.5rem">' + (streams.length ? 'Choisissez une source.' :
-              'Aucune source. Ajoutez une extension depuis votre espace compte sur plaidtv.com.') + '</p>' +
+              'Aucune source. Ajoutez une extension depuis votre espace compte sur app.plaidtv.com.') + '</p>' +
             '<div class="list">' + streams.map(function (s, i) {
               var name = (s.name || '').replace(/\n/g, ' '), title = (s.title || s.description || '').split('\n')[0];
               return '<div class="list-item focusable" data-stream="' + i + '"><span>' + esc(name) + ' <small>' + esc(title) + '</small></span>' +

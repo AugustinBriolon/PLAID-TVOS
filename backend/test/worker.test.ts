@@ -715,21 +715,53 @@ test('support and privacy answer with and without the trailing slash, free of ec
   }
 });
 
-test('the pairing link uses the host the request came through', async () => {
-  const res = await worker.fetch(new Request('https://plaid-tv.pages.dev/api/device/code', { method: 'POST' }), env);
-  const data: any = await res.json();
-  assert.match(data.verifyUrl, /^https:\/\/plaid-tv\.pages\.dev\/pair\?code=/);
+test('the pairing link opens the portal host, or the host in use on a preview', async () => {
+  const pairLink = async (host: string) => {
+    const res = await worker.fetch(new Request(`https://${host}/api/device/code`, { method: 'POST' }), env);
+    return ((await res.json()) as any).verifyUrl as string;
+  };
+  for (const host of ['plaidtv.com', 'plaid-tv.pages.dev']) assert.match(await pairLink(host), /^https:\/\/app\.plaidtv\.com\/pair\?code=PLAID-\d{4}$/, host);
+  assert.match(await pairLink('abc123.plaid-tv.pages.dev'), /^https:\/\/abc123\.plaid-tv\.pages\.dev\/pair\?code=/);
 });
 
-test('pages on the old host move to plaidtv.com while the API and the demo stay', async () => {
+test('pages on the old host move to plaidtv.com or the portal host while the API and the demo stay', async () => {
   const page = await worker.fetch(new Request('https://plaid-tv.pages.dev/pair?code=ABC123'), env);
   assert.equal(page.status, 301);
-  assert.equal(page.headers.get('Location'), 'https://plaidtv.com/pair?code=ABC123');
+  assert.equal(page.headers.get('Location'), 'https://app.plaidtv.com/pair?code=ABC123');
+  assert.equal((await worker.fetch(new Request('https://plaid-tv.pages.dev/support'), env)).headers.get('Location'), 'https://plaidtv.com/support');
   assert.notEqual((await worker.fetch(new Request('https://plaid-tv.pages.dev/api/editorial'), env)).status, 301);
   assert.equal((await worker.fetch(new Request('https://plaid-tv.pages.dev/demo/manifest.json'), env)).status, 200);
   assert.equal((await worker.fetch(new Request('https://abc123.plaid-tv.pages.dev/'), env)).status, 200, 'preview deployments are not redirected');
   assert.equal((await worker.fetch(new Request('https://plaidtv.com/privacy/'), env)).status, 200);
   assert.equal((await worker.fetch(new Request('https://www.plaidtv.com/support/'), env)).headers.get('Location'), 'https://plaidtv.com/support/');
+});
+
+test('plaidtv.com/ is the product page; the portal and the admin answer on app.plaidtv.com', async () => {
+  const landing = await worker.fetch(new Request('https://plaidtv.com/'), env);
+  assert.equal(landing.status, 200);
+  assert.match(landing.headers.get('Cache-Control') || '', /public/);
+  const html = await landing.text();
+  assert.match(html, /<h1 class="display h-hero">Ce soir, on regarde quoi/);
+  assert.match(html, /<title>Plaid : films et séries pour Apple TV, iPhone et iPad<\/title>/);
+  assert.match(html, /<meta name="description" content="Plaid est une app films et séries/);
+  assert.match(html, /href="https:\/\/apps\.apple\.com\/app\/id6834354595"/);
+  assert.doesNotMatch(html, /noindex/);
+  assert.doesNotMatch(html, /stremio|vortx|\bloge\b|add-?ons?\b|debrid|torrent/i);
+  const jsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1]);
+  assert.equal(jsonLd['@type'], 'SoftwareApplication');
+
+  for (const path of ['/pair?code=PLAID-1234', '/admin']) {
+    const moved = await worker.fetch(new Request(`https://plaidtv.com${path}`), env);
+    assert.equal(moved.status, 301, path);
+    assert.equal(moved.headers.get('Location'), `https://app.plaidtv.com${path}`);
+  }
+  for (const path of ['/', '/pair?code=PLAID-1234', '/admin']) {
+    const page = await worker.fetch(new Request(`https://app.plaidtv.com${path}`), env);
+    assert.equal(page.status, 200, path);
+    assert.match(await page.text(), /noindex/, path);
+  }
+  assert.notEqual((await worker.fetch(new Request('https://plaidtv.com/api/editorial'), env)).status, 301, 'the API stays on plaidtv.com');
+  assert.match(await (await worker.fetch(new Request('https://plaidtv.com/support/'), env)).text(), /href="https:\/\/app\.plaidtv\.com\/"/);
 });
 
 test('the admin sees which build each app runs and who still calls the old host', async () => {

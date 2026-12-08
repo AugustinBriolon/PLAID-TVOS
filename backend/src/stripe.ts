@@ -5,7 +5,7 @@
  * Events resolve the account through its Stripe Customer (`accounts.stripe_customer_id`); metadata is a fallback.
  */
 
-import { json } from './shared.ts';
+import { json, portalOrigin } from './shared.ts';
 import { recordEvent } from './metrics.ts';
 import type { Env } from './shared.ts';
 import { getEntitlement, setEntitlement, recomputePlan, planForProductId, isActive } from './entitlements.ts';
@@ -166,8 +166,8 @@ async function createCheckout(request: Request, env: Env, url: URL, accountId: s
     customer: await ensureCustomer(env, accountId),
     'line_items[0][price]': price.id,
     'line_items[0][quantity]': '1',
-    success_url: `${url.origin}/?billing=success#compte`,
-    cancel_url: `${url.origin}/#compte`,
+    success_url: `${portalOrigin(url)}/?billing=success#compte`,
+    cancel_url: `${portalOrigin(url)}/#compte`,
     client_reference_id: accountId,
     'metadata[account_id]': accountId,
     'metadata[product_id]': productId,
@@ -201,7 +201,7 @@ async function createPortal(env: Env, url: URL, accountId: string): Promise<Resp
   const customer = account?.stripe_customer_id || (await getEntitlement(env, accountId, 'stripe'))?.stripe_customer_id;
   if (!customer) return json({ error: 'Aucun abonnement web sur ce compte.' }, 404);
   try {
-    const session = await stripe(env, 'POST', '/billing_portal/sessions', { customer, return_url: `${url.origin}/#compte` });
+    const session = await stripe(env, 'POST', '/billing_portal/sessions', { customer, return_url: `${portalOrigin(url)}/#compte` });
     return json({ url: session.url });
   } catch (error) {
     if (!isUnknownCustomer(error)) throw error;

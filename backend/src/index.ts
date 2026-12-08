@@ -6,6 +6,7 @@
 import { renderWebPortal } from './pages/web-portal.ts';
 import { renderAdminPortal } from './pages/admin-portal.ts';
 import { privacyPolicyHTML, supportPage } from './pages/legal.ts';
+import { landingPage } from './pages/landing.ts';
 import { clientKey, handleAdminApi } from './admin.ts';
 import { serveEditorial } from './editorial.ts';
 import { normalizeAddonUrl, profileAddons, canonicalizeAddons, addAddon, removeAddon, deleteProfileEverywhere } from './account-data.ts';
@@ -25,8 +26,11 @@ import {
   MAX_EXTENSIONS_PER_ACCOUNT,
   DEVICE_FAIR_USE_CAP,
   normalizeProfileId,
+  PUBLIC_HOST,
   PUBLIC_ORIGIN,
   LEGACY_HOST,
+  APP_ORIGIN,
+  portalOrigin,
 } from './shared.ts';
 import { handleDemoExtension } from './demo-extension.ts';
 import { recomputePlan } from './entitlements.ts';
@@ -361,6 +365,20 @@ function htmlPage(body: string): Response {
 }
 
 const LEGACY_HTML_PATHS = new Set(['/', '/pair', '/admin', '/privacy', '/privacy/', '/support', '/support/']);
+const PORTAL_PATHS = new Set(['/', '/pair', '/admin']);
+
+/**
+ * Pages for people that answer on another host, or null. The old host sends them to plaidtv.com (ADR 0077), the
+ * portal and admin to app.plaidtv.com (ADR 0081); the API, /demo and /tv never move, for installed apps.
+ */
+function movedPageOrigin(url: URL): string | null {
+  if (url.hostname === `www.${PUBLIC_HOST}`) return PUBLIC_ORIGIN;
+  if (url.hostname === LEGACY_HOST && LEGACY_HTML_PATHS.has(url.pathname)) {
+    return PORTAL_PATHS.has(url.pathname) ? APP_ORIGIN : PUBLIC_ORIGIN;
+  }
+  if (url.hostname === PUBLIC_HOST && url.pathname !== '/' && PORTAL_PATHS.has(url.pathname)) return APP_ORIGIN;
+  return null;
+}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -376,10 +394,14 @@ export default {
       });
     }
 
-    // Pages for people move to the public domain (ADR 0077); the API and /demo stay on the old host for installed apps.
-    const legacyPage = url.hostname === LEGACY_HOST && LEGACY_HTML_PATHS.has(url.pathname);
-    if (request.method === 'GET' && (legacyPage || url.hostname === 'www.plaidtv.com')) {
-      return Response.redirect(`${PUBLIC_ORIGIN}${url.pathname}${url.search}`, 301);
+    const moved = request.method === 'GET' ? movedPageOrigin(url) : null;
+    if (moved) return Response.redirect(`${moved}${url.pathname}${url.search}`, 301);
+
+    // MARK: - Product page: plaidtv.com/ is the landing page; the portal answers on its own host (ADR 0081).
+    if (url.pathname === '/' && url.hostname === PUBLIC_HOST) {
+      return new Response(landingPage, {
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' },
+      });
     }
 
     // MARK: - Web Companion Interface (HTML pour iPhone/Mac lors du scan QR)
@@ -491,7 +513,7 @@ export default {
           'INSERT OR IGNORE INTO pairing_codes (code, status, device_name, expires_at, poll_secret) VALUES (?, ?, ?, ?, ?)'
         ).bind(code, 'pending', deviceName, expiresAt, pollSecret).run();
         if (inserted.meta.changes === 0) continue; // number in use: draw another
-        const verifyUrl = `${url.origin}/pair?code=${code}`;
+        const verifyUrl = `${portalOrigin(url)}/pair?code=${code}`;
         return json({ code, verifyUrl, expiresIn: 600, ...(pollSecret ? { pollSecret } : {}) });
       }
       return json({ error: 'Réessayez dans un instant.' }, 503);
