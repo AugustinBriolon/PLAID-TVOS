@@ -13,7 +13,9 @@ browser. Arrows move, Enter opens, Escape or Backspace goes back.
 
 ## Test on a Titan OS TV
 
-Titan OS has no emulator. Once the owner hosts the folder (planned: `https://plaidtv.com/titan/`):
+Titan OS has no emulator. `scripts/package-titanos.sh` copies the app to `site/public/titan/`; once the owner has
+published the site (`cd site && npx --prefix ../backend wrangler pages deploy public --project-name plaid-tv`), it is at
+`https://plaidtv.com/titan/`:
 
 1. Partner Portal (`partners.titanos.tv`): request DevView access, add the app's URL to the Sandbox.
 2. On the TV, open DevView and pair it in the portal's Device Management with the code it shows.

@@ -38,8 +38,10 @@ brief: a store release needs the same gate as Samsung (playback coverage measure
   - API on the page's own origin: Titan only loads hosted pages.
 - No Titan SDK for now: the key codes above cover every brand the docs list, and the SDK is not required. It comes
   back with text-to-speech (accessibility) or brand-specific keys.
-- Hosting (owner's step, not done here): `plaidtv.com/titan/`, served static like `/tv/` (Samsung's copy), so the
-  page shares the API's origin. The test URL given to Titan is that address.
+- Hosting: `plaidtv.com/titan/`, served static like `/tv/` (Samsung's copy), so the page shares the API's origin.
+  `scripts/package-titanos.sh` copies `titanos/` to `site/public/titan/`; `_routes.json` only gains `/titan` and
+  `/titan/*` in its exclusions (no Worker route uses them). Nothing existing changes. Publishing the site stays the
+  owner's step. The test URL given to Titan is that address.
 
 ## Consequences
 
