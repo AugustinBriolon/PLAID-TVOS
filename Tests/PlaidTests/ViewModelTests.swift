@@ -422,7 +422,7 @@ struct HomeRecoveryTests {
         let model = HomeViewModel(scope: .movie, service: service, retryDelays: [])
         await model.loadIfNeeded()
         #expect(model.failureCount == 1)
-        #expect(model.failureCode == "other")
+        #expect(model.failureCode == "other:f\(HomeViewModel.plan(for: .movie).rows.count + 1)") // every catalog failed
         await model.retry()
         #expect(model.failureCount == 2)
     }
@@ -430,6 +430,19 @@ struct HomeRecoveryTests {
     @Test func failureCodesNameTheCause() {
         #expect(HomeViewModel.code(for: URLError(.notConnectedToInternet)) == "url:-1009")
         #expect(HomeViewModel.code(for: TMDBService.HTTPError(status: 429)) == "http:429")
+        #expect(HomeViewModel.code(for: HomeViewModel.MissingCatalogAnswer()) == "missing")
+    }
+
+    /// Which host failed and the system's own error, in what the Worker keeps (24 characters at most).
+    @Test func aNetworkFailureNamesItsHostAndUnderlyingError() {
+        let underlying = NSError(domain: kCFErrorDomainCFNetwork as String, code: -1005)
+        let alternate = URLError(.unknown, userInfo: [NSURLErrorFailingURLErrorKey: URL(string: "https://api.tmdb.org/3/discover/movie")!,
+                                                      NSUnderlyingErrorKey: underlying])
+        #expect(HomeViewModel.code(for: alternate) == "url:-1:a:c-1005")
+        let main = URLError(.timedOut, userInfo: [NSURLErrorFailingURLErrorKey: URL(string: "https://api.themoviedb.org/3/x")!])
+        #expect(HomeViewModel.code(for: main) == "url:-1001:m")
+        let longest = HomeViewModel.reportable("fb:url:-1001:a:c-72000:f14")
+        #expect(longest.count == 24 && longest.wholeMatch(of: /[a-z0-9:_-]{1,24}/) != nil)
     }
 
     @Test func automaticRetriesSlowDown() {

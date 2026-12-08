@@ -91,13 +91,14 @@ final class HomeViewModel {
         let lists = zip(specs, results).map { spec, result in ((try? result.get()) ?? []).filter { $0.type == spec.type } }
         guard lists.contains(where: { !$0.isEmpty }) else {
             let firstError = results.compactMap { if case .failure(let error) = $0 { return error } else { return nil } }.first
-            let reason = firstError.map(Self.code) ?? Self.emptyCode(results: results)
+            let failed = results.filter { if case .failure = $0 { true } else { false } }.count
+            let reason = firstError.map { Self.code(for: $0) + ":f\(failed)" } ?? Self.emptyCode(results: results)
             // Another TMDB endpoint before any error screen: a reviewer must never land on one.
             if await loadTrendingFallback(type: plan.top.type) {
-                degradedCode = "fb:" + reason
+                degradedCode = Self.reportable("fb:" + reason)
                 return
             }
-            failureCode = reason
+            failureCode = Self.reportable(reason)
             failureCount += 1
             state = firstError.map(LoadState.failure) ?? .failed("Catalogue indisponible.")
             return
@@ -162,11 +163,39 @@ final class HomeViewModel {
     }
 
     /// A short, anonymous reason for a failed load.
+    /// "url:-1:a:c-1005": the URL error, the host that gave it (`m` api.themoviedb.org, `a` the alternate host, so
+    /// both were tried) and the system's underlying error (`c` CFNetwork, `p` POSIX, `n` NSURL, `o` other).
+    /// Production showed only « url:-1 » for 38 homes (2026-11-27 to 12-08, docs/capabilities.md): this tells what failed.
     static func code(for error: Error) -> String {
         if let http = error as? TMDBService.HTTPError { return "http:\(http.status)" }
-        if let url = error as? URLError { return "url:\(url.errorCode)" }
+        if error is MissingCatalogAnswer { return "missing" }
+        if let url = error as? URLError {
+            var code = "url:\(url.errorCode)"
+            if let host = url.failingURL?.host { code += host == TMDBService.fallbackHost ? ":a" : ":m" }
+            if let underlying = (url as NSError).userInfo[NSUnderlyingErrorKey] as? NSError {
+                code += ":\(domainLetter(underlying.domain))\(underlying.code)"
+            }
+            return code
+        }
         return error is DecodingError ? "decoding" : "other"
     }
+
+    private static func domainLetter(_ domain: String) -> String {
+        switch domain {
+        case String(kCFErrorDomainCFNetwork): "c"
+        case NSPOSIXErrorDomain: "p"
+        case NSURLErrorDomain: "n"
+        default: "o"
+        }
+    }
+
+    /// The Worker keeps a code only if it matches `^[a-z0-9:_-]{1,24}$`: anything longer would be dropped whole.
+    static func reportable(_ code: String) -> String {
+        String(code.lowercased().filter { $0.isLetter && $0.isASCII || $0.isNumber || ":_-".contains($0) }.prefix(24))
+    }
+
+    /// A catalog task that never handed its answer back; reported as « missing », not as a network error.
+    struct MissingCatalogAnswer: Error {}
 
     private static func hasItems(_ result: Result<[MediaItem], Error>) -> Bool {
         !((try? result.get()) ?? []).isEmpty
@@ -184,7 +213,7 @@ final class HomeViewModel {
             for await (index, result) in group { collected[index] = result }
             // One answer per spec, in the specs' order: a missing one is that list's failure, never a shift (a shifted
             // series list was compared with the film row's type and the whole page read as empty).
-            return collected.map { $0 ?? .failure(URLError(.unknown)) }
+            return collected.map { $0 ?? .failure(MissingCatalogAnswer()) }
         }
     }
 
