@@ -79,7 +79,8 @@ ensure_price plaid.pro.monthly plaid_pro "Plaid Pro" 399 month
 ensure_price plaid.pro.yearly plaid_pro "Plaid Pro" 3000 year
 ensure_price plaid.ultra.monthly plaid_ultra "Plaid Ultra" 799 month
 ensure_price plaid.ultra.yearly plaid_ultra "Plaid Ultra" 6000 year
-ensure_price plaid.ultra.lifetime plaid_ultra "Plaid Ultra" 14900 once
+# The App Store price, so web and App Store buyers pay the same (owner, 2026-12-09).
+ensure_price plaid.ultra.lifetime plaid_ultra "Plaid Ultra" 14999 once
 
 # The portal lets a subscriber switch between the four subscription prices, cancel at period end and update payment.
 # Stripe wants each price listed under the product it belongs to, so prices are grouped by their real product.

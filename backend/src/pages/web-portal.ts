@@ -285,7 +285,7 @@ var PLANS = [
     { id: 'plaid.pro.monthly', label: '3,99 € / mois' }, { id: 'plaid.pro.yearly', label: '30 € / an' }
   ] },
   { id: 'ultra', rank: 2, name: 'Ultra', price: '7,99 € / mois', features: '6 profils · appareils illimités · sync cloud', offers: [
-    { id: 'plaid.ultra.monthly', label: '7,99 € / mois' }, { id: 'plaid.ultra.yearly', label: '60 € / an' }, { id: 'plaid.ultra.lifetime', label: '149 € à vie' }
+    { id: 'plaid.ultra.monthly', label: '7,99 € / mois' }, { id: 'plaid.ultra.yearly', label: '60 € / an' }, { id: 'plaid.ultra.lifetime', label: '149,99 € à vie' }
   ] }
 ];
 function planRank(id) { var hit = PLANS.find(function (p) { return p.id === id; }); return hit ? hit.rank : 0; }
