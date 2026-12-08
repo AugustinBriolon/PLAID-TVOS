@@ -218,7 +218,8 @@ Accepted.
   AAC, which a Chromecast up to the 3rd generation does not decode (Plex and Jellyfin cap AAC at 2 channels for
   Chromecasts). The receiver's error status was not logged; it now is.
   - `CastDeviceProfile.surroundSound`: 5.1 AAC for a Google TV Streamer and TVs with Cast built in, stereo AAC (192
-    kb/s) for « Chromecast », Ultra and Nest Hub. Profiles kept before read as stereo. An error within 5 s of
+    kb/s) for « Chromecast », Ultra and Nest Hub. Devices kept before get their model's sound (a TV that played 5.1
+    keeps it; reading them all as stereo, as first written, downgraded every TV). An error within 5 s of
     `PLAYING` with 5.1 sound restarts the stream once in stereo at the same second, in the same report, and the
     device keeps stereo.
   - The receiver's user agent tells the one shared model name apart: Cast OS (`X11 … CrKey`) is a 1st to 3rd
@@ -232,6 +233,13 @@ Accepted.
     H.264 up to 1080p surely plays on any AirPlay screen; HEVC and 4K are « peut-être » until an AirPlay video to that
     screen plays (or the Apple player refuses it, or the TV does not take the picture). « Fermer » leaves the sound on
     the TV and the picture on the phone. AirPlay screens then show in the source list's « Pour [TV] » filter too.
+  - The user agent only widens a « Chromecast » from its model's guess: a later cast's lesson (stereo after an
+    error, a refused format) is never undone by the next cast's user agent.
+  - « Lire sur » picked while the film still opens (its length unknown) sent libVLC's live stream, no timeline nor
+    seek (the simulator's fresh install, 2026-12-08): the cast now waits up to 8 s for the length, then sends the
+    whole-film stream.
+  - Simulator matrix 2026-12-08 (H.264 1080p + AC3): load, picture, sound, timeline, pause, resume, seek pass on
+    chromecast-3 (stereo), google-tv, android-tv (5.1) and chromecast-ultra.
   - Not checked on a device (no Chromecast, no Xcode here): stereo on the tester's Chromecast, and the question on
     an AirPlay route change. The tester's next report says whether the stereo stream plays.
 
