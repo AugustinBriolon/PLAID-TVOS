@@ -3,6 +3,7 @@
 # Install the app with the main project first, then:
 #   xcodegen generate --spec UITests/project.yml --project UITests
 #   xcodebuild -project UITests/PlaidUITests.xcodeproj -scheme PlaidFocusAudit -destination "id=<APPLE_TV_UDID>" -allowProvisioningUpdates test
+# iPhone (PlaidMobileUITests, MobileSources): same rule, the app is installed by the main project's PlaidMobile scheme.
 name: PlaidUITests
 options:
   bundleIdPrefix: com.h6245
@@ -21,6 +22,15 @@ targets:
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.h6245.plaid.focusaudit
       GENERATE_INFOPLIST_FILE: YES
+  PlaidMobileUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: MobileSources
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.h6245.plaid.mobileuitests
+      GENERATE_INFOPLIST_FILE: YES
 schemes:
   PlaidFocusAudit:
     build:
@@ -29,3 +39,10 @@ schemes:
     test:
       targets:
         - PlaidFocusAudit
+  PlaidMobileUITests:
+    build:
+      targets:
+        PlaidMobileUITests: [test]
+    test:
+      targets:
+        - PlaidMobileUITests
