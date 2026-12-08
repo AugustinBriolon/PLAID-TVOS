@@ -49,6 +49,7 @@ struct PlaidMobileApp: App {
                 .debugTrackSheet()
                 .debugSourceList()
                 .debugCastRefusal()
+                .appUpdatePrompt()
                 .environment(profiles)
                 .environment(profileLocks)
                 .environment(library)

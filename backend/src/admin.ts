@@ -4,7 +4,7 @@
  * account API rejects any token that has a role.
  */
 
-import { json, sha256, hashPassword, signToken, readToken, parsePlan, effectivePlan, limitsFor, inferSessionKind, cleanLabel, MIN_PASSWORD_LENGTH, normalizeProfileId } from './shared.ts';
+import { json, sha256, hashPassword, signToken, readToken, parsePlan, effectivePlan, limitsFor, inferSessionKind, cleanLabel, MIN_PASSWORD_LENGTH, normalizeProfileId, LEGACY_HOST } from './shared.ts';
 import type { Env } from './shared.ts';
 import { setEntitlement, removeEntitlement, recomputePlan, isActive, ADMIN_PRODUCT_ID } from './entitlements.ts';
 import { cancelStripeSubscription } from './stripe.ts';
@@ -100,6 +100,8 @@ function mapDevice(d: any, revoked = false) {
     type: deviceType(inferSessionKind(d.device_kind, name, model), model),
     createdAtMs: d.created_at_ms,
     lastSeenAtMs: d.last_seen_at_ms,
+    appVersion: d.app_version ?? null,
+    legacyHost: d.api_host === LEGACY_HOST,
     ...(revoked ? { revokedAtMs: d.revoked_at_ms } : {}),
   };
 }
@@ -160,12 +162,19 @@ async function listAccounts(env: Env, query: string): Promise<Response> {
        (SELECT COUNT(*) FROM sessions WHERE revoked_at_ms IS NULL) AS devices
      FROM accounts`
   ).bind(now, now).first();
+  // App builds seen in the last 30 days (ADR 0078): which version runs, and who still calls the old host.
+  const versions = await env.DB.prepare(
+    `SELECT app_version, api_host = ? AS legacy_host, COUNT(*) AS count FROM sessions
+     WHERE revoked_at_ms IS NULL AND device_kind = 'tv' AND last_seen_at_ms > ?
+     GROUP BY app_version, legacy_host ORDER BY count DESC`
+  ).bind(LEGACY_HOST, now - 30 * 24 * 3600 * 1000).all();
   const total = Number(totals?.total ?? 0);
   const pro = Number(totals?.pro ?? 0);
   const ultra = Number(totals?.ultra ?? 0);
 
   return json({
     totals: { accounts: total, free: total - pro - ultra, pro, ultra, devices: Number(totals?.devices ?? 0) },
+    versions: (versions.results as any[]).map((v) => ({ version: v.app_version ?? null, legacyHost: v.legacy_host === 1, count: Number(v.count) })),
     accounts: (rows.results as any[]).map((r) => ({
       id: r.id,
       email: r.email,
@@ -197,7 +206,7 @@ async function accountDetail(env: Env, id: string | null): Promise<Response> {
       'SELECT lower(id) AS id, MAX(name) AS name, MAX(avatar_json) AS avatar_json FROM profiles WHERE account_id = ? GROUP BY lower(id) ORDER BY MIN(sort_order)'
     ).bind(account.id).all(),
     env.DB.prepare(
-      `SELECT id, device_name, display_name, device_model, device_kind, created_at_ms, last_seen_at_ms
+      `SELECT id, device_name, display_name, device_model, device_kind, created_at_ms, last_seen_at_ms, app_version, api_host
        FROM sessions WHERE account_id = ? AND revoked_at_ms IS NULL ORDER BY last_seen_at_ms DESC`
     ).bind(account.id).all(),
     env.DB.prepare(

@@ -120,7 +120,7 @@ Plaid est une application Apple TV, iPhone et iPad pour découvrir films et sér
 
 Données collectées si vous créez un compte
 • Adresse e-mail et mot de passe (hashé) pour l’authentification
-• Nom et modèle de l’appareil pour la liste des sessions
+• Nom et modèle de l’appareil, et version de l’app, pour la liste des sessions
 • Profils, « Ma liste », avis et progression de lecture, synchronisés entre vos appareils avec les formules Pro et Ultra
 • Extensions que vous ajoutez à votre compte (leur adresse)
 

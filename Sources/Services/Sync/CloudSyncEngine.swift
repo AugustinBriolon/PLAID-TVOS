@@ -590,6 +590,7 @@ public final class CloudSyncEngine {
         request.setValue(device.headerName, forHTTPHeaderField: "X-Device-Name")
         request.setValue(device.headerModel, forHTTPHeaderField: "X-Device-Model")
         request.setValue("tv", forHTTPHeaderField: "X-Client-Kind")
+        request.setValue(DeviceIdentity.appVersionHeader, forHTTPHeaderField: "X-App-Version")
     }
 
     private static func date(fromMilliseconds value: Any?) -> Date? {

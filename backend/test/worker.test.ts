@@ -732,6 +732,28 @@ test('pages on the old host move to plaidtv.com while the API and the demo stay'
   assert.equal((await worker.fetch(new Request('https://www.plaidtv.com/support/'), env)).headers.get('Location'), 'https://plaidtv.com/support/');
 });
 
+test('the admin sees which build each app runs and who still calls the old host', async () => {
+  const { data } = await call('/api/auth/register', { body: { email: 'tv@example.com', password: 'secret123', clientKind: 'tv' } });
+  const sync = (host: string, version?: string) => worker.fetch(new Request(`https://${host}/api/account`, {
+    headers: { Authorization: `Bearer ${data.token}`, ...(version ? { 'X-App-Version': version } : {}) },
+  }), env);
+  await env.DB.prepare("UPDATE sessions SET last_seen_at_ms = 0").run(); // past the last-seen throttle
+  await sync('plaid-tv.pages.dev');
+  const admin = await adminToken();
+  let versions = (await call('/api/admin/accounts', { token: admin })).data.versions;
+  assert.deepEqual(versions, [{ version: null, legacyHost: true, count: 1 }]);
+
+  await sync('plaidtv.com', 'ios 1.5 (202612090900)<script>');
+  versions = (await call('/api/admin/accounts', { token: admin })).data.versions;
+  assert.deepEqual(versions, [{ version: 'ios 1.5 (202612090900)script', legacyHost: false, count: 1 }], 'a new version is written at once, cleaned');
+  const device = (await call(`/api/admin/account?id=${data.accountId}`, { token: admin })).data.devices[0];
+  assert.equal(device.appVersion, 'ios 1.5 (202612090900)script');
+
+  await sync('plaidtv.com');
+  versions = (await call('/api/admin/accounts', { token: admin })).data.versions;
+  assert.equal(versions[0].version, 'ios 1.5 (202612090900)script', 'a request without the header keeps the version');
+});
+
 test('the portal learns whether an added extension returns links the TV can play', async () => {
   const { token } = await register();
   const other = await register('other@example.com');

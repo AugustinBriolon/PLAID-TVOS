@@ -16,6 +16,15 @@ public struct DeviceIdentity: Sendable, Equatable {
     public var headerName: String { Self.headerValue(name) }
     public var headerModel: String { Self.headerValue(model) }
 
+    /// « ios 1.5 (202612090900) »: lets the admin console see which build each device runs (ADR 0078).
+    public static var appVersionHeader: String {
+        #if os(tvOS)
+        "tvos \(Report.currentAppVersion)"
+        #else
+        "ios \(Report.currentAppVersion)"
+        #endif
+    }
+
     /// "AppleTV14,1" and the like.
     static var hardwareIdentifier: String {
         var info = utsname()
@@ -197,6 +206,7 @@ public final class AuthService {
         req.setValue(identity.headerName, forHTTPHeaderField: "X-Device-Name")
         req.setValue(identity.headerModel, forHTTPHeaderField: "X-Device-Model")
         req.setValue("tv", forHTTPHeaderField: "X-Client-Kind")
+        req.setValue(DeviceIdentity.appVersionHeader, forHTTPHeaderField: "X-App-Version")
         guard let (data, response) = try? await URLSession.shared.data(for: req),
               let status = (response as? HTTPURLResponse)?.statusCode else { return }
         if status == 401 {
@@ -287,6 +297,7 @@ public final class AuthService {
         req.httpMethod = method
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(DeviceIdentity.appVersionHeader, forHTTPHeaderField: "X-App-Version")
         req.httpBody = body
         return req
     }

@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     revoked_at_ms INTEGER,
     cast_seen_at_ms INTEGER, -- « Lire sur… » receiver last seen (migration 0012)
     revoked_reason TEXT, -- 'limit' when pushed out by the device limit (migration 0014)
+    app_version TEXT, -- « ios 1.5 (202612…) », NULL before the X-App-Version header (migration 0016)
+    api_host TEXT, -- host the device last called: plaidtv.com or the old plaid-tv.pages.dev (migration 0016)
     FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 );
 

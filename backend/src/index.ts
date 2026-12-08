@@ -64,17 +64,27 @@ async function verifyToken(token: string, secret: string): Promise<TokenClaims |
 /** Writing last-seen on every request would cost a D1 write per call; once every few minutes is enough for a device list. */
 const LAST_SEEN_RESOLUTION_MS = 5 * 60 * 1000;
 
+/** « ios 1.5 (202612081154) »; cut short and stripped so a client cannot fill the column with anything else. */
+function appVersionHeader(request: Request): string | null {
+  const value = (request.headers.get('X-App-Version') || '').replace(/[^\w .()-]/g, '').trim().slice(0, 40);
+  return value || null;
+}
+
 /** A valid signature is not enough: the token's device session must not have been revoked. */
-async function authenticate(token: string, env: Env): Promise<TokenClaims | null> {
+async function authenticate(token: string, env: Env, request: Request): Promise<TokenClaims | null> {
   const claims = await verifyToken(token, env.JWT_SECRET);
   if (!claims || !claims.sessionId) return claims;
   const session: any = await env.DB.prepare(
-    'SELECT revoked_at_ms, last_seen_at_ms FROM sessions WHERE id = ? AND account_id = ?'
+    'SELECT revoked_at_ms, last_seen_at_ms, app_version FROM sessions WHERE id = ? AND account_id = ?'
   ).bind(claims.sessionId, claims.accountId).first();
   if (!session || session.revoked_at_ms != null) return null;
   const now = Date.now();
-  if (now - (session.last_seen_at_ms || 0) > LAST_SEEN_RESOLUTION_MS) {
-    await env.DB.prepare('UPDATE sessions SET last_seen_at_ms = ? WHERE id = ?').bind(now, claims.sessionId).run();
+  const version = appVersionHeader(request);
+  // Same throttled write as last-seen; a new version is written at once so an update shows without waiting.
+  if (now - (session.last_seen_at_ms || 0) > LAST_SEEN_RESOLUTION_MS || (version && version !== session.app_version)) {
+    await env.DB.prepare(
+      'UPDATE sessions SET last_seen_at_ms = ?, app_version = COALESCE(?, app_version), api_host = ? WHERE id = ?'
+    ).bind(now, version, new URL(request.url).hostname, claims.sessionId).run();
   }
   return claims;
 }
@@ -360,7 +370,7 @@ export default {
         headers: {
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Device-Name, X-Device-Model, X-Client-Kind',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Device-Name, X-Device-Model, X-Client-Kind, X-App-Version',
         },
       });
     }
@@ -531,7 +541,7 @@ export default {
 
     // MARK: - POST /api/device/confirm (Le navigateur du smartphone confirme l'appairage)
     if (url.pathname === '/api/device/confirm' && request.method === 'POST') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       const accountId = session?.accountId;
       if (!accountId) return json({ error: 'Non authentifié' }, 401);
 
@@ -553,7 +563,7 @@ export default {
 
     // MARK: - GET /api/account (Données du compte connecté pour le web)
     if (url.pathname === '/api/account' && request.method === 'GET') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       const accountId = session?.accountId;
       if (!accountId || !session) return signedOutResponse(token, env);
 
@@ -587,7 +597,7 @@ export default {
 
     // MARK: - POST /api/account/nickname
     if (url.pathname === '/api/account/nickname' && request.method === 'POST') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       const accountId = session?.accountId;
       if (!accountId) return json({ error: 'Non authentifié' }, 401);
 
@@ -603,7 +613,7 @@ export default {
 
     // MARK: - POST /api/account/password
     if (url.pathname === '/api/account/password' && request.method === 'POST') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       const accountId = session?.accountId;
       if (!accountId) return json({ error: 'Non authentifié' }, 401);
 
@@ -633,7 +643,7 @@ export default {
 
     // MARK: - POST /api/account/profile (Créer ou modifier un profil)
     if (url.pathname === '/api/account/profile' && request.method === 'POST') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       const accountId = session?.accountId;
       if (!accountId) return json({ error: 'Non authentifié' }, 401);
 
@@ -691,7 +701,7 @@ export default {
 
     // MARK: - DELETE /api/account/profile
     if (url.pathname === '/api/account/profile' && request.method === 'DELETE') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       const accountId = session?.accountId;
       if (!accountId) return json({ error: 'Non authentifié' }, 401);
 
@@ -712,7 +722,7 @@ export default {
 
     // MARK: - POST /api/account/addons
     if (url.pathname === '/api/account/addons' && request.method === 'POST') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       const accountId = session?.accountId;
       if (!accountId) return json({ error: 'Non authentifié' }, 401);
 
@@ -725,7 +735,7 @@ export default {
 
     // MARK: - DELETE /api/account/addons
     if (url.pathname === '/api/account/addons' && request.method === 'DELETE') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       const accountId = session?.accountId;
       if (!accountId) return json({ error: 'Non authentifié' }, 401);
 
@@ -737,7 +747,7 @@ export default {
 
     // MARK: - GET /api/sync/pull (Récupération des données du foyer)
     if (url.pathname === '/api/sync/pull' && request.method === 'GET') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       const accountId = session?.accountId;
       if (!accountId || !session) return json({ error: 'Non authentifié' }, 401);
       const { plan, limits } = await accountPlan(env, accountId);
@@ -802,7 +812,7 @@ export default {
 
     // MARK: - POST /api/sync/push (Envoi des modifications locales de l'Apple TV)
     if (url.pathname === '/api/sync/push' && request.method === 'POST') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       const accountId = session?.accountId;
       if (!accountId || !session) return json({ error: 'Non authentifié' }, 401);
       const { plan, limits: pushLimits } = await accountPlan(env, accountId);
@@ -1024,7 +1034,7 @@ export default {
 
     // MARK: - POST /api/auth/logout (revokes this device's session)
     if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       if (session?.sessionId) {
         await env.DB.prepare('UPDATE sessions SET revoked_at_ms = ? WHERE id = ? AND revoked_at_ms IS NULL')
           .bind(Date.now(), session.sessionId)
@@ -1035,7 +1045,7 @@ export default {
 
     // MARK: - POST /api/auth/delete-account (hard-delete account + cascaded cloud data)
     if (url.pathname === '/api/auth/delete-account' && request.method === 'POST') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       if (!session) return json({ error: 'Non authentifié' }, 401);
       // Stop billing before the rows that name the subscription disappear with the account.
       if (!(await cancelStripeSubscription(env, session.accountId))) {
@@ -1047,7 +1057,7 @@ export default {
 
     // MARK: - /api/billing/stripe/* (web checkout, customer portal, webhook — ADR 0030)
     if (url.pathname.startsWith('/api/billing/stripe/')) {
-      const session = url.pathname.endsWith('/webhook') ? null : await authenticate(token, env);
+      const session = url.pathname.endsWith('/webhook') ? null : await authenticate(token, env, request);
       return handleStripeApi(request, env, url, session?.accountId ?? null);
     }
 
@@ -1058,7 +1068,7 @@ export default {
 
     // MARK: - POST /api/account/addons/check (does this extension return links the TV can play?)
     if (url.pathname === '/api/account/addons/check' && request.method === 'POST') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       if (!session) return json({ error: 'Non authentifié' }, 401);
       const { manifestUrl } = (await request.json().catch(() => ({}))) as any;
       const clean = normalizeAddonUrl(manifestUrl);
@@ -1075,7 +1085,7 @@ export default {
       if (!name) return json({ error: 'Événement inconnu.' }, 404);
       // Signed-out apps report too, so there is no per-sender limit: an hourly ceiling for everyone bounds the damage.
       if (!(await appEventsAllowed(env))) return json({ recorded: false });
-      const claims = token ? await authenticate(token, env) : null;
+      const claims = token ? await authenticate(token, env, request) : null;
       const body = (await request.json().catch(() => ({}))) as any;
       const platform = body?.platform === 'tvos' || body?.platform === 'ios' ? body.platform : 'unknown';
       // A short anonymous reason ("url:-1009", "http:429"), only what that shape allows.
@@ -1088,13 +1098,13 @@ export default {
 
     // MARK: - « Lire sur… » (ADR 0060)
     if (url.pathname === '/api/pulse' && request.method === 'GET') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       if (!session) return signedOutResponse(token, env);
       return pulse(env, session.accountId, session.sessionId ?? undefined, url.searchParams.get('cast') === '1');
     }
 
     if (url.pathname === '/api/cast' || url.pathname.startsWith('/api/cast/')) {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       if (!session) return json({ error: 'Non authentifié' }, 401);
       if (url.pathname === '/api/cast' && request.method === 'POST') return sendCast(env, request, session.accountId, session.sessionId ?? undefined);
       if (url.pathname === '/api/cast/next' && request.method === 'GET') return nextCast(env, session.accountId, session.sessionId ?? undefined);
@@ -1109,13 +1119,13 @@ export default {
 
     // MARK: - POST /api/reports (a bug, an idea or a crash report, signed in or not, ADR 0055)
     if (url.pathname === '/api/reports' && request.method === 'POST') {
-      const claims = token ? await authenticate(token, env) : null;
+      const claims = token ? await authenticate(token, env, request) : null;
       return submitReport(request, env, claims?.accountId ?? null);
     }
 
     // MARK: - POST /api/billing/apple (StoreKit 2 JWS → entitlements)
     if (url.pathname === '/api/billing/apple' && request.method === 'POST') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       if (!session) return json({ error: 'Non authentifié' }, 401);
       const { signedTransaction } = (await request.json().catch(() => ({}))) as any;
       if (typeof signedTransaction !== 'string' || !signedTransaction.includes('.')) {
@@ -1147,7 +1157,7 @@ export default {
 
     // MARK: - GET /api/devices (devices signed in to the account)
     if (url.pathname === '/api/devices' && request.method === 'GET') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       if (!session) return signedOutResponse(token, env);
       const upgraded = await upgradeLegacySession(env, session, request);
       const currentSessionId = upgraded?.sessionId ?? session.sessionId;
@@ -1197,7 +1207,7 @@ export default {
 
     // MARK: - POST /api/devices/revoke (signs one device out)
     if (url.pathname === '/api/devices/revoke' && request.method === 'POST') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       if (!session) return json({ error: 'Non authentifié' }, 401);
       const { id } = (await request.json().catch(() => ({}))) as any;
       if (!id) return json({ error: 'Identifiant d\'appareil requis.' }, 400);
@@ -1210,7 +1220,7 @@ export default {
 
     // MARK: - POST /api/devices/revoke-others (signs out every device but this one)
     if (url.pathname === '/api/devices/revoke-others' && request.method === 'POST') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       if (!session) return json({ error: 'Non authentifié' }, 401);
       const res = await env.DB.prepare(
         'UPDATE sessions SET revoked_at_ms = ? WHERE account_id = ? AND id != ? AND revoked_at_ms IS NULL'
@@ -1220,7 +1230,7 @@ export default {
 
     // MARK: - POST /api/devices/rename (Pro+)
     if (url.pathname === '/api/devices/rename' && request.method === 'POST') {
-      const session = await authenticate(token, env);
+      const session = await authenticate(token, env, request);
       if (!session) return json({ error: 'Non authentifié' }, 401);
       const { limits, plan } = await accountPlan(env, session.accountId);
       if (!limits.canRenameDevices) {

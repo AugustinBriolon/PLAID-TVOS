@@ -231,6 +231,8 @@ const body = `
           <h2 class="title-md" id="plans-title">Formules</h2>
           <div id="plans"></div>
           <div class="facts" id="facts"></div>
+          <h3 class="title-md" style="margin-top:20px">Versions des apps <span class="muted">(30 j)</span></h3>
+          <div class="facts" id="versions"></div>
         </section>
       </div>
       <div class="panels">
@@ -427,7 +429,16 @@ function renderOverview() {
     '<div>Achats de test<b>' + m.testSales + '</b></div>' +
     '<div>Lectures en échec<b>' + ((m.playFailureCodes || []).length ? m.playFailureCodes.map(function (f) { return esc(f.code) + ' ×' + f.count; }).join(', ') : '0') + '</b></div>' +
     '<div>Accueils en échec<b>' + (m.homeFailures.length ? m.homeFailures.map(function (f) { return esc(f.code) + ' ×' + f.count; }).join(', ') : '0') + '</b></div>';
+  $('#versions').innerHTML = (state.versions || []).length ? state.versions.map(function (v) {
+    return '<div>' + esc(versionLabel(v)) + '<b>' + v.count + '</b></div>';
+  }).join('') : '<div>Aucun appareil actif</div>';
   renderDays();
+}
+
+// Builds from before the X-App-Version header send nothing; those still on the old host predate plaidtv.com (ADR 0078).
+function versionLabel(v) {
+  if (v.version) return v.version + (v.legacyHost ? ' · ancien domaine' : '');
+  return v.legacyHost ? 'Ancienne version (ancien domaine)' : 'Ancienne version';
 }
 
 function renderDays() {
@@ -664,7 +675,7 @@ function loadAccounts() {
   return admin('/api/admin/accounts?q=' + encodeURIComponent(state.query)).then(function (res) {
     if (!res.ok) return;
     var t = res.data.totals;
-    if (!state.query) { state.totals = t; renderOverview(); }
+    if (!state.query) { state.totals = t; state.versions = res.data.versions || []; renderOverview(); }
     var accounts = res.data.accounts;
     $('#accounts').innerHTML = accounts.length ? accounts.map(function (a) {
       return '<button class="row-button acc-row" data-account="' + esc(a.id) + '">' +
@@ -729,7 +740,7 @@ function deviceRow(dev, revoked) {
     : (online ? '<span class="online">En ligne</span>' : 'Vu ' + relativeTime(dev.lastSeenAtMs));
   return '<div class="row"><span class="glyph">' + icon(info.glyph) + '</span><div class="row-main">' +
     '<div class="row-title">' + esc(dev.name) + '</div>' +
-    '<div class="row-sub">' + esc(info.label) + (dev.model ? ' · ' + esc(dev.model) : '') + '<br>' + when + '</div></div>' +
+    '<div class="row-sub">' + esc(info.label) + (dev.model ? ' · ' + esc(dev.model) : '') + (dev.kind === 'tv' ? ' · ' + esc(versionLabel({ version: dev.appVersion, legacyHost: dev.legacyHost })) : '') + '<br>' + when + '</div></div>' +
     (revoked ? '' : '<div class="row-actions">' + iconButton('pencil', 'Renommer', 'data-rename-device="' + esc(dev.id) + '"') +
       iconButton('logout', 'Déconnecter', 'data-revoke="' + esc(dev.id) + '"', true) + '</div>') + '</div>';
 }
