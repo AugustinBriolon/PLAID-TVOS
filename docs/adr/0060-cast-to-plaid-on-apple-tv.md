@@ -240,6 +240,14 @@ Accepted.
     whole-film stream.
   - Simulator matrix 2026-12-08 (H.264 1080p + AC3): load, picture, sound, timeline, pause, resume, seek pass on
     chromecast-3 (stereo), google-tv, android-tv (5.1) and chromecast-ultra.
+  - The simulator now reproduces the failure: a profile with `maxAudioChannels: 2` (chromecast-3, and stereo-tv, a
+    model that says nothing of its sound) stops the player 0.5 s after it starts on a 5.1 stream, as the tester's
+    did, and probes every stream (`ffprobe`, channels). stereo-tv proves the retry end to end (2026-12-08): 6-channel
+    stream refused, stereo stream at the same second, every check passes; chromecast-3 gets 2 channels at once;
+    android-tv keeps 6.
+  - Evidence that would refute the sound hypothesis: the tester's reports 32-33 also show a conversion restarted at
+    segment 0 and the TV asking segment 2 after segment 0. When stereo stops the same way the report now says « with
+    stereo sound too: not the sound », so the next report decides between sound and timestamps.
   - Not checked on a device (no Chromecast, no Xcode here): stereo on the tester's Chromecast, and the question on
     an AirPlay route change. The tester's next report says whether the stereo stream plays.
 
