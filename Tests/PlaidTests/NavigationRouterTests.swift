@@ -61,4 +61,33 @@ final class NavigationRouterTests: XCTestCase {
         binding.wrappedValue = NavigationPath()
         XCTAssertTrue(router.isAtRoot(for: .myList))
     }
+
+    // MARK: Menu on the rail (ADR 0082)
+
+    func testArrowOpenedRailReturnsToThePage() {
+        for settled in [false, true] {
+            XCTAssertEqual(RailMenuAction.resolve(openedByMenu: false, settled: settled, selected: .home), .returnToPage)
+        }
+    }
+
+    func testBurstPressNeverLeavesTheApp() {
+        for tab in AppTab.allCases {
+            XCTAssertEqual(RailMenuAction.resolve(openedByMenu: true, settled: false, selected: tab), .absorb)
+        }
+    }
+
+    func testSettledRailOnAnotherDestinationGoesHomeFirst() {
+        for tab in AppTab.allCases where tab != .home {
+            XCTAssertEqual(RailMenuAction.resolve(openedByMenu: true, settled: true, selected: tab), .goHome)
+        }
+    }
+
+    func testSettledRailOnHomeLeavesTheApp() {
+        XCTAssertEqual(RailMenuAction.resolve(openedByMenu: true, settled: true, selected: .home), .leaveApp)
+    }
+
+    func testSettleDelayOutlastsADoublePress() {
+        XCTAssertGreaterThan(RailMenuAction.settleDelay, .milliseconds(400))
+        XCTAssertLessThan(RailMenuAction.settleDelay, .seconds(1))
+    }
 }

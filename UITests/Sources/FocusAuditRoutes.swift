@@ -338,6 +338,33 @@ final class FocusAuditRoutes: XCTestCase {
         log("RESULT", app.state == .runningForeground ? "still in the app after \(presses) Menu presses" : "left the app after \(presses) Menu presses")
     }
 
+    /// ADR 0082: a burst of Menu presses from a title page never leaves the app; Menu presses a viewer waits
+    /// between still do, from Films through Accueil. The app's own state is the judge, not the focus log.
+    func testRoute20MenuBurstStaysInTheApp() {
+        launch(nil, route: "menu-burst", extra: ["-plaidDebugTitle", "movie:tt1254207"])
+        for _ in 0..<6 { remote.press(.menu); usleep(250_000) }
+        sleep(2)
+        XCTAssertEqual(app.state, .runningForeground, "a burst of six Menu presses left the app")
+        log("RESULT", "after the burst: \(app.state == .runningForeground ? "still in the app" : "left")")
+        app.terminate()
+
+        launch("movies", route: "menu-settled")
+        // The page must hold the focus first: a Menu while it loads reaches nothing.
+        for _ in 0..<10 where focus() == nil { sleep(1) }
+        remote.press(.menu)
+        sleep(2)
+        XCTAssertEqual(focus()?.label, "Films", "Menu on the page root did not open the rail on Films")
+        remote.press(.menu)
+        sleep(2)
+        XCTAssertEqual(focus()?.label, "Accueil", "settled Menu on Films did not move the rail to Accueil")
+        XCTAssertEqual(app.state, .runningForeground, "Menu on Films left the app")
+        remote.press(.menu)
+        // The simulator reports the move to the background late: wait for it rather than poll a few times.
+        let left = app.wait(for: .runningBackgroundSuspended, timeout: 15) || app.state != .runningForeground
+        XCTAssertTrue(left, "settled Menu on Accueil did not leave the app")
+        log("RESULT", "Films: rail, Accueil, \(left ? "left" : "stayed")")
+    }
+
     /// Ma liste (owner report, 2026-12-01): « up » from any card of « Prochains épisodes » reaches the calendar button
     /// at the far right; « left » from the first card opens the rail; a long run « down » in the rail stays in it;
     /// then the calendar: its days, and « right » into the agenda of the focused day.

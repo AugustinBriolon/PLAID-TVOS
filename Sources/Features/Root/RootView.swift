@@ -18,6 +18,28 @@ final class RailOpener {
     var isBlocked: Bool { detailBlocksRail && !railFocused }
 }
 
+/// What Menu does while the rail holds the focus (ADR 0082).
+enum RailMenuAction: Equatable {
+    /// The rail was reached with an arrow: Menu takes the viewer back to the page.
+    case returnToPage
+    /// The press came in a burst with the one that opened the rail: swallowed, it never leaves the app.
+    case absorb
+    /// The rail stands on another destination: Menu moves it to Accueil, the one place Menu leaves from.
+    case goHome
+    /// The rail stands on Accueil and has settled: Menu keeps its system meaning.
+    case leaveApp
+
+    /// How long the rail must stand before Menu may leave the app. A double press lands 150–350 ms apart; a viewer
+    /// who sees the rail open and decides to leave takes longer than a visual reaction (~250 ms) plus the press.
+    static let settleDelay: Duration = .milliseconds(700)
+
+    static func resolve(openedByMenu: Bool, settled: Bool, selected: AppTab) -> RailMenuAction {
+        guard openedByMenu else { return .returnToPage }
+        guard settled else { return .absorb }
+        return selected == .home ? .leaveApp : .goHome
+    }
+}
+
 extension EnvironmentValues {
     @Entry var railOpener: RailOpener = .inert
     @Entry var railBlocker: RailBlocker = .inert
@@ -72,6 +94,10 @@ struct RootView: View {
     @State private var restoringRailTab: AppTab?
     /// The rail was opened with Menu (from a page's root), not reached with an arrow.
     @State private var railOpenedByMenu = false
+    /// The Menu-opened rail has stood long enough for Menu to leave the app (`RailMenuAction.settleDelay`).
+    @State private var railMenuSettled = false
+    /// Bumped each time the Menu-opened rail moves, so the settle delay starts again.
+    @State private var railMenuEpoch = 0
     /// The viewer asked for the rail: « left » with nothing left of the focus on the page, or Menu. Without it the rail
     /// stays off, so « up » or « down » with nothing above or below can no longer land on it (focus audit, 2026-11-27).
     @State private var railRequested = false
@@ -107,10 +133,15 @@ struct RootView: View {
                 .padding(.leading, Theme.Rail.leading)
                 .ignoresSafeArea(edges: .leading)
                 .disabled(!railEnabled)
-                // Opened with Menu, a second Menu keeps its system meaning and leaves the app (back, rail, exit).
-                // Reached with an arrow (often an « up » from the top of a page), Menu takes the viewer back to the
-                // page instead: a reflex Menu there used to close the app.
-                .onExitCommand(perform: railFocus != nil && !railOpenedByMenu ? { returnFocusToPage() } : nil)
+                // ADR 0082: Menu leaves the app only from a Menu-opened rail standing on Accueil for a moment. A burst
+                // of presses (double press, a pop then a reflex Menu) is swallowed; another destination goes to Accueil.
+                // Reached with an arrow (often an « up » from the top of a page), Menu returns to the page (ADR 0061).
+                .onExitCommand(perform: railMenuHandler)
+                .task(id: railMenuEpoch) {
+                    guard railOpenedByMenu else { return }
+                    do { try await Task.sleep(for: RailMenuAction.settleDelay) } catch { return }
+                    railMenuSettled = true
+                }
         }
         .environment(\.railOpener, opener)
         .environment(\.railBlocker, railBlocker)
@@ -203,6 +234,7 @@ struct RootView: View {
             #endif
             opener.open = {
                 railOpenedByMenu = true
+                restartRailMenuSettle()
                 railRequested = true
                 railReady = true
                 railSuppressed = false
@@ -219,6 +251,7 @@ struct RootView: View {
             if new == nil {
                 railLeftFrom = old
                 railOpenedByMenu = false
+                railMenuSettled = false
                 railRequested = false
             }
             if new != nil { railBlocker.detailBlocksRail = false }
@@ -418,6 +451,31 @@ struct RootView: View {
     private static var coverIsShown: Bool {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?
             .rootViewController?.presentedViewController != nil
+    }
+
+    /// Nil hands Menu to the system, which leaves the app: only once `RailMenuAction` says so.
+    private var railMenuHandler: (() -> Void)? {
+        guard railFocus != nil else { return nil }
+        switch RailMenuAction.resolve(openedByMenu: railOpenedByMenu, settled: railMenuSettled, selected: selected) {
+        case .returnToPage: return { returnFocusToPage() }
+        case .absorb: return {}
+        case .goHome: return { goHomeInRail() }
+        case .leaveApp: return nil
+        }
+    }
+
+    /// Accueil is the one place Menu leaves from: the rail stays open, moves to it and settles again.
+    private func goHomeInRail() {
+        visited.insert(.home)
+        withAnimation(Theme.Motion.fade) { selected = .home }
+        restoringRailTab = .home
+        railFocus = .home
+        restartRailMenuSettle()
+    }
+
+    private func restartRailMenuSettle() {
+        railMenuSettled = false
+        railMenuEpoch += 1
     }
 
     /// « Left » found nothing left of the focus on the page: the rail opens on the current destination.
