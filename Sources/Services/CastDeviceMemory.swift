@@ -11,6 +11,26 @@ public final class CastDeviceMemory: @unchecked Sendable {
         public var name: String
         public var model: String?
         public var profile: CastDeviceProfile
+
+        public init(id: String, name: String, model: String?, profile: CastDeviceProfile) {
+            (self.id, self.name, self.model, self.profile) = (id, name, model, profile)
+        }
+
+        private enum CodingKeys: String, CodingKey { case id, name, model, profile }
+        private enum ProfileKeys: String, CodingKey { case surroundSound }
+
+        /// A device kept before `surroundSound` existed gets its model's sound: a TV that played 5.1 keeps 5.1,
+        /// a « Chromecast » gets stereo.
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            name = try container.decode(String.self, forKey: .name)
+            model = try container.decodeIfPresent(String.self, forKey: .model)
+            profile = try container.decode(CastDeviceProfile.self, forKey: .profile)
+            if !(try container.nestedContainer(keyedBy: ProfileKeys.self, forKey: .profile).contains(.surroundSound)) {
+                profile.surroundSound = CastDeviceProfile.forModel(model).surroundSound
+            }
+        }
     }
 
     private static let key = "castDevices"

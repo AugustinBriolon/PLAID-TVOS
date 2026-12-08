@@ -171,6 +171,23 @@ struct CompatibleSourceTests {
         #expect(profile.verdict(CastMedia(codec: .hevc, height: 2160)) == .mayPlay)
     }
 
+    @Test func theUserAgentNeverUndoesWhatACastTaught() {
+        var profile = CastDeviceProfile.forModel("Chromecast")
+        let android = "Mozilla/5.0 (Linux; Android 12; Chromecast) CrKey/1.56.500000 DeviceType/AndroidTV"
+        profile.learn(userAgent: android, model: "Chromecast")
+        profile.surroundSound = false
+        profile.learn(userAgent: android, model: "Chromecast")
+        #expect(!profile.surroundSound)
+    }
+
+    @Test func aDeviceKeptBeforeSurroundSoundExistedGetsItsModelsSound() throws {
+        let old = #"[{"id":"tv","name":"Salon","model":"49PUS8503/12","profile":{"sure":{"codecs":["h264"],"maxHeight":1080},"best":{"codecs":["h264"],"maxHeight":2160}}},"#
+            + #"{"id":"cc","name":"Sarah","model":"Chromecast","profile":{"sure":{"codecs":["h264"],"maxHeight":1080},"best":{"codecs":["h264"],"maxHeight":2160}}}]"#
+        let devices = try JSONDecoder().decode([CastDeviceMemory.Device].self, from: Data(old.utf8))
+        #expect(devices[0].profile.surroundSound)
+        #expect(!devices[1].profile.surroundSound)
+    }
+
     @Test func anAirPlayScreenSurelyPlays1080pH264AndMayPlay4KHEVC() {
         #expect(CastDeviceProfile.airPlay.verdict(CastMedia(codec: .h264, height: 1080)) == .plays)
         #expect(CastDeviceProfile.airPlay.verdict(CastMedia(codec: .hevc, height: 2160)) == .mayPlay)

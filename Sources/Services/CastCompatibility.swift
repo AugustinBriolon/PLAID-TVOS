@@ -191,7 +191,8 @@ public struct CastDeviceProfile: Codable, Equatable, Sendable {
     /// with stereo sound; a Chromecast with Google TV runs Android. Other models already say what they are.
     public mutating func learn(userAgent: String, model: String?) {
         guard model?.trimmingCharacters(in: .whitespaces).lowercased() == "chromecast" else { return }
-        if userAgent.contains("Android") {
+        // Widening only from the model's guess: what later casts taught (a refused format, stereo after an error) stays.
+        if userAgent.contains("Android"), self == .forModel(model) {
             sure = Self.uhd
             best = Self.uhd
             surroundSound = true
