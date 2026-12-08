@@ -8,8 +8,8 @@ refuses a new version while 1.4 is in review, so the 1.4.1 version is created on
 Every line must be checkable in the build sent (Guideline 2.3.1):
 
 - Verified on the owner's Samsung QLED 2023: the two AirPlay fixes.
-- Not yet verified on a TV by this draft's author: subtitles over AirPlay (19170eb, text tracks only, not PGS).
-  Check it before keeping that line.
+- Verified on the owner's Samsung QLED 2023 on 2026-12-09 with the iPhone UI test (`UITests/MobileSources`,
+  202b5b9): French, then English, then no subtitles, in sync with the picture. Text tracks only, not PGS.
 
 ```
 Nouveautés
