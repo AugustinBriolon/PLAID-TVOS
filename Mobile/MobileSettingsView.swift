@@ -435,8 +435,15 @@ private struct MobileAboutSettings: View {
                 LabeledContent("Films et séries", value: "TMDB")
                 LabeledContent("Disponibilité plateformes", value: "JustWatch (via TMDB)")
             } footer: {
-                // TMDB API terms require this notice wherever its data is shown.
-                Text("Ce produit utilise TMDB et les API de TMDB, sans être approuvé, certifié ni autrement validé par TMDB.")
+                // TMDB API terms require their logo and this notice wherever its data is shown.
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    Image("TMDBLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: Theme.Spacing.s)
+                        .accessibilityLabel("TMDB")
+                    Text("Ce produit utilise TMDB et les API de TMDB, sans être approuvé, certifié ni autrement validé par TMDB.")
+                }
             }
         }
     }

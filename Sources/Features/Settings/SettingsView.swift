@@ -587,7 +587,13 @@ struct SettingsView: View {
             aboutRow(label: "Films et séries", value: "TMDB")
             aboutRow(label: "Disponibilité plateformes", value: "JustWatch (via TMDB)")
             aboutRow(label: "Stockage partagé", value: "App Group Plaid")
-            // TMDB API terms require this notice wherever its data is shown.
+            // TMDB API terms require their logo and this notice wherever its data is shown.
+            Image("TMDBLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(height: Theme.Spacing.m)
+                .padding(.top, Theme.Spacing.s)
+                .accessibilityLabel("TMDB")
             Text("Ce produit utilise TMDB et les API de TMDB, sans être approuvé, certifié ni autrement validé par TMDB.")
                 .font(Theme.Typography.caption)
                 .foregroundStyle(Theme.Palette.textTertiary)
