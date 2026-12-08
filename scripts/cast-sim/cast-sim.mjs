@@ -27,7 +27,11 @@ const COMMON_AUDIO = ['mp4a', 'mp3', 'opus', 'vorbis', 'flac'];
 const HEVC_UNCHECKED = 'HEVC cannot be decoded by headless Chrome: picture and sound not judged, check the stream with AVPlayer';
 const PROFILES = {
   // Chromecast 1st to 3rd generation: no HEVC, nothing above 1080p.
-  'chromecast-3': { model: 'Chromecast', video: { h264: 1080, vp8: 1080 }, audio: COMMON_AUDIO },
+  // Its AAC decoder takes stereo only: a 5.1 stream plays half a second, then the player stops on an error (a tester's
+  // « Sarah », 2026-12-07). Headless Chrome decodes 5.1, so the simulator stops it the same way.
+  'chromecast-3': { model: 'Chromecast', video: { h264: 1080, vp8: 1080 }, audio: COMMON_AUDIO, maxAudioChannels: 2 },
+  // A TV whose model says nothing of its sound, with a stereo-only decoder: the app's retry in stereo is what plays.
+  'stereo-tv': { model: 'Stereo TV', video: { h264: 1080 }, audio: COMMON_AUDIO, maxAudioChannels: 2 },
   'chromecast-ultra': { model: 'Chromecast Ultra', video: { h264: 1080, vp8: 2160, hevc: 2160, vp9: 2160 }, audio: [...COMMON_AUDIO, 'ac-3', 'ec-3'] },
   // Chromecast with Google TV announces itself as « Chromecast » too: the model alone does not tell it from a 3rd gen.
   'google-tv': { model: 'Chromecast', video: { h264: 2160, hevc: 2160, vp9: 2160 }, audio: [...COMMON_AUDIO, 'ac-3', 'ec-3'] },
@@ -160,10 +164,11 @@ async function onLoad(p) {
   const hls = /mpegurl/i.test(m.contentType || '') || /\.m3u8/.test(m.contentId);
   const url = reachable(m.contentId);
   media.session += 1;
+  media.audioChannels = null;
   media.loaded = { contentId: m.contentId, contentType: m.contentType, streamType: m.streamType, metadata: m.metadata };
   media.commands = [];
   log('load', { kind: hls ? 'whole-film playlist' : 'single file (libVLC)', contentType: m.contentType, streamType: m.streamType, at: p.currentTime || 0, title: m.metadata?.title });
-  if (!hls) probe(url);
+  probe(url, hls);
   media.loading = true;
   const result = await evaluate(`sim.load(${JSON.stringify(url)}, ${Number(p.currentTime || 0)}, ${p.autoplay !== false}, ${hls})`);
   media.loading = false;
@@ -178,7 +183,7 @@ async function onLoad(p) {
 }
 
 // What libVLC really sends: ffprobe reads the stream as the TV gets it. No video stream is « sound only ».
-function probe(url) {
+function probe(url, hls) {
   const ff = spawn('ffprobe', ['-v', 'error', '-rw_timeout', '15000000', '-analyzeduration', '8000000', '-show_entries',
     'stream=codec_type,codec_name,height,channels', '-of', 'json', url]);
   let out = '';
@@ -186,8 +191,9 @@ function probe(url) {
   ff.on('close', () => {
     let streams = [];
     try { streams = JSON.parse(out).streams || []; } catch {}
+    media.audioChannels = Math.max(0, ...streams.filter(s => s.codec_type === 'audio').map(s => s.channels || 0));
     log('probe', { streams: streams.map(s => `${s.codec_type} ${s.codec_name}${s.height ? ' ' + s.height + 'p' : ''}${s.channels ? ' ' + s.channels + 'ch' : ''}`) });
-    if (streams.length && !streams.some(s => s.codec_type === 'video')) {
+    if (!hls && streams.length && !streams.some(s => s.codec_type === 'video')) {
       checks.picture = false;
       notes.push('libVLC stream has no video track: the TV plays sound only');
     }
@@ -261,7 +267,16 @@ setInterval(async () => {
   if (!s.paused && s.readyState >= 3 && s.frameTime != null && s.currentTime - s.frameTime > 2) {
     if (!media.frozen) { media.frozen = true; checks.picture = false; log('picture frozen', { filmTime: +s.currentTime.toFixed(1), frameTime: +s.frameTime.toFixed(1) }); }
   }
-  if (s.audioBytes > 0) checks.sound = true;
+  // The device's decoder refuses the sound: as the real one, it stops right after it started playing.
+  if (profile.maxAudioChannels && media.audioChannels > profile.maxAudioChannels && !s.paused && s.readyState >= 3 && !s.error) {
+    log('sound refused', { channels: media.audioChannels, max: profile.maxAudioChannels });
+    notes.push(`sound refused at ${media.audioChannels} channels (device decodes ${profile.maxAudioChannels})`);
+    checks.sound = false;
+    await evaluate(`sim.fail(${JSON.stringify(`audio decoder: ${media.audioChannels} channels, this device decodes ${profile.maxAudioChannels}`)})`);
+    return;
+  }
+  // The last load decides: a 5.1 stream refused, then the same film in stereo playing, is a pass (with a note).
+  if (s.audioBytes > 0 && media.audioChannels !== null && !s.error) checks.sound = true;
   checks.timeline = media.loaded.streamType === 'BUFFERED' && !s.live && s.duration != null;
   const st = playerState(s);
   const key = `${st.playerState}|${st.idleReason || ''}|${s.error || ''}`;

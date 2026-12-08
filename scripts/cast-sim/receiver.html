@@ -81,6 +81,8 @@ window.sim = {
   },
   play() { return v.play().then(() => true, e => e.message); },
   pause() { v.pause(); return true; },
+  // The simulated device's own decoder failure (cast-sim.mjs): the element stops as a real receiver's does.
+  fail(message) { error = message; v.pause(); return true; },
   seek(t) { seekTarget = t; v.currentTime = t; return true; },
   status() {
     const q = v.getVideoPlaybackQuality();
