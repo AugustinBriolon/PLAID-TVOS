@@ -3,6 +3,8 @@ import Foundation
 /// « Lire sur… » (ADR 0060): what a phone hands to another Plaid screen of the account. The receiving screen opens
 /// the same source at the same second, with the same audio and subtitles.
 public struct CastRequest: Codable, Equatable, Sendable {
+    /// Set by the server when it hands the request over: the screen reports the outcome under it (ADR 0084).
+    public var id: String?
     public var item: MediaItem
     public var video: VideoItem?
     public var stream: StreamItem
@@ -12,7 +14,8 @@ public struct CastRequest: Codable, Equatable, Sendable {
     public var subtitlesOff: Bool?
 
     public init(item: MediaItem, video: VideoItem?, stream: StreamItem, position: Double,
-                audioTitle: String? = nil, subtitleTitle: String? = nil, subtitlesOff: Bool? = nil) {
+                audioTitle: String? = nil, subtitleTitle: String? = nil, subtitlesOff: Bool? = nil, id: String? = nil) {
+        self.id = id
         self.item = item
         self.video = video
         self.stream = stream
@@ -45,5 +48,46 @@ public struct CastTarget: Identifiable, Equatable, Sendable {
             return CastTarget(id: device.id, name: device.name, model: device.model == device.name ? nil : device.model,
                               isOpen: now.timeIntervalSince1970 - seenMs / 1000 < 90)
         }.sorted { ($0.isOpen ? 0 : 1, $0.name) < ($1.isOpen ? 0 : 1, $1.name) }
+    }
+}
+
+/// What the server says about a handed-over request: `status` (`waiting`, `playing` = picked up, `expired`,
+/// `unknown`) and, from ADR 0084, whether the screen really started (`outcome` `started` or `failed`).
+public struct CastStatus: Equatable, Sendable {
+    public var status: String
+    public var outcome: String?
+    public var message: String?
+
+    public init(status: String, outcome: String? = nil, message: String? = nil) {
+        self.status = status
+        self.outcome = outcome
+        self.message = message
+    }
+}
+
+/// What the phone does next while it follows a request it handed to a screen (ADR 0084).
+public enum CastFollowUp: Equatable, Sendable {
+    case keepWaiting
+    /// The screen plays it: the phone closes its player.
+    case handedOver
+    /// The screen took it but could not play: the phone keeps playing and says why.
+    case failed(String)
+    /// Nobody took it in time.
+    case noAnswer
+
+    /// A request waits this long on the server for its screen (`CAST_LIFETIME_MS`).
+    public static let pickUpWait: TimeInterval = 120
+    /// Opening a source can take a while (extensions, debrid). A screen built before ADR 0084 never answers: past
+    /// this, the phone closes as it always did.
+    public static let outcomeWait: TimeInterval = 45
+
+    public static func next(_ status: CastStatus, waited: TimeInterval, sincePickUp: TimeInterval?) -> CastFollowUp {
+        if status.status == "expired" { return .noAnswer }
+        guard status.status == "playing", let sincePickUp else { return waited >= pickUpWait ? .noAnswer : .keepWaiting }
+        switch status.outcome {
+        case "started": return .handedOver
+        case "failed": return .failed(status.message ?? "Lecture impossible.")
+        default: return sincePickUp >= outcomeWait ? .handedOver : .keepWaiting
+        }
     }
 }

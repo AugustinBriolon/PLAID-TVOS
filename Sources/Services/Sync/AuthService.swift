@@ -342,12 +342,24 @@ public final class AuthService {
         return id
     }
 
-    /// `playing` once the screen picked the request up, `waiting` before, `expired` after two minutes.
-    public func castStatus(_ id: String) async -> String {
+    /// `playing` once the screen picked the request up, `waiting` before, `expired` after two minutes; then whether
+    /// it really started (ADR 0084).
+    public func castStatus(_ id: String) async -> CastStatus {
         guard let req = try? authorizedRequest("/api/cast/status?id=\(id)"),
               let (data, _) = try? await URLSession.shared.data(for: req),
-              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return "unknown" }
-        return json["status"] as? String ?? "unknown"
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return CastStatus(status: "unknown") }
+        return CastStatus(status: json["status"] as? String ?? "unknown", outcome: json["outcome"] as? String,
+                          message: json["message"] as? String)
+    }
+
+    /// Tells the phone that handed `id` over whether playback started (ADR 0084). Best effort: a lost answer only
+    /// makes the phone wait its 45 s and close, as before.
+    public func reportCastOutcome(id: String, started: Bool, message: String?) async {
+        var body: [String: Any] = ["id": id, "outcome": started ? "started" : "failed"]
+        if let message { body["message"] = message }
+        guard let data = try? JSONSerialization.data(withJSONObject: body),
+              let req = try? authorizedRequest("/api/cast/result", method: "POST", body: data) else { return }
+        _ = try? await URLSession.shared.data(for: req)
     }
 
     /// The one request an open app repeats (ADR 0063). `stamp` changes when the plan or an extension list changed

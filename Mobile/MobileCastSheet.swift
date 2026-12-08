@@ -165,19 +165,35 @@ struct MobileCastSheet: View {
             defer { sending = nil }
             do {
                 let id = try await auth.cast(request, to: screen)
-                for second in 0..<120 {
-                    // An open Apple TV asks every 10 s: only after that is it worth saying to open Plaid.
-                    if second == 12 || (second == 0 && !screen.isOpen) { notes[screen.id] = "Ouvrez Plaid sur cette TV" }
+                let sent = Date()
+                var pickedUp: Date?
+                // An open Apple TV asks every 10 s: only after that is it worth saying to open Plaid.
+                if !screen.isOpen { notes[screen.id] = "Ouvrez Plaid sur cette TV" }
+                while true {
                     try await Task.sleep(for: .seconds(1))
                     let status = await auth.castStatus(id)
-                    if status == "playing" {
+                    if pickedUp == nil, status.status == "playing" {
+                        pickedUp = Date()
+                        notes[screen.id] = "Lancement sur la TV…"
+                    } else if pickedUp == nil, Date().timeIntervalSince(sent) >= 12 {
+                        notes[screen.id] = "Ouvrez Plaid sur cette TV"
+                    }
+                    // The phone keeps its player until the TV really plays (ADR 0084): a failure there resumes here.
+                    switch CastFollowUp.next(status, waited: Date().timeIntervalSince(sent),
+                                             sincePickUp: pickedUp.map { Date().timeIntervalSince($0) }) {
+                    case .keepWaiting:
+                        continue
+                    case .handedOver:
                         dismiss()
                         controller.close()
                         return
+                    case .failed(let message):
+                        notes[screen.id] = "La TV n’a pas pu lire : \(message)"
+                    case .noAnswer:
+                        notes[screen.id] = "N’a pas répondu"
                     }
-                    if status == "expired" { break }
+                    break
                 }
-                notes[screen.id] = "N’a pas répondu"
                 controller.engine.play()
             } catch is CancellationError {
             } catch {

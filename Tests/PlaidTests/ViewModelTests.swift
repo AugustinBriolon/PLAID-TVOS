@@ -491,4 +491,26 @@ struct CastTests {
         let decoded = try JSONDecoder().decode(CastRequest.self, from: JSONEncoder().encode(request))
         #expect(decoded == request)
     }
+
+    /// ADR 0084: the phone keeps its player until the screen really plays; a screen built before never answers.
+    @Test func thePhoneFollowsAHandOverUntilTheScreenPlays() {
+        func next(_ status: String, _ outcome: String? = nil, message: String? = nil, waited: TimeInterval = 5,
+                  sincePickUp: TimeInterval? = nil) -> CastFollowUp {
+            CastFollowUp.next(CastStatus(status: status, outcome: outcome, message: message), waited: waited, sincePickUp: sincePickUp)
+        }
+        #expect(next("waiting") == .keepWaiting)
+        #expect(next("waiting", waited: 120) == .noAnswer)
+        #expect(next("expired") == .noAnswer)
+        #expect(next("unknown") == .keepWaiting)
+        #expect(next("playing", sincePickUp: 2) == .keepWaiting)
+        #expect(next("playing", "started", sincePickUp: 2) == .handedOver)
+        #expect(next("playing", "failed", message: "Lien expiré", sincePickUp: 2) == .failed("Lien expiré"))
+        #expect(next("playing", "failed", sincePickUp: 2) == .failed("Lecture impossible."))
+        #expect(next("playing", waited: 200, sincePickUp: 45) == .handedOver) // an older Apple TV build
+    }
+
+    @Test func theServerIdOfAHandOverIsRead() throws {
+        let json = #"{"id":"c1","item":{"id":"tmdb:1","name":"F","type":"movie"},"stream":{"url":"https://x/y.mkv"},"position":3}"#
+        #expect(try JSONDecoder().decode(CastRequest.self, from: Data(json.utf8)).id == "c1")
+    }
 }

@@ -11,6 +11,31 @@ struct PlaybackCoordinatorTests {
         return PlaybackCoordinator(service: service, extensions: extensions, library: library, device: .all)
     }
 
+    /// ADR 0084: a handed-over request reports once whether it started or what the viewer saw instead.
+    @Test func aHandOverReportsWhetherItStarted() async {
+        let coordinator = makeCoordinator(StubService())
+        var outcomes: [String] = []
+        coordinator.onCastOutcome = { id, started, message in outcomes.append("\(id) \(started) \(message ?? "-")") }
+        let stream = StreamItem(name: "Ext", url: "https://ok")
+
+        await coordinator.play(CastRequest(item: movie("tt9"), video: nil, stream: stream, position: 60, id: "c1"))
+        #expect(outcomes.isEmpty) // opened, not yet playing
+        coordinator.rememberSource(stream)
+        coordinator.rememberSource(stream)
+        #expect(outcomes == ["c1 true -"])
+
+        // A series with no episode fails before any player opens.
+        let series = MediaItem(id: "tt404", name: "S", type: .series)
+        await coordinator.play(CastRequest(item: series, video: nil, stream: stream, position: 0, id: "c2"))
+        #expect(outcomes.last == "c2 false Aucun épisode disponible pour cette série.")
+
+        // Left before it started: nothing to say, the phone stops waiting by itself.
+        await coordinator.play(CastRequest(item: movie("tt9"), video: nil, stream: stream, position: 0, id: "c3"))
+        coordinator.close()
+        coordinator.rememberSource(stream)
+        #expect(outcomes.count == 2)
+    }
+
     @Test func explainsHowToGetExtensionsWhenNoneIsActive() async {
         let coordinator = makeCoordinator(StubService(), extensions: [])
         await coordinator.play(item: movie("tt9"))

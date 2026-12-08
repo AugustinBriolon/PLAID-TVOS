@@ -57,6 +57,11 @@ final class PlaybackCoordinator {
     @ObservationIgnored var onFirstPlay: () -> Void = {}
     /// Receives the failure's short code (`PlaybackFailure.code`).
     @ObservationIgnored var onPlaybackFailed: (String) -> Void = { _ in }
+    /// « Lire sur… » (ADR 0084): whether the request `id` really started, or the message the viewer saw instead.
+    @ObservationIgnored var onCastOutcome: (_ id: String, _ started: Bool, _ message: String?) -> Void = { _, _, _ in }
+    /// The handed-over request playing now, until its outcome is reported. Leaving the player before it started
+    /// reports nothing: the phone then stops waiting on its own.
+    @ObservationIgnored private var castID: String?
     /// What the last link answers once the player gave up; replaced in tests.
     @ObservationIgnored var probeLink: (URL) async -> LinkProbe = LinkProbe.probe
     /// What the extensions answered for the lookup in progress, to explain an empty result.
@@ -146,6 +151,8 @@ final class PlaybackCoordinator {
 
     /// Plays what another screen handed over: its source, its second, its audio and subtitles.
     func play(_ cast: CastRequest) async {
+        if session != nil { close() }
+        castID = cast.id
         let videoID = cast.video?.id ?? cast.item.id
         library.rememberPlayback(for: videoID) { choice in
             choice.sourceKey = cast.stream.sourceKey
@@ -254,6 +261,7 @@ final class PlaybackCoordinator {
     /// The source that really started (a fallback may have replaced the first one).
     func rememberSource(_ stream: StreamItem) {
         onFirstPlay()
+        reportCast(started: true)
         guard let session, session.item.id != Self.testLinkItemID else { return }
         playingBingeGroup = stream.behaviorHints?.bingeGroup
         library.rememberPlayback(for: session.videoID) { $0.sourceKey = stream.sourceKey }
@@ -308,9 +316,17 @@ final class PlaybackCoordinator {
         session = nil
         resolveToken += 1
         resolvingItem = nil
+        castID = nil
+    }
+
+    private func reportCast(started: Bool, message: String? = nil) {
+        guard let id = castID else { return }
+        castID = nil
+        onCastOutcome(id, started, message)
     }
 
     private func fail(_ message: String) {
+        reportCast(started: false, message: message)
         let hadPlayer = session != nil
         session = nil
         if hadPlayer {

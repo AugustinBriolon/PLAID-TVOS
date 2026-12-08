@@ -37,6 +37,9 @@ struct PlaidApp: App {
         auth.reportOnce(.firstOpen)
         playback.onFirstPlay = { auth.reportOnce(.firstPlay) }
         playback.onPlaybackFailed = { auth.report(.playFailed, code: $0) }
+        playback.onCastOutcome = { id, started, message in
+            Task { await auth.reportCastOutcome(id: id, started: started, message: message) }
+        }
         let sync = CloudSyncEngine(auth: auth, profiles: profiles, library: library, extensions: extensions)
         _syncEngine = State(initialValue: sync)
         _entitlements = State(initialValue: EntitlementStore(auth: auth))
