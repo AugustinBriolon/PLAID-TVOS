@@ -26,7 +26,7 @@ Apple TV 1.4 (server rows: at the next Worker deploy); the published versions st
 | More Apple devices than the plan allows (Free 1, Pro 3) | The newest sign-in wins; the least recently used device is signed out | Ours (ADR 0036) | The device pushed out saw a bare sign-in screen (iPhone) or « retiré depuis un autre appareil » (Apple TV), up to 5 min late; the new device was told nothing | Both say why: the old one names the device limit at its next pulse, the new one names the screens it pushed out | Test (server), code (apps) | Warn |
 | « Unlimited » devices on Ultra | 50 sessions per kind, then the oldest is signed out | Ours | Not stated anywhere | Stated on the support page | Code | Done |
 | Plan goes back to Free with extra profiles and devices | Extra profiles stay on the devices; sync stops (402); extra sessions stay valid until the next sign-in | Ours | « Échec de l'envoi (402) » in Settings only | The app stops sending; a 402 reads « La synchronisation fait partie des formules Pro et Ultra » | Test | Done. Extra sessions still stay until the next sign-in (accepted) |
-| Same profile on two screens | Last writer wins per row, by each device's clock; an open Apple TV only pulls at launch | Ours (ADR 0053, 0063) | Silent | Unchanged | Code | Accept; documented |
+| Same profile on two screens | Last writer wins per row, by each device's clock; an app reads the account at launch and when it comes back to the foreground (at most once a minute) | Ours (ADR 0053, 0063) | An Apple TV left suspended never saw the phone's list or progress until Plaid was force-quit | Read again on return to the foreground (Apple TV 1.6, iPhone 1.5) | Test | Done for suspended apps; an app open on screen still waits for its next foreground |
 | Profile deleted on another screen | Its local library is erased and the app switches to the first profile | Ours | Silent | An alert names the profile, once | Test | Done |
 | Pairing an Apple TV with the 4-digit code | Works | Ours | A guessed code that had just been approved gave the guesser the account; a number used once could never be drawn again (500), and the 9,000 numbers would run out | New builds poll with a secret; guessing is rate-limited; dead codes free their number | Test | Block (ADR 0066) |
 | Sign-in and sign-up abuse | Attempts counted per address and e-mail, in memory | Ours | No limit | 429 after 8 wrong passwords (15 min), 10 accounts an hour per address | Test | Slowed, not stopped (ADR 0067) |
@@ -112,7 +112,9 @@ Everything ranked in the first audit was handled the same day (ADR 0065 to 0067)
    error (`:c-1005` CFNetwork, `:p` POSIX), then `:f<n>` failed catalogs; read them before fixing. The empty answers
    (`empty:`, `fb:empty:r1:i20`) stopped on 2026-11-29 once lists were no longer shifted between rows.
 5. **A provider that serves a placeholder video instead of an error**: needs a real provider account to observe.
-6. **Same profile on two screens**: last writer wins on each device's clock; an open Apple TV pulls only at launch.
+6. **Same profile on two screens**: last writer wins on each device's clock (accepted: system clocks are synced). An
+   app now reads the account again when it comes back to the foreground; one left open on screen still does not
+   see another screen's edits until then. Only 2 accounts used two screens in the week to 2026-12-08.
 7. **Not seen on a screen yet**: the offline messages and retry buttons (the simulator shares the Mac's network),
    the « X a été déconnecté » alert, the iPhone sign-out explanation, and anything on real hardware (Chromecast,
    AirPlay, Apple TV HD).
