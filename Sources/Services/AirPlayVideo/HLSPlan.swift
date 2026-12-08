@@ -39,7 +39,9 @@ public struct HLSPlan: Equatable, Sendable {
         max((segments.firstIndex { $0.start > seconds } ?? segments.count) - 1, 0)
     }
 
-    public var playlist: String {
-        HLSPlaylist.text(segments: segments.enumerated().map { ($0.offset, $0.element.duration) }, targetDuration: 0, kind: .wholeFilm)
+    public var playlist: String { playlist(start: nil) }
+
+    public func playlist(start: Double?) -> String {
+        HLSPlaylist.text(segments: segments.enumerated().map { ($0.offset, $0.element.duration) }, targetDuration: 0, kind: .wholeFilm, start: start)
     }
 }

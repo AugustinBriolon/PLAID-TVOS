@@ -7,6 +7,7 @@ final class AirPlayVideoSession {
     let playlist: URL
     /// The whole film is in the playlist, on the film's own clock; else it starts where the session did, from zero.
     var isWholeFilm: Bool { store.plan != nil }
+    func setStart(_ seconds: Double?) { store.setStart(seconds) }
 
     private let source: URL
     private let audioTrack: Int32?

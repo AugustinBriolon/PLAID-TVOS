@@ -157,6 +157,7 @@ final class AirPlayVideoPlayback: RemoteVideoPlayback {
 
     /// Puts the session's stream on the player; `position` is where a whole-film stream starts playing.
     private func load(_ session: AirPlayVideoSession, at position: Double?) {
+        session.setStart(position)
         let item = AVPlayerItem(url: session.playlist)
         if let position { item.seek(to: CMTime(seconds: position, preferredTimescale: 600), completionHandler: nil) }
         player.replaceCurrentItem(with: item)

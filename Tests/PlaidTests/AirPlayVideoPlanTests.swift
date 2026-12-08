@@ -74,6 +74,12 @@ struct AirPlayVideoPlanTests {
         #expect(plan.playlist.contains("#EXTINF:8.00000,\nsegment1.m4s") && plan.playlist.hasSuffix("segment3.m4s\n#EXT-X-ENDLIST\n"))
     }
 
+    @Test func aPlaylistLoadedMidFilmTellsTheTVWhereToBegin() throws {
+        let plan = try #require(HLSPlan(keyframes: [0, 2, 4, 6, 7, 11, 14, 25], duration: 30, targetDuration: 6))
+        #expect(plan.playlist(start: 183.5).contains("#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-START:TIME-OFFSET=183.500,PRECISE=YES\n"))
+        #expect(!plan.playlist(start: 0).contains("EXT-X-START") && !plan.playlist.contains("EXT-X-START"))
+    }
+
     @Test func aFileWithoutUsableKeyframesHasNoPlan() {
         #expect(HLSPlan(keyframes: [], duration: 30) == nil)
         #expect(HLSPlan(keyframes: [0], duration: 30) == nil)

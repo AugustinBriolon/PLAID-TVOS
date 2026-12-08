@@ -86,7 +86,8 @@ public enum HLSPlaylist {
         case wholeFilm
     }
 
-    public static func text(segments: [(index: Int, duration: Double)], targetDuration: Double, kind: Kind) -> String {
+    /// `start`: where a whole-film player begins (EXT-X-START): a Samsung TV ignores the position the phone asks.
+    public static func text(segments: [(index: Int, duration: Double)], targetDuration: Double, kind: Kind, start: Double? = nil) -> String {
         let longest = segments.map(\.duration).max() ?? 0
         var lines = [
             "#EXTM3U",
@@ -98,6 +99,7 @@ public enum HLSPlaylist {
         ]
         // A playlist that grows from its first segment: without the start tag a player begins near its end, as if live.
         lines.insert(contentsOf: kind == .wholeFilm ? ["#EXT-X-PLAYLIST-TYPE:VOD"] : ["#EXT-X-PLAYLIST-TYPE:EVENT", "#EXT-X-START:TIME-OFFSET=0"], at: 4)
+        if kind == .wholeFilm, let start, start > 0 { lines.insert(String(format: "#EXT-X-START:TIME-OFFSET=%.3f,PRECISE=YES", start), at: 5) }
         for segment in segments {
             lines.append("#EXTINF:\(String(format: "%.5f", segment.duration)),")
             lines.append(segmentName(segment.index))

@@ -30,6 +30,7 @@ final class AirPlayVideoStore: @unchecked Sendable {
     private var ready: Set<Int> = []
     private var nextToConvert: Int?
     private var newestRequested = 0
+    private var startPosition: Double?
 
     private static let directoryPrefix = "airplay-"
     /// How long a request waits for a segment (a restart on a slow link takes a while) before the TV gets a 404.
@@ -115,12 +116,18 @@ final class AirPlayVideoStore: @unchecked Sendable {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    /// Where the player that loads the playlist next begins, written into it (whole film only).
+    func setStart(_ seconds: Double?) {
+        state.withLock { startPosition = seconds }
+    }
+
     // MARK: - Asked by the TV
 
     /// What to send for a file name of the playlist; nil for anything else, or a segment that never came.
     func answer(for name: String) -> Answer? {
         if name == Self.playlistName {
-            return .text(Data((plan?.playlist ?? state.withLock { window.playlist }).utf8), contentType: "application/vnd.apple.mpegurl")
+            let text = state.withLock { plan?.playlist(start: startPosition) ?? window.playlist }
+            return .text(Data(text.utf8), contentType: "application/vnd.apple.mpegurl")
         }
         if name == HLSPlaylist.headerName {
             return wait(until: { hasHeader }) ? .file(file(name), contentType: "video/mp4") : nil
