@@ -1,6 +1,51 @@
 # Plaid — project instructions
 
-Native tvOS (Apple TV) movie and series app written in SwiftUI (own TMDB catalog, optional stream extensions). Target: tvOS 18+, Swift 5 language mode, Xcode 27.
+Movie and series apps for a household (own TMDB catalog, optional stream extensions), one account across screens.
+The Apple apps are the reference; the TV web apps follow them.
+
+## Repository map — who works where
+
+| Folder | What | Owner | Stack |
+|---|---|---|---|
+| `Sources/`, `Mobile/`, `TopShelf/`, `Tests/`, `UITests/`, `project.yml` | Apple TV + iPhone/iPad apps | Owner | SwiftUI, libVLC |
+| `backend/` | API Worker `plaid-api` + D1 database `plaid-db`, account portal and admin pages | Owner (shared by every client) | TypeScript, Cloudflare Workers Free |
+| `site/` | Pages project `plaid-tv`: proxies to the Worker, serves `site/public/tv/` (the TV web app copy) | Owner | Cloudflare Pages |
+| `samsung/` | Samsung TV app (Tizen web app, ADR 0059) | Tizen contributor | HTML/JS, no build step |
+| `webos/` (to create) | LG TV app (webOS web app, ADR 0083). Do not write into `site/public/tv/` (Samsung's copy) | webOS contributor | HTML/JS |
+| `docs/adr/` | Every decision and why. Read the ADRs a change touches before changing it | Everyone | |
+| `docs/capabilities.md` | Current limits, one row per real situation | Everyone | |
+| `docs/superpowers/specs/2026-11-15-multi-platform-design.md` | Multi-platform brief: API contract risks, phase gates | Everyone | |
+
+## Rules for contributors (TV web apps)
+
+Read ADR 0083 first. In short:
+
+- Work on a branch and open a pull request. Only the owner pushes to `main`. Stay inside your folder; any change in
+  `backend/`, `site/`, `scripts/` or the Apple folders is its own PR, reviewed by the owner.
+- **You cannot deploy, migrate or read secrets.** There is one production (`plaidtv.com`, `app.plaidtv.com`,
+  `plaid-tv.pages.dev`) and no staging. Never run `wrangler deploy`, `wrangler pages deploy`, `wrangler secret`,
+  or `wrangler d1 execute --remote`. Test against a local Worker: `backend/.dev.vars` (git-ignored) with
+  `JWT_SECRET=dev`, `PASSWORD_PEPPER=dev` and your own free `TMDB_API_KEY`, then
+  `cd backend && npm install && npm run d1:init && npm run dev`. Tests need Node 23 or later. Or use production read-only
+  with a test account the owner gives you.
+- **The API is a contract with apps that cannot be force-updated.** Never rename, remove or change the shape of an
+  `/api/*` route or field; add new ones. Never redirect `/api`, `/demo` or `/tv` on any host (shipped apps POST
+  there). `backend/test/worker.test.ts` pins the routes the TV apps use; it must stay green (`cd backend && npm test`).
+- **Free-plan budget.** The Worker runs on Workers Free: 10 ms CPU per request (error 1102 beyond), 100,000
+  requests and 100,000 written D1 rows per day for all households together (ADR 0051, 0052, 0063). Before adding a
+  repeating request (`setInterval`, polling, refresh on focus), count it per screen-hour and write the number in the
+  PR. No heavy crypto in the Worker; batch D1 writes with `env.DB.batch`.
+- **Pairing.** New clients ask `POST /api/device/code` with `{"secure": true}` and poll with the returned
+  `pollSecret` as `secret` (ADR 0066). The current Samsung code still uses the older code-only flow: do not copy it.
+- **Secrets.** The TMDB key never ships in a page: TMDB goes through `GET /api/tmdb/<path>`, which allows only listed
+  paths (`backend/src/tmdb-proxy.ts`). A new path is a backend PR. Extension URLs embed private keys: never log them,
+  show only their host.
+- UI strings are **French**; code, comments, docs, commits and ADRs are **English**. A new decision gets an ADR
+  (next free number in `docs/adr/`).
+
+## Apple apps
+
+Native tvOS (Apple TV) app written in SwiftUI. Target: tvOS 18+, Swift 5 language mode, Xcode 27.
 
 ## Layout
 

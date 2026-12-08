@@ -151,6 +151,8 @@ Navigation is checked by a scripted-remote audit (`UITests/`, ADR 0032, 0068 and
 | Debug playback tools (debug builds): `PLAID_VLC_LOG=console` (or a file path) prints libVLC's log; `PLAID_DEBUG_PAUSE_TEST=1` pauses 4 s then resumes, `=2` taps pause during buffering, marking the audio route and latency; `PLAID_DEBUG_BACKGROUND_VIDEO_GRACE=5` turns the video track off after 5 s in the background instead of 3 minutes, and each return to the app is timed (`PICTURE back after`); on iPhone `PLAID_DEBUG_PLAY_URL` plays a link at launch (`documents:name.mp4` for a file copied with `devicectl device copy to`) | `xcrun devicectl device process launch --device <UDID> --console --environment-variables '{"PLAID_VLC_LOG":"console","PLAID_DEBUG_PAUSE_TEST":"1","PLAID_DEBUG_PLAY_URL":"documents:tone.mp4"}' com.h6245.plaid` |
 | Compile app and tests without a device | `xcodebuild -project Plaid.xcodeproj -scheme Plaid -destination "generic/platform=tvOS Simulator" build-for-testing` |
 
+Contributors to the Samsung (`samsung/`) and LG webOS (`webos/`) TV apps: read the contributor rules in [.claude/CLAUDE.md](.claude/CLAUDE.md) and [ADR 0083](docs/adr/0083-tv-web-apps-delegated-to-contributors.md) first (folder ownership, no deploys, additive API changes, free-plan request budget).
+
 Conventions (also in [.claude/CLAUDE.md](.claude/CLAUDE.md)):
 
 - UI strings are French; code, comments and docs are English.
