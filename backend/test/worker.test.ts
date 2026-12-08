@@ -1677,6 +1677,32 @@ test('cast: a phone hands a title to another screen of the account, which picks 
   assert.equal((await call(`/api/cast/status?id=${sent.data.id}`, { token: phone.token })).data.status, 'playing');
 });
 
+test('cast: the screen reports whether playback started or failed, and only it, once (ADR 0084)', async () => {
+  const phone = await register('outcome@example.com', 'secret123');
+  const tv = (await call('/api/auth/login', { body: { email: 'outcome@example.com', password: 'secret123', clientKind: 'tv', deviceName: 'Salon' } })).data;
+  const tvId = (await call('/api/devices', { token: tv.token })).data.devices.find((d: any) => d.isCurrent).id;
+  const status = async (id: string) => (await call(`/api/cast/status?id=${id}`, { token: phone.token })).data;
+  const report = (token: string, body: unknown) => call('/api/cast/result', { token, body });
+
+  const failed = (await call('/api/cast', { token: phone.token, body: { targetId: tvId, payload: { n: 1 } } })).data.id;
+  assert.equal((await report(tv.token, { id: failed, outcome: 'failed' })).data.ok, false); // not picked up yet
+  const picked = (await call('/api/pulse?cast=1', { token: tv.token })).data.request;
+  assert.equal(picked.id, failed);
+  assert.deepEqual(await status(failed), { status: 'playing', outcome: null, message: null }); // shipped phones still read `playing`
+  assert.equal((await report(tv.token, { id: failed, outcome: 'maybe' })).status, 400);
+  assert.equal((await report(phone.token, { id: failed, outcome: 'started' })).data.ok, false); // not the screen that took it
+  assert.equal((await report(tv.token, { id: failed, outcome: 'failed', message: 'Lien expiré' + 'x'.repeat(400) })).data.ok, true);
+  assert.equal((await report(tv.token, { id: failed, outcome: 'started' })).data.ok, false); // once
+  const after = await status(failed);
+  assert.equal(after.outcome, 'failed');
+  assert.ok(after.message.startsWith('Lien expiré') && after.message.length === 300);
+
+  const started = (await call('/api/cast', { token: phone.token, body: { targetId: tvId, payload: { n: 2 } } })).data.id;
+  await call('/api/cast/next', { token: tv.token });
+  assert.equal((await report(tv.token, { id: started, outcome: 'started', message: 'ignored' })).data.ok, true);
+  assert.deepEqual(await status(started), { status: 'playing', outcome: 'started', message: null });
+});
+
 test('cast: the newest request replaces a pending one, and a stale one is dropped', async () => {
   const phone = await register('stale@example.com', 'secret123');
   const tv = (await call('/api/auth/login', { body: { email: 'stale@example.com', password: 'secret123', clientKind: 'tv', deviceName: 'Salon' } })).data;

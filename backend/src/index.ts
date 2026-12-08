@@ -42,7 +42,7 @@ import { recordEvent, APP_EVENTS, appEventsAllowed } from './metrics.ts';
 import { submitReport } from './reports.ts';
 import { proxyTmdb } from './tmdb-proxy.ts';
 import { relayEpisodes } from './episode-numbering.ts';
-import { sendCast, nextCast, castStatus, pulse } from './cast.ts';
+import { sendCast, nextCast, castStatus, castResult, pulse } from './cast.ts';
 import { handleStripeApi, cancelStripeSubscription, stripeBillingState } from './stripe.ts';
 import type { Env, PlaidPlan, PlanLimits, SessionKind } from './shared.ts';
 
@@ -1132,6 +1132,7 @@ export default {
       if (url.pathname === '/api/cast' && request.method === 'POST') return sendCast(env, request, session.accountId, session.sessionId ?? undefined);
       if (url.pathname === '/api/cast/next' && request.method === 'GET') return nextCast(env, session.accountId, session.sessionId ?? undefined);
       if (url.pathname === '/api/cast/status' && request.method === 'GET') return castStatus(env, session.accountId, url.searchParams.get('id'));
+      if (url.pathname === '/api/cast/result' && request.method === 'POST') return castResult(env, request, session.accountId, session.sessionId ?? undefined);
       return json({ error: 'Route introuvable' }, 404);
     }
 

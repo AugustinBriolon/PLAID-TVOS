@@ -188,7 +188,9 @@ CREATE TABLE IF NOT EXISTS cast_requests (
     target_session_id TEXT NOT NULL,
     payload TEXT NOT NULL, -- JSON: title, episode, source, position, tracks; may hold an extension's stream URL
     created_at_ms INTEGER NOT NULL,
-    delivered_at_ms INTEGER
+    delivered_at_ms INTEGER,
+    outcome TEXT, -- 'started' | 'failed' reported by the receiving screen (ADR 0084)
+    outcome_message TEXT
 );
 CREATE INDEX IF NOT EXISTS cast_requests_by_target ON cast_requests (target_session_id, delivered_at_ms, created_at_ms);
 

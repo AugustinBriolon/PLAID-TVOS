@@ -94,11 +94,31 @@ function fingerprint(text: string): string {
   return (hash >>> 0).toString(16);
 }
 
-/** GET /api/cast/status?id=: whether the screen picked the request up, so the phone can say so. */
+/**
+ * GET /api/cast/status?id=: whether the screen picked the request up, so the phone can say so. `status` keeps its
+ * meaning for shipped phones (`playing` = picked up); `outcome` (ADR 0084) says whether playback really started.
+ */
 export async function castStatus(env: Env, accountId: string, id: string | null, now = Date.now()): Promise<Response> {
-  const row: any = await env.DB.prepare('SELECT created_at_ms, delivered_at_ms FROM cast_requests WHERE id = ? AND account_id = ?')
-    .bind(id ?? '', accountId).first();
+  const row: any = await env.DB.prepare(
+    'SELECT created_at_ms, delivered_at_ms, outcome, outcome_message FROM cast_requests WHERE id = ? AND account_id = ?'
+  ).bind(id ?? '', accountId).first();
   if (!row) return json({ status: 'unknown' });
-  if (row.delivered_at_ms) return json({ status: 'playing' });
+  if (row.delivered_at_ms) return json({ status: 'playing', outcome: row.outcome ?? null, message: row.outcome_message ?? null });
   return json({ status: now - row.created_at_ms > CAST_LIFETIME_MS ? 'expired' : 'waiting' });
+}
+
+const MAX_OUTCOME_MESSAGE = 300;
+
+/** POST /api/cast/result { id, outcome: 'started' | 'failed', message? } (ADR 0084): only the screen that took it, once. */
+export async function castResult(env: Env, request: Request, accountId: string, sessionId: string | undefined): Promise<Response> {
+  const body = (await request.json().catch(() => ({}))) as any;
+  const id = typeof body?.id === 'string' ? body.id : '';
+  const outcome = body?.outcome;
+  if (!id || (outcome !== 'started' && outcome !== 'failed')) return json({ error: 'Résultat invalide.' }, 400);
+  const message = outcome === 'failed' && typeof body?.message === 'string' ? body.message.slice(0, MAX_OUTCOME_MESSAGE) : null;
+  const saved = await env.DB.prepare(
+    `UPDATE cast_requests SET outcome = ?, outcome_message = ?
+     WHERE id = ? AND account_id = ? AND target_session_id = ? AND delivered_at_ms IS NOT NULL AND outcome IS NULL`
+  ).bind(outcome, message, id, accountId, sessionId ?? '').run();
+  return json({ ok: saved.meta.changes > 0 });
 }
