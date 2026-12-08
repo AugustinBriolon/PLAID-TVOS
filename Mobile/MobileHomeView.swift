@@ -307,6 +307,7 @@ struct MobilePoster: View {
         RemoteImage(url: item.posterURL, maxPixel: Theme.Card.posterPixel)
             .frame(width: size.width, height: size.height)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
+            .seenPosterFade(item, badgeSize: 18)
             .accessibilityLabel(item.name)
     }
 }

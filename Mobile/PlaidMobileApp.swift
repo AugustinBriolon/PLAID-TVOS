@@ -59,6 +59,9 @@ struct PlaidMobileApp: App {
                 .environment(syncEngine)
                 .environment(entitlements)
                 .environment(downloads)
+                .environment(\.posterIsSeen) { [library] item in
+                    AppPreferences.shared.dimSeenTitles && library.isSeen(anyOf: [item.id])
+                }
                 .preferredColorScheme(.dark)
                 // Controls are monochrome, as the HIG advises over rich artwork; red stays a fill (ADR 0034).
                 .tint(Theme.Palette.textPrimary)

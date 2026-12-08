@@ -93,6 +93,7 @@ targets:
       - path: Sources/Design/Components/FeedbackButtons.swift
       - path: Sources/Design/Components/SubtitlePreview.swift
       - path: Sources/Design/Components/ProfileAvatarView.swift
+      - path: Sources/Design/Components/WatchedBadge.swift
       - path: Sources/Features
         includes:
           - "**/*ViewModel.swift"

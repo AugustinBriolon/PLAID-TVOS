@@ -232,6 +232,7 @@ struct MobilePosterGrid: View {
                     RemoteImage(url: item.posterURL, maxPixel: Theme.Card.posterPixel)
                         .aspectRatio(2 / 3, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.badge))
+                        .seenPosterFade(item, badgeSize: 18)
                         .accessibilityLabel(item.name)
                 }
             }

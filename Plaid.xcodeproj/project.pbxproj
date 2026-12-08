@@ -323,6 +323,7 @@
 		BD0CCA4A65A3958CD6C32A4F /* MobilePlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C18DA324508A3F54151A2257 /* MobilePlayerView.swift */; };
 		BD7E7C92B2D4CD46B896F9B1 /* Cast.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0D28E47044F1755649FF25 /* Cast.swift */; };
 		BE36933BA40ACA10CAF483BE /* PeopleSearchViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B6E7E809B7B9231E03E0F76 /* PeopleSearchViewModel.swift */; };
+		BEBAA291277BA3E57DA9CA6E /* WatchedBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 921AC1C07441A306F93D45E3 /* WatchedBadge.swift */; };
 		BEC4FCD9FE385D4A58FD7DC5 /* ExtensionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7417482061760267AAC6AC37 /* ExtensionStore.swift */; };
 		BF921F820440E816E02B2543 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 717CC54233E51FF140BA4365 /* SearchView.swift */; };
 		C172C22A5AF7D8DF97276D6A /* AddonSubtitle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46ACE112528789DF1895636A /* AddonSubtitle.swift */; };
@@ -1839,6 +1840,7 @@
 				9D1EEDEAB692ABC1D3A8A093 /* TransitionGuard.swift in Sources */,
 				0AC2B52219270CE5B1ED4028 /* UpNext.swift in Sources */,
 				072F88EB507E308BECC3BFB8 /* VLCPlayerEngine.swift in Sources */,
+				BEBAA291277BA3E57DA9CA6E /* WatchedBadge.swift in Sources */,
 				8501F6F813FFCD19339B60EB /* ZipArchive.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

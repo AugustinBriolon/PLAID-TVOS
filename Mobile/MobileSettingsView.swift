@@ -241,6 +241,12 @@ private struct MobileMetadataSettings: View {
             } footer: {
                 Text("Floute l’image des épisodes pas encore commencés : elle dévoile souvent l’intrigue.")
             }
+            Section {
+                Toggle("Griser les titres vus", isOn: $preferences.dimSeenTitles)
+                    .tint(Theme.Palette.match)
+            } footer: {
+                Text("Les affiches des films et séries déjà vus s’effacent pour laisser ressortir le reste.")
+            }
         }
     }
 }

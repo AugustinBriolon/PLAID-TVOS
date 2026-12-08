@@ -3,11 +3,9 @@ import SwiftUI
 /// 2:3 poster. The title is only exposed to accessibility: posters carry their own title art.
 struct PosterCard: View {
     let item: MediaItem
-    @Environment(\.posterIsSeen) private var isSeen
     @Environment(\.isFocused) private var isFocused
 
     var body: some View {
-        let seen = isSeen(item)
         // Opaque surface under the poster (same as AwardedMediaCard): focus scale + zoom
         // transition otherwise rasterize a transparent edge and square the corners.
         ZStack {
@@ -20,18 +18,9 @@ struct PosterCard: View {
             RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
         }
-        // A seen title fades, with the check so it does not rely on brightness alone; the focused one is shown whole.
-        .opacity(seen && !isFocused ? Theme.Card.seenOpacity : 1)
-        .overlay(alignment: .topTrailing) { if seen { WatchedBadge() } }
+        .seenPosterFade(item, isFocused: isFocused)
         .accessibilityLabel(item.name)
-        .accessibilityValue(seen ? "Vu" : "")
     }
-}
-
-extension EnvironmentValues {
-    /// Whether a poster's title was already seen: set once at the root from the library and the viewer's setting, so
-    /// every row and grid follows it without each screen passing it down (ADR 0080).
-    @Entry var posterIsSeen: (MediaItem) -> Bool = { _ in false }
 }
 
 /// 16:9 backdrop with title, subtitle and optional progress — used for "Reprendre la lecture".

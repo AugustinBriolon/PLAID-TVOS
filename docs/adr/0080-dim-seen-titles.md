@@ -21,7 +21,8 @@ idea fits Plaid without copying its interface.
   the setting: every row and grid follows it without each screen passing it down, and `PosterCard` stays testable by
   setting the value.
 - Réglages › Métadonnées › « Griser les titres vus », on by default.
-- Not done: the iPhone, whose posters are a different component; revisit if wanted there.
+- On iPhone and iPad, `MobilePoster` and the poster grids use the same `seenPosterFade` modifier with a smaller
+  check; Réglages › « Griser les titres vus », on by default, under « Masquer les spoilers ».
 
 ## Consequences
 
