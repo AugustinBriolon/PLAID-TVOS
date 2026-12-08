@@ -76,4 +76,11 @@ struct SpoilerPreferenceTests {
         #expect(!preferences.hidesSpoiler(progress: progress(120, of: 1400)))
         #expect(!preferences.hidesSpoiler(progress: progress(1400, of: 1400)))
     }
+
+    @Test func seenTitlesAreDimmedUnlessTurnedOff() {
+        let defaults = UserDefaults(suiteName: "tests.dimSeen.\(UUID().uuidString)")!
+        #expect(AppPreferences(defaults: defaults).dimSeenTitles, "on by default")
+        AppPreferences(defaults: defaults).dimSeenTitles = false
+        #expect(!AppPreferences(defaults: defaults).dimSeenTitles, "the choice is kept")
+    }
 }

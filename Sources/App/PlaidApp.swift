@@ -53,6 +53,9 @@ struct PlaidApp: App {
                 .environment(auth)
                 .environment(syncEngine)
                 .environment(entitlements)
+                .environment(\.posterIsSeen) { [library] item in
+                    AppPreferences.shared.dimSeenTitles && library.isSeen(anyOf: [item.id])
+                }
                 .preferredColorScheme(.dark)
                 .task {
                     // Synchronisation silencieuse au lancement si un compte est connecté

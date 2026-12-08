@@ -62,6 +62,7 @@ public final class AppPreferences {
         static let useSystemCaptions = "app.preferences.useSystemCaptions"
         static let matchFrameRate = "app.preferences.matchFrameRate"
         static let hideSpoilers = "app.preferences.hideSpoilers"
+        static let dimSeenTitles = "app.preferences.dimSeenTitles"
         static let episodeAlerts = "app.preferences.episodeAlerts"
         static let editorialAlerts = "app.preferences.editorialAlerts"
         static let movieAlerts = "app.preferences.movieAlerts"
@@ -129,6 +130,11 @@ public final class AppPreferences {
         didSet { defaults.set(hideSpoilers, forKey: Keys.hideSpoilers) }
     }
 
+    /// Fades the posters of titles already seen in rows and grids (ADR 0080). On unless the viewer turns it off.
+    public var dimSeenTitles: Bool {
+        didSet { defaults.set(dimSeenTitles, forKey: Keys.dimSeenTitles) }
+    }
+
     /// « New episode » reminders on the iPhone (ADR 0075): off until the viewer turns them on and the system allows them.
     public var episodeAlerts: Bool {
         didSet { defaults.set(episodeAlerts, forKey: Keys.episodeAlerts) }
@@ -183,6 +189,7 @@ public final class AppPreferences {
         self.airPlayVideo = defaults.object(forKey: Keys.airPlayVideo) as? Bool ?? true
         self.useSystemCaptions = defaults.bool(forKey: Keys.useSystemCaptions)
         self.hideSpoilers = defaults.bool(forKey: Keys.hideSpoilers)
+        self.dimSeenTitles = defaults.object(forKey: Keys.dimSeenTitles) as? Bool ?? true
         self.episodeAlerts = defaults.bool(forKey: Keys.episodeAlerts)
         self.editorialAlerts = defaults.bool(forKey: Keys.editorialAlerts)
         self.movieAlerts = defaults.bool(forKey: Keys.movieAlerts)

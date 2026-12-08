@@ -137,6 +137,8 @@ enum Theme {
         /// A streaming platform's official icon, shown whole with its name below.
         static let platformIconSide: CGFloat = 150
         static let sagaSize = CGSize(width: 380, height: 214)
+        /// A title already seen fades back so the unseen ones stand out (ADR 0080).
+        static let seenOpacity: Double = 0.35
 
         /// Longest side, in pixels, a poster card is decoded at. Cards and the home prefetch share it:
         /// with two different values they miss each other's cache entry and every poster downloads twice.

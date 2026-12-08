@@ -180,6 +180,11 @@ struct SettingsView: View {
                     subtitle: "Floute l'image des épisodes pas encore commencés : elle dévoile souvent l'intrigue",
                     options: [false, true], isSelected: { $0 == preferences.hideSpoilers }, label: \.onOffTitle
                 ) { preferences.hideSpoilers = $0 }
+                optionMenuRow(
+                    title: "Griser les titres vus",
+                    subtitle: "Les affiches des films et séries déjà vus s'effacent dans les rangées pour laisser ressortir le reste",
+                    options: [false, true], isSelected: { $0 == preferences.dimSeenTitles }, label: \.onOffTitle
+                ) { preferences.dimSeenTitles = $0 }
             }
         case .playback:
             VStack(spacing: Theme.Spacing.s) {
