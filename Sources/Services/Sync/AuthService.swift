@@ -118,7 +118,7 @@ public final class AuthService {
         set { UserDefaults.standard.set(newValue, forKey: "plaid.apiBaseURL") }
     }
     /// Same origin as the support site: the Pages project proxies every request to the API worker (ADR 0027).
-    public let defaultBaseURL = "https://plaidtv.com"
+    public let defaultBaseURL = "https://app.plaidtv.com"
     /// Host shown to users (account portal, extensions).
     public var portalHost: String { URL(string: apiBaseURL)?.host ?? apiBaseURL }
 

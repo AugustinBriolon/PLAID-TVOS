@@ -7,7 +7,7 @@ marked Apple TV for the Apple TV version. The same changes are in TestFlight bui
 
 Before submitting:
 - Walk the demo account path (guideline 2.1): `PLAID_REVIEW_PASSWORD=… node scripts/check-review-account.mjs`. It now
-  checks against `https://plaidtv.com` (from the work Mac, whose proxy blocks that domain, add
+  checks against `https://app.plaidtv.com` (from the work Mac, whose proxy blocks that domain, add
   `PLAID_API=https://plaid-tv.pages.dev`).
 - In App Store Connect › App Information, set the Privacy Policy URL to `https://plaidtv.com/privacy/` on the new
   version (it can only change with a new version); support and marketing URLs to `https://plaidtv.com/support/` and
@@ -20,9 +20,9 @@ Before submitting:
 Why (App Review gate, guidelines of 2026-10-16): 2.1 asks for working URLs and a live back end; the address in the
 apps, the privacy policy and the account portal changed (ADR 0077). The old address still answers.
 
-> Plaid's website and account portal moved to https://plaidtv.com (privacy policy: https://plaidtv.com/privacy/,
-> support: https://plaidtv.com/support/). The apps now talk to that address; the previous address keeps working and
-> sends people to the new one, so nothing changes for the demo account.
+> Plaid's website moved to https://plaidtv.com (privacy policy: https://plaidtv.com/privacy/, support:
+> https://plaidtv.com/support/) and the account portal to https://app.plaidtv.com, which the apps now talk to. The
+> previous address keeps working and sends people to the new ones, so nothing changes for the demo account.
 
 ## App version and update suggestion (iPhone, iPad and Apple TV)
 

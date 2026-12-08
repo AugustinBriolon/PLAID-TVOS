@@ -1,7 +1,7 @@
 /* Plaid account, TMDB (through the Worker's relay, ADR 0059) and extension streams. */
 var Api = (function () {
-  // Hosted at plaidtv.com/tv the page shares the API's origin; the installed app has a file: origin.
-  var BASE = /^https?:/.test(location.protocol) ? '' : 'https://plaidtv.com';
+  // Hosted at /tv the page shares the API's origin; the installed app has a file: origin.
+  var BASE = /^https?:/.test(location.protocol) ? '' : 'https://app.plaidtv.com';
   var IMG = 'https://image.tmdb.org/t/p/';
   var LANG = 'fr-FR';
   var TOKEN_KEY = 'plaid.samsung.token';

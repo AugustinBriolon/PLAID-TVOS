@@ -5,6 +5,9 @@ Date: 2026-12-08
 ## Status
 
 Accepted. Extends [ADR 0027](0027-web-managed-extensions-and-public-domain.md) (public domain on the Pages project).
+Amended 2026-12-08: builds from iPhone 1.4 and Apple TV 1.5 call the API on `https://app.plaidtv.com`, so the apex can
+become the product page (ADR 0081). The Worker answers the API on every host, so earlier builds on `plaidtv.com` and on
+the old host keep working.
 
 ## Context
 

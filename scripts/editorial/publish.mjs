@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const SERVICE = 'plaid-editorial-signing';
-const API = process.env.PLAID_API || 'https://plaidtv.com';
+const API = process.env.PLAID_API || 'https://app.plaidtv.com';
 // The rules the apps enforce (EditorialFeed.swift) and the Worker checks (backend/src/editorial.ts): kept here so a
 // mistake shows before signing, not as a notice the apps silently drop.
 const LIMITS = { notices: 20, title: 60, body: 160, firstHour: 9, lastHour: 21 };
