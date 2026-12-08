@@ -52,7 +52,8 @@ Accepted. Completes [ADR 0036](0036-plans-limit-profiles-not-devices.md).
 
 ### Neutral
 
-- Lifetime buyers pay 149 € from now on; earlier buyers keep their purchase.
+- Lifetime buyers pay 149 € from now on; earlier buyers keep their purchase. (Since 2026-12-09: 149,99 € on the web
+  too, the App Store price.)
 
 ## References
 

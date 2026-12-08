@@ -92,7 +92,7 @@ Apple TV 1.4 (server rows: at the next Worker deploy); the published versions st
 | App Store text | Progress and list follow you from screen to screen with a Plaid account | Sync is Pro and Ultra only | Fixed in the draft (`docs/release/app-store-page.md`); the live listing changes with the next submission |
 | Plans | « Appareils illimités » (Ultra) | 50 per kind | Ceiling stated on the support page |
 | iPhone release notes | Offline downloads « pour les sources qui le permettent » | Only the demo extension is allowlisted | Support page says « extensions qui les autorisent »; past release notes left as they are |
-| Lifetime price | 99 € (ADR 0036), 149 € (portal), 149,99 € (App Store) | The ADR figure was out of date (now annotated); web and App Store prices differ by 0,99 € | Owner's call |
+| Lifetime price | 149,99 € on the web and the App Store | Web and App Store differed by 0,99 € (149 € and 149,99 €) | The owner chose 149,99 € everywhere (2026-12-09); the live Stripe price is replaced with `scripts/setup-stripe-live.sh` |
 | Support page, privacy policy | Apple TV only; no crash data, events, reports, cast links | iPhone exists; all of these are collected | Updated 2026-11-27 |
 
 ## 7. What is still open
@@ -118,7 +118,7 @@ Everything ranked in the first audit was handled the same day (ADR 0065 to 0067)
 7. **Not seen on a screen yet**: the offline messages and retry buttons (the simulator shares the Mac's network),
    the « X a été déconnecté » alert, the iPhone sign-out explanation, and anything on real hardware (Chromecast,
    AirPlay, Apple TV HD).
-8. **Web and App Store lifetime prices differ** (149 € and 149,99 €): the owner's call.
+8. **Lifetime price**: 149,99 € everywhere (owner, 2026-12-09). Earlier web buyers keep what they paid.
 
 ## How to replay a failure
 
