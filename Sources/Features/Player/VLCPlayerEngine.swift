@@ -291,8 +291,28 @@ final class VLCPlayerEngine: NSObject {
         beginDiagnostic(device: "Cast « \(renderer.name) »")
         CastDiagnostics.shared.note("cast to « \(renderer.name) » (\(renderer.type), video \(video)) at \(Int(resume)) s: \(url)")
         if video, duration > 0, beginCastStream(of: url, at: resume) { return }
-        castWithLibVLC(url, at: resume)
+        guard video, duration == 0 else { return castWithLibVLC(url, at: resume) }
+        // Picked while the film still opens: its length comes from libVLC within a few seconds, and without it the
+        // TV gets a live stream it cannot seek in (the simulator's 3rd generation, 2026-12-08).
+        player.setRendererItem(nil)
+        open(url, startAt: resume, options: currentOptions)
+        Task { [weak self] in
+            for _ in 0..<Self.lengthWaitSteps {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, self.castRenderer === renderer, self.remote == nil else { return }
+                if self.duration > 0 { break }
+            }
+            guard let self, self.castRenderer === renderer, self.remote == nil else { return }
+            let at = self.currentTime > 0 ? self.currentTime : resume
+            self.player.stop()
+            if self.duration > 0, self.beginCastStream(of: url, at: at) { return }
+            CastDiagnostics.shared.note("film length still unknown: libVLC casts, timeline shown as live")
+            self.castWithLibVLC(url, at: at)
+        }
     }
+
+    /// 250 ms steps waited for the film's length before casting: 8 s.
+    private static let lengthWaitSteps = 32
 
     /// False when the TV's address is unknown: the cast then goes through libVLC.
     /// - Parameter surround: nil sends the sound the device is known to decode (5.1 or stereo AAC).
@@ -551,8 +571,8 @@ final class VLCPlayerEngine: NSObject {
             let line = "\(remote is ChromecastPlayback ? "Cast stream" : "AirPlay video") \(remote.state) film time \(Int(remote.filmTime)) \(remote.summary)"
             CastDiagnostics.shared.note(line)
             if let cast = remote as? ChromecastPlayback, remote.state == .playing {
-                learnCastOutcome(played: true)
                 learnReceiver(of: cast)
+                learnCastOutcome(played: true)
             }
             if remote is AirPlayVideoPlayback, remote.state == .playing { learnAirPlayOutcome(played: true) }
             #if DEBUG
