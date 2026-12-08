@@ -401,7 +401,7 @@ const body = `
       <li><a href="${APP_ORIGIN}/">Espace compte</a></li><li><a href="/support/">Support</a></li><li><a href="/privacy/">Confidentialité</a></li>
     </ul>
     <p>Plaid, l’app films et séries pour iPhone, iPad et Apple TV. Sans lien avec Plaid Inc., société de services financiers.</p>
-    <p>Données films et séries fournies par TMDB. Ce produit utilise l’API TMDB sans être approuvé ni certifié par TMDB.
+    <p>Données films et séries fournies par TMDB. Ce produit utilise TMDB et les API de TMDB, sans être approuvé, certifié ni autrement validé par TMDB.
       Disponibilités sur les plateformes : JustWatch. Affiches et images : leurs ayants droit.</p>
   </div>
 </footer>

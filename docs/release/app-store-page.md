@@ -51,7 +51,7 @@ Abonnements Plaid Pro et Ultra (mensuels ou annuels, renouvellement automatique)
 Conditions d'utilisation : https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 Confidentialité : https://plaidtv.com/privacy/
 
-Données films et séries fournies par TMDB. Ce produit utilise l'API TMDB sans être approuvé ni certifié par TMDB. Disponibilités sur les plateformes : JustWatch.
+Données films et séries fournies par TMDB. Ce produit utilise TMDB et les API de TMDB, sans être approuvé, certifié ni autrement validé par TMDB. Disponibilités sur les plateformes : JustWatch.
 ```
 
 ## Description, Apple TV
