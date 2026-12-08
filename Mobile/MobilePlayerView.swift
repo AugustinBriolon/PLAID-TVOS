@@ -106,6 +106,7 @@ struct MobilePlayerView: View {
             externalDisplay.video = controller.engine.videoView
             if nowPlaying == nil { nowPlaying = NowPlaying(controller: controller) }
             controller.load(session)
+            externalDisplay.refreshSoundRoute()
             sendPicture(to: externalDisplay.soundName)
             interact()
         }

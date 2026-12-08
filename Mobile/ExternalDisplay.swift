@@ -34,6 +34,12 @@ final class ExternalDisplay {
         }
     }
 
+    /// Reads the sound route again: an AirPlay route chosen before the film opened sends no change notification, so
+    /// the name kept since launch could stay empty and the picture never followed the sound.
+    func refreshSoundRoute() {
+        soundName = Self.airPlayRouteName()
+    }
+
     private static func airPlayRouteName() -> String? {
         airPlayRoute()?.name
     }
