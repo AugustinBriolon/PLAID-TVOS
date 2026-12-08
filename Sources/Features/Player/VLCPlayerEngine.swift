@@ -359,6 +359,10 @@ final class VLCPlayerEngine: NSObject {
             lastRemoteState = nil
             if beginCastStream(of: url, at: resume, surround: false) { return }
         }
+        // Stereo stopped the same way: the sound was not the cause; the report must say so, not hide it.
+        if cast.stoppedRightAfterStart, !cast.surroundSound {
+            CastDiagnostics.shared.note("\(reason) with stereo sound too: not the sound (timestamps or picture)")
+        }
         guard !cast.hasPlayed || cast.stoppedRightAfterStart else {
             endRemoteVideo(reason)
             castRenderer = nil
