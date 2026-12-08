@@ -1,1 +1,1 @@
-{"version": 1, "include": ["/*"], "exclude": ["/robots.txt", "/sitemap.xml", "/llms.txt", "/img/*", "/tv", "/tv/*"]}
+{"version": 1, "include": ["/*"], "exclude": ["/robots.txt", "/sitemap.xml", "/llms.txt", "/img/*", "/tv", "/tv/*", "/titan", "/titan/*"]}
