@@ -24,7 +24,7 @@ Accepted.
   dropped after 2 minutes so a TV opened later never starts a film by surprise, handed over once.
 - The Apple TV app asks `GET /api/cast/next` every 5 seconds while it is open (tvOS apps do not run in the
   background), then plays that source 5 seconds before the phone's position, with its tracks. The phone follows
-  `GET /api/cast/status` for up to 2 minutes and closes its player once the TV has picked the request up.
+  `GET /api/cast/status` for up to 2 minutes and closes its player once the TV has picked the request up (since ADR 0084: once the TV says playback started).
 - Amended the same day: « can receive » is `sessions.cast_seen_at_ms` (migration 0012), written by
   `/api/cast/next` at most every 20 seconds. `last_seen_at_ms` said nothing about it: the first test sent the film
   to an Apple TV whose older Plaid never asks. A screen asked less than 45 seconds ago is « open » and starts

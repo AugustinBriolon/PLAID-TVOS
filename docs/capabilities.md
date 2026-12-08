@@ -99,8 +99,9 @@ Apple TV 1.4 (server rows: at the next Worker deploy); the published versions st
 
 Everything ranked in the first audit was handled the same day (ADR 0065 to 0067) except:
 
-1. **« Lire sur… » picked up, then the Apple TV fails to play.** The phone has closed its player and is not told.
-   Needs the TV to report back through the server.
+1. **« Lire sur… » picked up, then the Apple TV fails to play.** Handled by ADR 0084 once the Worker, Apple TV 1.6 and
+   iPhone 1.5 are out: the TV reports the outcome and the phone keeps playing with the reason. With an older Apple TV
+   build the phone still closes 45 s after the pick-up without knowing.
 2. **A client can declare itself a browser at sign-in** and escape the plan's device limit. Needs attestation
    (ADR 0058, postponed for its CPU cost).
 3. **The attempt gates are per isolate.** A real rate limit needs Workers Paid or a Durable Object.
