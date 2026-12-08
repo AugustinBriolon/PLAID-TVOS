@@ -131,7 +131,7 @@ Données collectées pour faire fonctionner et améliorer l’app
 • Mesures d’usage anonymes : première ouverture, première lecture, échec de chargement ou de lecture avec un code de cause, affichage des offres. Elles portent un identifiant tiré au hasard à l’installation, sans lien avec votre identité
 • Rapports de plantage (iPhone et iPad) : type d’appareil, version du système et de l’app, emplacement de l’erreur dans le code
 • Messages envoyés par « Signaler un problème » ou la page Support : votre texte, le type d’appareil, et votre e-mail si vous demandez une réponse
-• « Lire sur… » : la demande envoyée à un autre écran contient le lien de la source choisie ; elle est gardée le temps d’être remise
+• « Lire sur… » : la demande envoyée à un autre écran contient le lien de la source choisie ; elle est gardée le temps d’être remise. L’écran qui la reçoit indique ensuite si la lecture a démarré ou le message d’erreur affiché, pour que l’iPhone vous le dise ; gardé une heure au plus
 • Diagnostic du cast (iPhone et iPad, compte connecté) : après chaque envoi vers un Chromecast ou de l’image vers une TV AirPlay, ce qu’en ont dit le lecteur et la TV (nom de l’appareil et des autres appareils de diffusion trouvés sur votre réseau, formats du film, erreurs, moments où l’app passe en arrière-plan), avec les adresses des sources réduites à leur domaine ; gardé 30 jours. Un diagnostic qui n’a pas pu partir est gardé sur l’appareil 7 jours au plus et renvoyé au lancement suivant
 
 Services tiers
