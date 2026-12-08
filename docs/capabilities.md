@@ -105,7 +105,12 @@ Everything ranked in the first audit was handled the same day (ADR 0065 to 0067)
 2. **A client can declare itself a browser at sign-in** and escape the plan's device limit. Needs attestation
    (ADR 0058, postponed for its CPU cost).
 3. **The attempt gates are per isolate.** A real rate limit needs Workers Paid or a Durable Object.
-4. **« Catalogue indisponible » with answers but no titles**: cause unknown; read the `empty:` codes.
+4. **The home's catalogs all fail while the weekly trends load** (`fb:url:-1`, 38 homes on about 10 installs, iPhone
+   and Apple TV, 2026-11-27 to 12-08): viewers get the reduced trending home, not an error. Cause unknown: `-1` was
+   either the system's « unknown » or the app's own placeholder for a missing answer. From Apple TV 1.6 / iPhone 1.5
+   the code says which (`missing`), the host that failed (`:m` main, `:a` alternate) and the system's underlying
+   error (`:c-1005` CFNetwork, `:p` POSIX), then `:f<n>` failed catalogs; read them before fixing. The empty answers
+   (`empty:`, `fb:empty:r1:i20`) stopped on 2026-11-29 once lists were no longer shifted between rows.
 5. **A provider that serves a placeholder video instead of an error**: needs a real provider account to observe.
 6. **Same profile on two screens**: last writer wins on each device's clock; an open Apple TV pulls only at launch.
 7. **Not seen on a screen yet**: the offline messages and retry buttons (the simulator shares the Mac's network),
