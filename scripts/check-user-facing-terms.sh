@@ -10,11 +10,12 @@ names='stremio|vortx|\bloge\b|enloge|cinemeta'
 # Ecosystem vocabulary: never in user-facing sentences.
 copy='add-?ons?\b|debrid|torrent'
 # Internal identifiers that never reach the screen: storage keys, protocol fields.
-allow='forKey|Key|environment\[|account:|service:|"addons"|matches\(#'
+allow='forKey|Key|environment\[|account:|service:|"addons"|matches\(#|"/api/|json\["'
 
 hits=$(grep -rnE "\"[^\"]*\"" Sources TopShelf --include='*.swift' \
   | grep -iE "\"[^\"]*(${names}|${copy})[^\"]*\"" \
-  | grep -vE "$allow" || true)
+  | grep -vE "$allow" \
+  | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)  # doc comments quote examples, they never reach the screen
 if [[ -n "$hits" ]]; then
   echo "Banned terms in Swift string literals:" >&2
   echo "$hits" >&2
