@@ -22,14 +22,14 @@ const srcset = (kind: Screen, file: string, ext: string) =>
   SCREEN[kind].widths.map((w) => `${image(file, `${w}.${ext}`)} ${w}w`).join(', ');
 
 const DESCRIPTION =
-  'Plaid est une app films et séries pour Apple TV, iPhone et iPad : Top 10 du jour, où regarder chaque titre, ' +
+  'Plaid TV est une app films et séries pour Apple TV, iPhone et iPad : Top 10 du jour, où regarder chaque titre, ' +
   'sagas dans l’ordre, calendrier des sorties et un profil par membre du foyer.';
 
 const structuredData = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
-  name: 'Plaid : films et séries',
-  alternateName: 'Plaid',
+  name: 'Plaid TV',
+  alternateName: ['Plaid : films et séries', 'PlaidTV', 'Plaid'],
   url: `${PUBLIC_ORIGIN}/`,
   applicationCategory: 'EntertainmentApplication',
   operatingSystem: 'iOS, iPadOS, tvOS',
@@ -41,12 +41,14 @@ const structuredData = {
 };
 
 const faq: [string, string][] = [
-  ['Plaid est-il gratuit ?', 'Oui. Le téléchargement et la formule Gratuit ne coûtent rien : un profil, une Apple TV, et toute la découverte (Top 10, fiches, recherche, sagas, calendrier). Pro et Ultra ajoutent des profils, des écrans et la synchronisation.'],
-  ['Sur quels appareils fonctionne Plaid ?', 'Apple TV, iPhone et iPad, avec un même compte. Sur iPhone et iPad, la même app sert aux deux.'],
-  ['Plaid héberge-t-il des films ?', 'Non. Plaid n’héberge ni ne fournit aucun contenu vidéo. Chaque fiche indique les plateformes de streaming où le titre est disponible. Les extensions de lecture sont optionnelles et relient des sources auxquelles vous avez légalement accès.'],
+  ['Plaid TV est-il gratuit ?', 'Oui. Le téléchargement et la formule Gratuit ne coûtent rien : un profil, une Apple TV, et toute la découverte (Top 10, fiches, recherche, sagas, calendrier). Pro et Ultra ajoutent des profils, des écrans et la synchronisation.'],
+  ['Sur quels appareils fonctionne Plaid TV ?', 'Apple TV, iPhone et iPad, avec un même compte. Sur iPhone et iPad, la même app sert aux deux.'],
+  ['Plaid TV héberge-t-il des films ?', 'Non. Plaid TV n’héberge ni ne fournit aucun contenu vidéo. Chaque fiche indique les plateformes de streaming où le titre est disponible. Les extensions de lecture sont optionnelles et relient des sources auxquelles vous avez légalement accès.'],
+  ['Plaid TV remplace-t-il TV Time ?', 'Pour l’essentiel, oui : suivi de vos séries et films, prochains épisodes, calendrier des sorties et rappels le jour de la sortie, avec en plus une app Apple TV. Plaid TV n’importe pas l’export de TV Time et n’a pas de fil communautaire ni de réactions aux épisodes.'],
+  ['Plaid TV a-t-il un lien avec Plaid Inc. ?', 'Non. Plaid TV (plaidtv.com) est une app française de films et séries. Elle n’a aucun lien avec Plaid Inc., la société de services financiers, ni avec les autres logiciels nommés Plaid, dont un serveur multimédia open source.'],
   ['Comment relier mon Apple TV à mon compte ?', `L’Apple TV affiche un QR code : scannez-le avec votre téléphone, connectez-vous, c’est fait. Sans QR code, ouvrez ${APP_ORIGIN.replace('https://', '')}/pair et saisissez le code affiché.`],
   ['Puis-je importer mon historique Letterboxd ?', 'Oui, sur iPhone et iPad. Les films importés affinent « Pourrait vous plaire ».'],
-  ['Puis-je protéger le profil d’un enfant ?', 'Oui. Un profil peut porter un code à quatre chiffres, redemandé après 10 minutes hors de Plaid.'],
+  ['Puis-je protéger le profil d’un enfant ?', 'Oui. Un profil peut porter un code à quatre chiffres, redemandé après 10 minutes hors de Plaid TV.'],
   ['D’où viennent les informations sur les films ?', 'Films, séries, casting et dates de sortie : TMDB. Plateformes où regarder : JustWatch.'],
 ];
 
@@ -95,6 +97,7 @@ const styles = `
   .eyebrow { font-size: 14px; font-weight: 600; letter-spacing: 0.01em; color: var(--tertiary); }
   .muted { color: var(--secondary); }
   .muted strong { color: var(--text); font-weight: 600; }
+  .muted a { color: var(--text); text-underline-offset: 3px; }
 
   /* Navigation: a translucent layer the page scrolls under. */
   body > nav { position: sticky; top: 0; z-index: 10; background: rgba(20,20,20,.72); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
@@ -175,7 +178,7 @@ const styles = `
   table { width: 100%; border-collapse: collapse; font-size: 16px; }
   th, td { padding: 16px 12px; text-align: center; border-bottom: 1px solid var(--hairline); }
   th:first-child, td:first-child { text-align: left; padding-left: 0; color: var(--secondary); font-weight: 400; }
-  thead th { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; vertical-align: bottom; }
+  thead th { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; vertical-align: bottom; white-space: nowrap; }
   thead th small { display: block; width: max-content; margin: 0 auto 8px; padding: 3px 9px; border-radius: 999px; background: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: 0; }
   td.yes::before { content: "✓"; font-weight: 600; }
   td.no { color: var(--tertiary); }
@@ -240,8 +243,9 @@ const plansTable = `
 const body = `
 <nav aria-label="Principal">
   <div class="container">
-    <a class="brand" href="/">${brandMark}Plaid</a>
+    <a class="brand" href="/">${brandMark}Plaid TV</a>
     <div class="nav-links">
+      <a class="link" href="#tv-time">TV Time</a>
       <a class="link" href="#formules">Formules</a>
       <a class="link" href="#questions">Questions</a>
       <a class="link" href="${APP_ORIGIN}/">Espace compte</a>
@@ -253,17 +257,17 @@ const body = `
 <main>
   <header class="hero">
     <div class="container">
-      <p class="eyebrow">Plaid · films et séries</p>
+      <p class="eyebrow">Plaid TV · films et séries</p>
       <h1 class="display h-hero">Ce soir, on regarde quoi&nbsp;?</h1>
-      <p class="lede muted">Plaid est une app films et séries pour Apple TV, iPhone et iPad. Elle montre le
+      <p class="lede muted">Plaid TV est une app films et séries pour Apple TV, iPhone et iPad. Elle montre le
         Top 10 du jour, où regarder chaque titre et les prochaines sorties de vos séries, avec un profil par membre du foyer.</p>
       <div class="actions">
         <a class="button button-large" href="${APP_STORE_URL}">Télécharger sur l’App Store</a>
         <small>Gratuit · Apple TV, iPhone et iPad</small>
       </div>
       <div class="stage">
-        ${screen('tv', 'tv-accueil', 'Accueil de Plaid sur Apple TV : un film à la une et le Top 10 des films du jour', { eager: true, sizes: '(min-width: 1200px) 1120px, 92vw' })}
-        ${screen('phone', 'iphone-accueil', 'Accueil de Plaid sur iPhone avec le Top 10 des films du jour', { eager: true, sizes: '(min-width: 880px) 240px, 26vw' })}
+        ${screen('tv', 'tv-accueil', 'Accueil de Plaid TV sur Apple TV : un film à la une et le Top 10 des films du jour', { eager: true, sizes: '(min-width: 1200px) 1120px, 92vw' })}
+        ${screen('phone', 'iphone-accueil', 'Accueil de Plaid TV sur iPhone avec le Top 10 des films du jour', { eager: true, sizes: '(min-width: 880px) 240px, 26vw' })}
       </div>
     </div>
   </header>
@@ -286,8 +290,8 @@ const body = `
           streaming</strong> où le titre est disponible. Vos « J’aime » et vos titres déjà vus affinent « Pourrait vous plaire ».</p>
       </div>
       <div class="phones" data-reveal>
-        ${screen('phone', 'iphone-fiche', 'Fiche d’un film dans Plaid sur iPhone : note, durée, genres, bouton Lecture et résumé')}
-        ${screen('phone', 'iphone-accueil', 'Top 10 des films du jour et plateformes de streaming dans Plaid sur iPhone')}
+        ${screen('phone', 'iphone-fiche', 'Fiche d’un film dans Plaid TV sur iPhone : note, durée, genres, bouton Lecture et résumé')}
+        ${screen('phone', 'iphone-accueil', 'Top 10 des films du jour et plateformes de streaming dans Plaid TV sur iPhone')}
       </div>
     </div>
   </section>
@@ -300,7 +304,7 @@ const body = `
         <p class="muted">Ordre de sortie ou ordre de l’histoire, d’une touche de la télécommande. Les films et séries
           primés et les filmographies des acteurs se parcourent de la même façon.</p>
       </div>
-      <div data-reveal>${screen('tv', 'tv-saga', 'Page d’une saga dans Plaid sur Apple TV, films rangés dans l’ordre de sortie ou de l’histoire', { sizes: '(min-width: 1200px) 720px, (min-width: 880px) 58vw, 92vw' })}</div>
+      <div data-reveal>${screen('tv', 'tv-saga', 'Page d’une saga dans Plaid TV sur Apple TV, films rangés dans l’ordre de sortie ou de l’histoire', { sizes: '(min-width: 1200px) 720px, (min-width: 880px) 58vw, 92vw' })}</div>
     </div>
   </section>
 
@@ -313,8 +317,8 @@ const body = `
           de chaque série suivie. Le calendrier montre les dates de toute votre bibliothèque, films et épisodes, jusqu’à 120 titres.</p>
       </div>
       <div class="composite" data-reveal>
-        ${screen('tv', 'tv-calendrier', 'Calendrier des sorties de Plaid sur Apple TV : un mois en grille et le détail du jour', { sizes: '(min-width: 1200px) 720px, (min-width: 880px) 58vw, 92vw' })}
-        ${screen('phone', 'iphone-ma-liste', 'Ma liste dans Plaid sur iPhone avec les prochains épisodes des séries suivies', { sizes: '(min-width: 880px) 180px, 24vw' })}
+        ${screen('tv', 'tv-calendrier', 'Calendrier des sorties de Plaid TV sur Apple TV : un mois en grille et le détail du jour', { sizes: '(min-width: 1200px) 720px, (min-width: 880px) 58vw, 92vw' })}
+        ${screen('phone', 'iphone-ma-liste', 'Ma liste dans Plaid TV sur iPhone avec les prochains épisodes des séries suivies', { sizes: '(min-width: 880px) 180px, 24vw' })}
       </div>
     </div>
   </section>
@@ -328,8 +332,8 @@ const body = `
           sortie d’un film, réglable titre par titre. Rien d’autre, sauf si vous le demandez.</p>
       </div>
       <div class="phones single" data-reveal>
-        ${screen('phone', 'iphone-notifications', 'Réglages des notifications de Plaid sur iPhone, série par série', { sizes: '(min-width: 880px) 300px, 52vw' })}
-        <div class="banner" role="img" aria-label="Exemple de rappel Plaid : nouvel épisode des Simpson aujourd’hui">
+        ${screen('phone', 'iphone-notifications', 'Réglages des notifications de Plaid TV sur iPhone, série par série', { sizes: '(min-width: 880px) 300px, 52vw' })}
+        <div class="banner" role="img" aria-label="Exemple de rappel Plaid TV : nouvel épisode des Simpson aujourd’hui">
           ${brandMark}
           <div><p class="banner-head"><span>Plaid</span><span>9:00</span></p>
           <p class="banner-title">Les Simpson</p><p>Nouvel épisode aujourd’hui · S38E10</p></div>
@@ -344,6 +348,30 @@ const body = `
       <ul class="details-grid" data-reveal>
         ${details.map(([t, d]) => `<li><strong>${t}</strong><span>${d}</span></li>`).join('\n        ')}
       </ul>
+    </div>
+  </section>
+
+  <section class="split" id="tv-time">
+    <div class="container split-grid">
+      <header data-reveal>
+        <h2 class="display h-small">Vous utilisiez TV Time&nbsp;?</h2>
+        <p class="muted">TV Time a fermé le 15 juillet 2026 (<a href="https://techcrunch.com/2026/07/02/popular-tv-tracking-app-tv-time-is-shutting-down-as-company-focuses-on-ai">TechCrunch</a>).</p>
+      </header>
+      <div data-reveal>
+        <table>
+          <thead><tr><th scope="col"><span class="visually-hidden">Fonction</span></th><th scope="col">Plaid TV</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Suivre ses séries et ses films</th><td class="yes" aria-label="oui"></td></tr>
+            <tr><th scope="row">Prochains épisodes et calendrier des sorties</th><td class="yes" aria-label="oui"></td></tr>
+            <tr><th scope="row">Rappel le jour de la sortie (iPhone, iPad)</th><td class="yes" aria-label="oui"></td></tr>
+            <tr><th scope="row">Où regarder chaque titre</th><td class="yes" aria-label="oui"></td></tr>
+            <tr><th scope="row">App Apple TV et profils du foyer</th><td class="yes" aria-label="oui"></td></tr>
+            <tr><th scope="row">Import de l’export TV Time</th><td class="no">non</td></tr>
+            <tr><th scope="row">Réactions et communauté</th><td class="no">non</td></tr>
+          </tbody>
+        </table>
+        <p class="note">L’historique de films peut s’importer depuis Letterboxd, sur iPhone et iPad.</p>
+      </div>
     </div>
   </section>
 
@@ -366,7 +394,7 @@ const body = `
     <div class="container split-grid">
       <header data-reveal>
         <h2 class="display h-small">Questions fréquentes</h2>
-        <p class="muted">Ce qu’on nous demande avant d’installer Plaid.</p>
+        <p class="muted">Ce qu’on nous demande avant d’installer Plaid TV.</p>
       </header>
       <div data-reveal>
         ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('\n        ')}
@@ -390,7 +418,7 @@ const body = `
   <section class="final">
     <div class="container">
       <h2 class="display h-section" data-reveal>Votre prochaine soirée<br>commence ici.</h2>
-      <a class="button button-large" href="${APP_STORE_URL}" data-reveal>Télécharger Plaid</a>
+      <a class="button button-large" href="${APP_STORE_URL}" data-reveal>Télécharger Plaid TV</a>
     </div>
   </section>
 </main>
@@ -400,8 +428,8 @@ const body = `
     <ul class="footer-links">
       <li><a href="${APP_ORIGIN}/">Espace compte</a></li><li><a href="/support/">Support</a></li><li><a href="/privacy/">Confidentialité</a></li>
     </ul>
-    <p>Plaid, l’app films et séries pour iPhone, iPad et Apple TV. Sans lien avec Plaid Inc., société de services financiers.</p>
-    <p>Données films et séries fournies par TMDB. Ce produit utilise TMDB et les API de TMDB, sans être approuvé, certifié ni autrement validé par TMDB.
+    <p>Plaid TV, l’app films et séries pour iPhone, iPad et Apple TV. Sans lien avec Plaid Inc. (services financiers) ni avec les autres logiciels nommés Plaid.</p>
+    <p><img src="/img/v2/tmdb.svg" alt="TMDB" width="99" height="13" style="vertical-align:middle;margin-right:6px">Données films et séries fournies par TMDB. Ce produit utilise TMDB et les API de TMDB, sans être approuvé, certifié ni autrement validé par TMDB.
       Disponibilités sur les plateformes : JustWatch. Affiches et images : leurs ayants droit.</p>
   </div>
 </footer>
@@ -428,12 +456,12 @@ export const landingPage = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#141414">
 <meta name="color-scheme" content="dark">
-<title>Plaid : films et séries pour Apple TV, iPhone et iPad</title>
+<title>Plaid TV : films et séries pour Apple TV, iPhone et iPad</title>
 <meta name="description" content="${DESCRIPTION}">
 <link rel="canonical" href="${PUBLIC_ORIGIN}/">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Plaid">
-<meta property="og:title" content="Plaid : films et séries pour Apple TV, iPhone et iPad">
+<meta property="og:site_name" content="Plaid TV">
+<meta property="og:title" content="Plaid TV : films et séries pour Apple TV, iPhone et iPad">
 <meta property="og:description" content="${DESCRIPTION}">
 <meta property="og:url" content="${PUBLIC_ORIGIN}/">
 <meta property="og:image" content="${PUBLIC_ORIGIN}${image('tv-accueil', '1280.jpg')}">

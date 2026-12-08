@@ -742,13 +742,16 @@ test('plaidtv.com/ is the product page; the portal and the admin answer on app.p
   assert.match(landing.headers.get('Cache-Control') || '', /public/);
   const html = await landing.text();
   assert.match(html, /<h1 class="display h-hero">Ce soir, on regarde quoi/);
-  assert.match(html, /<title>Plaid : films et séries pour Apple TV, iPhone et iPad<\/title>/);
-  assert.match(html, /<meta name="description" content="Plaid est une app films et séries/);
+  assert.match(html, /<title>Plaid TV : films et séries pour Apple TV, iPhone et iPad<\/title>/);
+  assert.match(html, /<meta name="description" content="Plaid TV est une app films et séries/);
+  assert.match(html, /id="tv-time"/, 'answers the TV Time replacement question');
+  assert.match(html, /Sans lien avec Plaid Inc\./, 'tells the homonyms apart');
   assert.match(html, /href="https:\/\/apps\.apple\.com\/app\/id6834354595"/);
   assert.doesNotMatch(html, /noindex/);
   assert.doesNotMatch(html, /stremio|vortx|\bloge\b|add-?ons?\b|debrid|torrent/i);
   const jsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1]);
   assert.equal(jsonLd['@type'], 'SoftwareApplication');
+  assert.equal(jsonLd.name, 'Plaid TV');
 
   for (const path of ['/pair?code=PLAID-1234', '/admin']) {
     const moved = await worker.fetch(new Request(`https://plaidtv.com${path}`), env);
