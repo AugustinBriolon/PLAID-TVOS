@@ -11,6 +11,7 @@ The Apple apps are the reference; the TV web apps follow them.
 | `backend/` | API Worker `plaid-api` + D1 database `plaid-db`, account portal and admin pages | Owner (shared by every client) | TypeScript, Cloudflare Workers Free |
 | `site/` | Pages project `plaid-tv`: proxies to the Worker, serves `site/public/tv/` (the TV web app copy) | Owner | Cloudflare Pages |
 | `samsung/` | Samsung TV app (Tizen web app, ADR 0059) | Tizen contributor | HTML/JS, no build step |
+| `titanos/` | Titan OS TV app (Philips, JVC, Sharp), hosted web app (ADR 0085). Do not write into `site/public/tv/` | Owner | HTML/JS, no build step |
 | `webos/` (to create) | LG TV app (webOS web app, ADR 0083). Do not write into `site/public/tv/` (Samsung's copy) | webOS contributor | HTML/JS |
 | `docs/adr/` | Every decision and why. Read the ADRs a change touches before changing it | Everyone | |
 | `docs/capabilities.md` | Current limits, one row per real situation | Everyone | |
