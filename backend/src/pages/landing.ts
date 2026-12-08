@@ -231,7 +231,7 @@ const styles = `
 
 const plansTable = `
   <table>
-    <thead><tr><th scope="col"><span class="visually-hidden">Inclus</span></th><th scope="col">Gratuit</th><th scope="col">Pro</th><th scope="col"><small>Famille</small>Ultra</th></tr></thead>
+    <thead><tr><th scope="col"><span class="visually-hidden">Inclus</span></th><th scope="col">Gratuit</th><th scope="col">Pro</th><th scope="col"><small>Famille</small> Ultra</th></tr></thead>
     <tbody>
       <tr><th scope="row">Profils</th><td>1</td><td>3</td><td>6</td></tr>
       <tr><th scope="row">Appareils Apple</th><td>1</td><td>3</td><td>Sans limite pour un foyer</td></tr>
