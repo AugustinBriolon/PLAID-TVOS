@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plaid</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <main id="app" aria-live="polite"></main>
+  <div id="player" hidden>
+    <video id="video" playsinline></video>
+    <div id="player-ui">
+      <div id="player-title"></div>
+      <div id="player-bar"><div id="player-fill"></div></div>
+      <div id="player-times"><span id="player-now">0:00</span><span id="player-total">0:00</span></div>
+      <div id="player-help">OK : pause · ◀ ▶ : -10 s / +30 s · Retour : quitter la lecture</div>
+    </div>
+    <div id="player-state"></div>
+  </div>
+  <div id="exit" hidden>
+    <div class="exit-box">
+      <h1>Voulez-vous quitter Plaid ?</h1>
+      <div class="actions">
+        <button class="btn primary" id="exit-yes">Quitter</button>
+        <button class="btn" id="exit-no">Annuler</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" hidden></div>
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
