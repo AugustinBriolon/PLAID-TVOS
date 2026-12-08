@@ -26,6 +26,8 @@ final class VLCPlayerEngine: NSObject {
     private(set) var duration: Double = 0
     private(set) var audioTracks: [MediaTrack] = []
     private(set) var subtitleTracks: [MediaTrack] = []
+    /// The extension's subtitle file added to this film, if any: a TV gets it when its track is the one shown.
+    @ObservationIgnored private var addedSubtitle: URL?
     private(set) var selectedAudioID: Int32 = -1
     private(set) var selectedSubtitleID: Int32 = -1
     /// Frames per second of the video track, once libVLC knows it.
@@ -479,12 +481,18 @@ final class VLCPlayerEngine: NSObject {
         let wasPaused = phase == .paused
         player.stop()
         let playback = AirPlayVideoPlayback(source: url)
+        playback.subtitle = airPlaySubtitle
         playback.onChange = { [weak self] in self?.remoteChanged() }
         remote = playback
         isOnAirPlayVideo = true
         phase = .opening
         if wasPaused { playback.pause() }
         playback.start(at: currentTime, audioTrack: remoteAudioTrack)
+    }
+
+    /// The subtitles shown in the player, for the TV: none when they are off.
+    private var airPlaySubtitle: AirPlaySubtitleChoice? {
+        selectedSubtitleID >= 0 ? AirPlaySubtitleChoice(track: selectedSubtitleID, file: addedSubtitle) : nil
     }
 
     /// The chosen sound track, unless the phone cannot convert it for a TV (TrueHD): then another one.
@@ -652,6 +660,7 @@ final class VLCPlayerEngine: NSObject {
         playedSeconds = 0
         lastTimeSample = nil
         audioTracks = []
+        addedSubtitle = nil
         subtitleTracks = []
         chapters = []
         subtitleDelay = 0
@@ -777,6 +786,14 @@ final class VLCPlayerEngine: NSObject {
         #if DEBUG
         Self.debugMark("SUBTITLE TRACK \(id)")
         #endif
+        #if os(iOS)
+        // On an AirPlay TV the stream carries the one chosen subtitle track: another one means sending it again from here.
+        if let airPlay = remote as? AirPlayVideoPlayback {
+            selectedSubtitleID = id
+            airPlay.subtitle = airPlaySubtitle
+            return airPlay.start(at: currentTime, audioTrack: remoteAudioTrack)
+        }
+        #endif
         player.currentVideoSubTitleIndex = id
         selectedSubtitleID = id
         // Turning subtitles off needs no resync.
@@ -785,6 +802,7 @@ final class VLCPlayerEngine: NSObject {
 
     /// An extension's subtitle file, added as one more track and shown at once.
     func addSubtitle(_ url: URL) {
+        addedSubtitle = url
         player.addPlaybackSlave(url, type: .subtitle, enforce: true)
     }
 

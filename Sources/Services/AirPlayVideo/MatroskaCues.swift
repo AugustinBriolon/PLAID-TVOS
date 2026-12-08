@@ -15,6 +15,8 @@ public struct MatroskaHead: Equatable, Sendable {
     public var frameDuration: Double?
     /// File offsets of the top-level elements the seek table lists, by element id.
     public var positions: [UInt32: Int] = [:]
+    /// The subtitle tracks, in the file's order (`MatroskaSubtitles`).
+    public var subtitleTracks: [MatroskaSubtitleTrack] = []
 }
 
 public enum Matroska {
@@ -23,7 +25,7 @@ public enum Matroska {
     public static let cues: UInt32 = 0x1C53_BB6B
     private static let segment: UInt32 = 0x1853_8067
     private static let seekHead: UInt32 = 0x114D_9B74
-    private static let cluster: UInt32 = 0x1F43_B675
+    static let cluster: UInt32 = 0x1F43_B675
 
     /// Reads the start of a file: the seek table, and the film's info and tracks when they sit before the pictures.
     /// Nil when it is not a Matroska file.
@@ -97,15 +99,22 @@ public enum Matroska {
     }
 
     private static func readTracks(_ bytes: [UInt8], _ range: Range<Int>, into head: inout MatroskaHead) {
-        for entry in EBML.children(of: bytes, in: range) where entry.id == 0xAE {
+        head.subtitleTracks = []
+        var hasVideo = false
+        for (index, entry) in EBML.children(of: bytes, in: range).filter({ $0.id == 0xAE }).enumerated() {
             let fields = EBML.children(of: bytes, in: entry.payload)
-            guard let type = fields.first(where: { $0.id == 0x83 }), EBML.unsigned(bytes, type.payload) == 1,
-                  let number = fields.first(where: { $0.id == 0xD7 }) else { continue }
-            head.videoTrack = EBML.unsigned(bytes, number.payload)
-            if let duration = fields.first(where: { $0.id == 0x23_E383 }) {
-                head.frameDuration = Double(EBML.unsigned(bytes, duration.payload)) / 1_000_000_000
+            guard let type = fields.first(where: { $0.id == 0x83 }), let number = fields.first(where: { $0.id == 0xD7 }) else { continue }
+            switch EBML.unsigned(bytes, type.payload) {
+            case 1 where !hasVideo:
+                hasVideo = true
+                head.videoTrack = EBML.unsigned(bytes, number.payload)
+                if let duration = fields.first(where: { $0.id == 0x23_E383 }) {
+                    head.frameDuration = Double(EBML.unsigned(bytes, duration.payload)) / 1_000_000_000
+                }
+            case 0x11:
+                head.subtitleTracks.append(subtitleTrack(bytes, fields, number: EBML.unsigned(bytes, number.payload), index: index))
+            default: break
             }
-            return
         }
     }
 }

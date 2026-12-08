@@ -1,10 +1,21 @@
 import Foundation
 
+/// What the index of a Matroska film says: how to cut it for a TV, and where its subtitle lines are.
+struct MatroskaIndex: Sendable {
+    let plan: HLSPlan
+    let head: MatroskaHead
+    /// The file's Cues element, kept to look a subtitle track's lines up when one is chosen.
+    let cues: Data
+    let duration: Double
+}
+
 /// Fetches the few parts of a Matroska file that say where its keyframes are (`Matroska`), without downloading the
 /// film: its start, then its Cues, usually at the end.
 enum MatroskaIndexLoader {
-    /// The film's plan, or nil when the file is not Matroska, lists no keyframes, or cannot be read in parts.
-    static func plan(for source: URL) async -> HLSPlan? {
+    static func plan(for source: URL) async -> HLSPlan? { await index(for: source)?.plan }
+
+    /// The film's index, or nil when the file is not Matroska, lists no keyframes, or cannot be read in parts.
+    static func index(for source: URL) async -> MatroskaIndex? {
         do {
             guard var head = Matroska.head(try await bytes(of: source, from: 0, count: 512_000)) else { return nil }
             for id in [Matroska.info, Matroska.tracks] where head.duration == nil || head.videoTrack == nil {
@@ -15,13 +26,16 @@ enum MatroskaIndexLoader {
                   let length = Matroska.elementLength(try await bytes(of: source, from: position, count: 16)),
                   length < 64_000_000 else { return nil }
             let cues = try await bytes(of: source, from: position, count: length)
-            return HLSPlan(keyframes: Matroska.keyframes(cues: cues, head: head), duration: duration, frameDuration: head.frameDuration)
+            guard let plan = HLSPlan(keyframes: Matroska.keyframes(cues: cues, head: head), duration: duration,
+                                     frameDuration: head.frameDuration) else { return nil }
+            return MatroskaIndex(plan: plan, head: head, cues: cues, duration: duration)
         } catch {
             return nil
         }
     }
 
-    private static func bytes(of source: URL, from offset: Int, count: Int) async throws -> Data {
+    /// `count` bytes of the file from `offset`, read on their own (a ranged request for a film on a server).
+    static func bytes(of source: URL, from offset: Int, count: Int) async throws -> Data {
         if source.isFileURL {
             let file = try FileHandle(forReadingFrom: source)
             defer { try? file.close() }

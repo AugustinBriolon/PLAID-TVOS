@@ -26,19 +26,31 @@ final class AirPlayVideoSession {
     /// - Parameter plan: the film cut ahead on its keyframes, when the file lists them.
     /// - Parameter audioChannels: 6 (5.1 AAC) or 2, for a device that decodes stereo AAC only.
     /// - Parameter onUserAgent: each new user agent asking the stream: the TV's player says what it is.
+    /// - Parameter subtitles: one subtitle track announced with the film; only a planned film carries it, since its
+    ///   lines are on the film's clock.
     static func start(source: URL, at seconds: Double, audioTrack: Int32? = nil, audioChannels: Int = 6, plan: HLSPlan? = nil,
+                      subtitles: AirPlaySubtitles? = nil,
                       onUserAgent: (@Sendable (String) -> Void)? = nil) async throws -> AirPlayVideoSession {
         let store = try AirPlayVideoStore(plan: plan)
         let root = "/\(UUID().uuidString)/"
-        let server = try LocalMediaServer(root: root) { [store] name in store.answer(for: name) }
+        let subtitles = plan == nil ? nil : subtitles
+        let server = try LocalMediaServer(root: root) { [store] name in
+            subtitles?.answer(for: name, videoPlaylist: AirPlayVideoStore.playlistName) ?? store.answer(for: name)
+        }
         server.onUserAgent = onUserAgent
         let port = try await server.start()
         // The TV can never reach the phone's own loopback: without a Wi-Fi address, say so instead of sending it.
-        guard let host = Self.wifiAddress() else {
+        var wifi = Self.wifiAddress()
+        #if DEBUG
+        // `PLAID_DEBUG_AIRPLAY_VIDEO_HOST=127.0.0.1`: a simulator's own player, which the Mac's firewall keeps off the
+        // Wi-Fi address.
+        if let host = ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_HOST"] { wifi = host }
+        #endif
+        guard let host = wifi else {
             server.stop()
             throw NoWiFiAddress()
         }
-        let address = "http://\(host):\(port)\(root)\(AirPlayVideoStore.playlistName)"
+        let address = "http://\(host):\(port)\(root)\(subtitles == nil ? AirPlayVideoStore.playlistName : HLSSubtitles.masterName)"
         let session = AirPlayVideoSession(playlist: URL(string: address)!, source: source, audioTrack: audioTrack,
                                           audioChannels: audioChannels, store: store, server: server)
         let (ready, isReady) = AsyncStream.makeStream(of: Void.self)

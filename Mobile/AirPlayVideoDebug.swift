@@ -61,16 +61,30 @@ enum AirPlayVideoDebug {
                     }
                     return await runCast(of: source, to: service.endpoint, at: start)
                 }
-                let plan = await MatroskaIndexLoader.plan(for: source)
+                let index = await MatroskaIndexLoader.index(for: source)
+                let plan = index?.plan
                 log("plan: \(plan.map { "\($0.segments.count) segments" } ?? "none")")
+                // `PLAID_DEBUG_AIRPLAY_VIDEO_SUBTITLE=2`: that libVLC subtitle track id goes with the film.
+                var subtitles: AirPlaySubtitles?
+                if let index, let track = ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_SUBTITLE"].flatMap({ Int32($0) }) {
+                    subtitles = await AirPlaySubtitles.make(AirPlaySubtitleChoice(track: track, file: nil), source: source, index: index)
+                    log("subtitles: \(subtitles.map { "« \($0.name) »" } ?? "none")")
+                }
                 let session = try await AirPlayVideoSession.start(source: source, at: start,
                     // `PLAID_DEBUG_AIRPLAY_VIDEO_AUDIO=1`: that libVLC sound track id, as the player passes it.
-                    audioTrack: ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_AUDIO"].flatMap { Int32($0) }, plan: plan)
+                    audioTrack: ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_AUDIO"].flatMap { Int32($0) }, plan: plan,
+                    subtitles: subtitles)
                 self.session = session
                 log("ready in \(String(format: "%.1f", Date().timeIntervalSince(started))) s: \(session.playlist)")
                 // `PLAID_DEBUG_AIRPLAY_VIDEO_SERVE_ONLY=1`: no player here, the Mac alone asks for segments to measure them.
                 guard ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_SERVE_ONLY"] == nil else { return }
                 let player = AVPlayer(url: session.playlist)
+                // As `AirPlayVideoPlayback` does: the stream's subtitle track is turned on, not left to caption settings.
+                if subtitles != nil, let item = player.currentItem,
+                   let group = try? await item.asset.loadMediaSelectionGroup(for: .legible), let option = group.options.first {
+                    item.select(option, in: group)
+                    log("subtitles turned on: « \(option.displayName) »")
+                }
                 // A whole-film playlist starts at the film's start: go where the conversion was asked to start.
                 if session.isWholeFilm { await player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
                 present(player)

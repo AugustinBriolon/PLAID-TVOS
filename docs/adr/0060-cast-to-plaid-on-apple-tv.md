@@ -250,6 +250,26 @@ Accepted.
     stereo sound too: not the sound », so the next report decides between sound and timestamps.
   - Not checked on a device (no Chromecast, no Xcode here): stereo on the tester's Chromecast, and the question on
     an AirPlay route change. The tester's next report says whether the stereo stream plays.
+- Subtitles on AirPlay video (amended 2026-12-08). AirPlay video carried no subtitles at all. The stream now announces
+  the subtitle track chosen in the player: a master playlist (`master.m3u8`) names the film's playlist and a WebVTT
+  playlist cut in minutes (`HLSSubtitles`), and `AirPlayVideoPlayback` turns the track on, since a player otherwise
+  follows the viewer's caption settings.
+  - Lines come from the film without downloading it: the Cues element, already read for the plan, lists where each
+    line of a subtitle track is (cluster and position in it, as muxers write by default), and a minute of lines is a
+    few ranged reads of 4 KB made when the TV asks for that minute (`AirPlaySubtitles`, `Matroska.subtitleCues`,
+    `Matroska.subtitleBlock`). Text tracks only: SRT, and ASS/SSA without their styling; pictures (PGS, VobSub),
+    compressed tracks and lines the Cues do not place are left out, and the report says so.
+  - An extension's subtitle file (SRT or WebVTT) goes the same way, read once.
+  - libVLC cannot do it: with `std{mux=avformat{mux=srt|webvtt|matroska}}` or `duplicate{select=spu}` it opens the
+    subtitle tracks but never sends them to the stream output (four empty files, 2026-12-08), and it would have read
+    the whole film for them.
+  - Measured in the simulator (2026-12-08, test film with two SRT tracks): Apple's player reads the master playlist,
+    turns « Français » on and shows the lines with their italics; the first picture is at 0.125 s, so lines are within
+    about a tenth of a second.
+  - Changing the subtitle track or turning it off sends the film again from where it is, like a sound change.
+  - Only for films with a plan (the lines are on the film's clock); the subtitle delay setting does not apply on the TV.
+  - Not checked yet: the Samsung 2023 web player and an Apple TV, and a real debrid film (count and speed of the
+    ranged reads).
 
 ## Consequences
 

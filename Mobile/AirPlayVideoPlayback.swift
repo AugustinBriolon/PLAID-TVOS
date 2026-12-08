@@ -34,9 +34,16 @@ final class AirPlayVideoPlayback: RemoteVideoPlayback {
     private let source: URL
     private let player = AVPlayer()
     private var session: AirPlayVideoSession?
-    /// The film cut ahead on its keyframes, read once; nil for a file that does not list them.
-    private var plan: HLSPlan?
+    /// The subtitles the TV shows, as chosen in the player; a change takes effect at the next `start`.
+    var subtitle: AirPlaySubtitleChoice?
+    /// The film's index, read once: how to cut it ahead on its keyframes and where its subtitle lines are; nil for a
+    /// file that does not list them.
+    private var index: MatroskaIndex?
     private var hasLookedForPlan = false
+    /// The subtitle track made for `subtitle`, kept across the restarts a jump or a sound change asks for.
+    private var subtitles: (choice: AirPlaySubtitleChoice, track: AirPlaySubtitles?)?
+    /// The item whose subtitle track was turned on: once per stream.
+    private weak var subtitledItem: AVPlayerItem?
     /// The film time of the stream's zero: 0 for a whole-film stream, else where its conversion started.
     private var timeBase = 0.0
     /// The position shown while a stream is being readied.
@@ -90,14 +97,17 @@ final class AirPlayVideoPlayback: RemoteVideoPlayback {
         Task {
             do {
                 if !hasLookedForPlan {
-                    (plan, hasLookedForPlan) = (await MatroskaIndexLoader.plan(for: source), true)
+                    (index, hasLookedForPlan) = (await MatroskaIndexLoader.index(for: source), true)
                     #if DEBUG
-                    let longest = plan?.segments.map(\.duration).max() ?? 0
-                    FileHandle.standardError.write(Data("AIRPLAYVIDEO plan: \(plan?.segments.count ?? 0) segments, longest \(Int(longest)) s\n".utf8))
+                    let longest = index?.plan.segments.map(\.duration).max() ?? 0
+                    FileHandle.standardError.write(Data("AIRPLAYVIDEO plan: \(index?.plan.segments.count ?? 0) segments, longest \(Int(longest)) s\n".utf8))
                     #endif
                 }
                 guard mine == attempt else { return }
-                let started = try await AirPlayVideoSession.start(source: source, at: seconds, audioTrack: audioTrack, plan: plan)
+                let track = await subtitleTrack()
+                guard mine == attempt else { return }
+                let started = try await AirPlayVideoSession.start(source: source, at: seconds, audioTrack: audioTrack,
+                                                                  plan: index?.plan, subtitles: track)
                 guard mine == attempt else { return started.stop() }
                 session = started
                 timeBase = started.isWholeFilm ? 0 : seconds
@@ -187,6 +197,29 @@ final class AirPlayVideoPlayback: RemoteVideoPlayback {
         set(.starting)
     }
 
+    /// The subtitle track for the current choice, read from the film or the extension's file once per choice.
+    private func subtitleTrack() async -> AirPlaySubtitles? {
+        guard let subtitle, let index else { return nil }
+        if let subtitles, subtitles.choice == subtitle { return subtitles.track }
+        let track = await AirPlaySubtitles.make(subtitle, source: source, index: index)
+        subtitles = (subtitle, track)
+        return track
+    }
+
+    /// Turns the stream's subtitle track on: marked as the default one, but a player follows the viewer's caption
+    /// settings unless told.
+    private func showSubtitles(on item: AVPlayerItem) {
+        guard subtitledItem !== item, subtitles?.track != nil, subtitles?.choice == subtitle else { return }
+        subtitledItem = item
+        Task {
+            guard let group = try? await item.asset.loadMediaSelectionGroup(for: .legible), let option = group.options.first else {
+                return CastDiagnostics.shared.note("subtitles: the player lists no subtitle track")
+            }
+            item.select(option, in: group)
+            CastDiagnostics.shared.note("subtitles: « \(option.displayName) » turned on")
+        }
+    }
+
     private func streamStart(of item: AVPlayerItem) -> Double {
         item.seekableTimeRanges.first?.timeRangeValue.start.seconds ?? 0
     }
@@ -195,6 +228,7 @@ final class AirPlayVideoPlayback: RemoteVideoPlayback {
         guard !isStarting, state != .ended, state != .failed, let item = player.currentItem else { return }
         guard item.status != .failed else { return fail(.playerRefused(Self.describeError(of: item))) }
         guard item.status == .readyToPlay else { return }
+        showSubtitles(on: item)
         readySince = readySince ?? Date()
         hasBeenExternal = hasBeenExternal || player.isExternalPlaybackActive
         // A speaker, or a TV that refuses the stream: no picture anywhere, so give the film back to the phone.

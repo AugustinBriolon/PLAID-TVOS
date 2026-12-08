@@ -3,7 +3,7 @@ import Testing
 @testable import Plaid
 
 /// Builds the few Matroska elements the reader looks at.
-private enum MKV {
+enum MKV {
     /// An element with a one-byte size (payloads here stay under 127 bytes) or an 8-byte one.
     static func element(_ id: [UInt8], _ payload: Data, wideSize: Bool = false) -> Data {
         let size = wideSize ? [0x01] + withUnsafeBytes(of: UInt64(payload.count).bigEndian) { Array($0.dropFirst()) } : [UInt8(0x80 | payload.count)]
