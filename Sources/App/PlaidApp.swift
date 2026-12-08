@@ -79,6 +79,8 @@ struct PlaidApp: App {
                 }
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }
+                    // Beside the pulse, not before it: a slow sync must not delay a « Lire sur… » request.
+                    Task { await syncEngine.syncIfStale() }
                     while !Task.isCancelled {
                         if let cast = await syncEngine.pulse(receivesCast: true) {
                             await playback.play(cast)

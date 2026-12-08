@@ -103,6 +103,18 @@ public final class CloudSyncEngine {
         isSyncing = false
     }
 
+    /// An app back from the background reads the account again: tvOS keeps Plaid suspended for days, so the list and
+    /// progress changed on a phone never reached an Apple TV left open (capabilities n°6). At most once a minute.
+    public func syncIfStale(now: Date = Date()) async {
+        guard Self.isStale(lastSync: lastSyncDate, now: now) else { return }
+        await sync()
+    }
+
+    nonisolated static func isStale(lastSync: Date?, now: Date) -> Bool {
+        guard let lastSync else { return true }
+        return now.timeIntervalSince(lastSync) >= 60
+    }
+
     // MARK: - Pulse (ADR 0063)
 
     @ObservationIgnored private var lastStamp: String?

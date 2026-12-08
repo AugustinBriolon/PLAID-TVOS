@@ -50,6 +50,15 @@ struct PushDeltaTests {
         #expect(CloudSyncEngine.pushDelay(duringPlayback: true, sinceLastPush: 600) == 3)
     }
 
+    /// Capabilities n°6: back in the foreground the app reads the account again, at most once a minute.
+    @Test func aForegroundSyncWaitsAMinuteAfterTheLastOne() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        #expect(CloudSyncEngine.isStale(lastSync: nil, now: now))
+        #expect(!CloudSyncEngine.isStale(lastSync: now.addingTimeInterval(-59), now: now))
+        #expect(CloudSyncEngine.isStale(lastSync: now.addingTimeInterval(-60), now: now))
+        #expect(CloudSyncEngine.isStale(lastSync: now.addingTimeInterval(-86_400), now: now))
+    }
+
     @Test func theAccountIsReloadedOnlyWhenItsStampChanges() {
         #expect(CloudSyncEngine.shouldReloadAccount(stamp: "a", last: nil, sinceLastReload: 0), "first pulse")
         #expect(!CloudSyncEngine.shouldReloadAccount(stamp: "a", last: "a", sinceLastReload: 3600))
