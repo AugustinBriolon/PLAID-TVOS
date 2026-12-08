@@ -745,6 +745,7 @@ test('plaidtv.com/ is the product page; the portal and the admin answer on app.p
   assert.match(html, /<title>Plaid TV : films et séries pour Apple TV, iPhone et iPad<\/title>/);
   assert.match(html, /<meta name="description" content="Plaid TV est une app films et séries/);
   assert.match(html, /id="tv-time"/, 'answers the TV Time replacement question');
+  assert.doesNotMatch(html, /<td class="yes"><\/td>|aria-label="oui"><\/td>/, 'every check mark carries text that engines can read');
   assert.match(html, /Sans lien avec Plaid Inc\./, 'tells the homonyms apart');
   assert.match(html, /href="https:\/\/apps\.apple\.com\/app\/id6834354595"/);
   assert.doesNotMatch(html, /noindex/);

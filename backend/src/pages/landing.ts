@@ -235,8 +235,8 @@ const plansTable = `
     <tbody>
       <tr><th scope="row">Profils</th><td>1</td><td>3</td><td>6</td></tr>
       <tr><th scope="row">Appareils Apple</th><td>1</td><td>3</td><td>Sans limite pour un foyer</td></tr>
-      <tr><th scope="row">Liste et lecture synchronisées</th><td class="no">—</td><td class="yes" aria-label="oui"></td><td class="yes" aria-label="oui"></td></tr>
-      <tr><th scope="row">Top 10, fiches, sagas, calendrier</th><td class="yes" aria-label="oui"></td><td class="yes" aria-label="oui"></td><td class="yes" aria-label="oui"></td></tr>
+      <tr><th scope="row">Liste et lecture synchronisées</th><td class="no">non</td><td class="yes"><span class="visually-hidden">oui</span></td><td class="yes"><span class="visually-hidden">oui</span></td></tr>
+      <tr><th scope="row">Top 10, fiches, sagas, calendrier</th><td class="yes"><span class="visually-hidden">oui</span></td><td class="yes"><span class="visually-hidden">oui</span></td><td class="yes"><span class="visually-hidden">oui</span></td></tr>
     </tbody>
   </table>`;
 
@@ -361,11 +361,11 @@ const body = `
         <table>
           <thead><tr><th scope="col"><span class="visually-hidden">Fonction</span></th><th scope="col">Plaid TV</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Suivre ses séries et ses films</th><td class="yes" aria-label="oui"></td></tr>
-            <tr><th scope="row">Prochains épisodes et calendrier des sorties</th><td class="yes" aria-label="oui"></td></tr>
-            <tr><th scope="row">Rappel le jour de la sortie (iPhone, iPad)</th><td class="yes" aria-label="oui"></td></tr>
-            <tr><th scope="row">Où regarder chaque titre</th><td class="yes" aria-label="oui"></td></tr>
-            <tr><th scope="row">App Apple TV et profils du foyer</th><td class="yes" aria-label="oui"></td></tr>
+            <tr><th scope="row">Suivre ses séries et ses films</th><td class="yes"><span class="visually-hidden">oui</span></td></tr>
+            <tr><th scope="row">Prochains épisodes et calendrier des sorties</th><td class="yes"><span class="visually-hidden">oui</span></td></tr>
+            <tr><th scope="row">Rappel le jour de la sortie (iPhone, iPad)</th><td class="yes"><span class="visually-hidden">oui</span></td></tr>
+            <tr><th scope="row">Où regarder chaque titre</th><td class="yes"><span class="visually-hidden">oui</span></td></tr>
+            <tr><th scope="row">App Apple TV et profils du foyer</th><td class="yes"><span class="visually-hidden">oui</span></td></tr>
             <tr><th scope="row">Import de l’export TV Time</th><td class="no">non</td></tr>
             <tr><th scope="row">Réactions et communauté</th><td class="no">non</td></tr>
           </tbody>
