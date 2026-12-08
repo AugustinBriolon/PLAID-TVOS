@@ -1,0 +1,48 @@
+# What's New: Apple TV 1.6 (fr-FR), and the App Review gate for Apple TV 1.6 / iPhone 1.4.1
+
+Drafted 2026-12-09 from the commits that touch the Apple TV app after the build in review for 1.5 (main b27157f):
+4bf144c, ee1e34e, 53b2620, 0bcb6c9, d7bc80f, 47c8857. The AirPlay commits (19170eb, bd055d7, 25f7ca3, 925bf24) only act
+on the iPhone (the Apple TV never sends AirPlay); they ship in iPhone 1.4.1. App Store Connect refuses a new version
+while 1.5 is in review: create 1.6 once 1.5 is approved or released.
+
+Every line must be checkable in the build sent (Guideline 2.3.1). Verified so far:
+- Menu burst (4bf144c): tvOS simulator, `testRoute20MenuBurstStaysInTheApp`; not yet on the owner's Apple TV.
+- « Lire sur… » outcome (ee1e34e): unit and Worker tests; server live; not yet seen end to end.
+- Foreground sync (0bcb6c9): unit test; not yet seen with one account on two screens.
+- TMDB logo (47c8857): check it in Réglages › À propos on the Apple TV before keeping the line.
+
+```
+Nouveautés
+• « Lire sur… » : l'Apple TV indique à l'iPhone si la lecture a bien démarré ; en cas d'échec, l'iPhone reprend la lecture et vous dit pourquoi.
+• Votre liste et votre progression se mettent à jour quand vous revenez dans Plaid, sans avoir à relancer l'app.
+• Réglages › À propos : logo et mention de TMDB.
+
+Corrections
+• Appuyer plusieurs fois très vite sur le bouton retour ne ferme plus Plaid : il revient à Accueil avant de quitter l'app.
+```
+
+## App Review gate (guidelines last updated 2026-10-16, read 2026-12-09)
+
+| Change | Guideline | Verdict | Why |
+|---|---|---|---|
+| Menu leaves only from a settled rail on Accueil (ADR 0082) | 2.1, HIG | Pass | Menu still leaves the app from the top level, as tvOS expects; a reviewer pressing Menu repeatedly reaches the Home screen through Accueil. |
+| « Lire sur… » outcome (ADR 0084) | 2.3.1(a), 5.1.1 | Risk, fixed | New data sent off the device: whether playback started and the error message shown, kept one hour at most, tied to the account. Covered by « Other Diagnostic Data » for app functionality (`app-privacy.json`, nothing to republish). The privacy policy now names it (`legal.ts`, deploy the Worker before submitting). Describe it in the review notes (paragraph below). |
+| Foreground sync | 2.5.4, 5.1.1 | Pass | Runs when the app becomes active, not in the background; sends the same list and progress as before, more promptly. |
+| Home failure codes | 5.1.1 | Pass | Same anonymous « échec de chargement avec un code de cause » event, already in the policy and App Privacy; the code now also names the failing host and the system's error number. |
+| TMDB logo and notice | 5.2.1 | Pass | Required by TMDB's API terms; uses their supplied logo. |
+
+No new permission, background mode, purchase or third party. Lifetime Ultra is 149,99 € on the web since 2026-12-09,
+the same as the App Store price: nothing to change in App Store Connect.
+
+Review notes paragraph (Apple TV 1.6 and iPhone 1.4.1):
+
+> « Lire sur… » (play on another screen of the account): the Apple TV now tells the server whether playback of a
+> handed-over title started or failed, with the error message it showed. The iPhone reads it and, on a failure, keeps
+> playing and shows « La TV n'a pas pu lire : … » instead of closing its player. This status is kept one hour at most,
+> is declared as Other Diagnostic Data (app functionality) and is named in the privacy policy. To see it: with the
+> demo account signed in on an iPhone and an Apple TV, play a title on the iPhone, open « Lire sur » and pick the
+> Apple TV.
+
+Before upload: the Apple TV Menu test on the owner's device (memory « Menu burst device check »), the demo account
+path (`node scripts/check-review-account.mjs`), deploy the Worker for the privacy policy line, then TestFlight to the
+external group.

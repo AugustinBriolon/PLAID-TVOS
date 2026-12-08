@@ -24,3 +24,20 @@ Corrections
 Before upload: `scripts/cast-sim` matrix on the iPhone 18 simulator, the App Review gate of `.claude/CLAUDE.md`
 (no new data collected: the cast report now names the failing host, already covered by « Other Diagnostic Data »),
 then a TestFlight build to the external group.
+
+## Added on 2026-12-09 (same 1.4.1)
+
+Commits after the draft above, all checkable in a 1.4.1 build: ee1e34e (« Lire sur… » outcome), 0bcb6c9 (sync on
+return to the foreground), 53b2620 (home failure codes, nothing visible). The server side of « Lire sur… » is live
+since 2026-12-08 (migration 0017, Worker b89cebf2); it only shows once the Apple TV runs 1.6.
+
+Not verified on a screen yet: the « La TV n'a pas pu lire » line needs Apple TV 1.6 and a real failed hand-over.
+Keep that line only if 1.4.1 ships after Apple TV 1.6 or together with it; otherwise move it to the next version.
+
+```
+Nouveautés
+• « Lire sur… » : si l'Apple TV n'arrive pas à lire le titre, l'iPhone reprend la lecture et vous dit pourquoi, au lieu de fermer le lecteur.
+• Votre liste et votre progression se mettent à jour quand vous revenez dans Plaid, sans avoir à relancer l'app.
+```
+
+App Review gate for these three commits: see `whats-new-appletv-1.6.md` (same changes, same verdicts).
