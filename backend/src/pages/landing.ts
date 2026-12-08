@@ -10,6 +10,17 @@ import { APP_ORIGIN, PUBLIC_ORIGIN } from '../shared.ts';
 
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6834354595';
 
+type Screen = 'tv' | 'phone';
+/** Folder of the exported screenshots: bump it with scripts/landing-images.sh, they are cached for a year. */
+const IMAGE_VERSION = 'v2';
+const SCREEN: Record<Screen, { widths: number[]; ratio: number; sizes: string }> = {
+  tv: { widths: [640, 960, 1280, 1920], ratio: 1080 / 1920, sizes: '(min-width: 1200px) 1120px, 92vw' },
+  phone: { widths: [300, 440, 660, 880], ratio: 2868 / 1320, sizes: '(min-width: 880px) 330px, 44vw' },
+};
+const image = (file: string, suffix: string) => `/img/${IMAGE_VERSION}/${file}-${suffix}`;
+const srcset = (kind: Screen, file: string, ext: string) =>
+  SCREEN[kind].widths.map((w) => `${image(file, `${w}.${ext}`)} ${w}w`).join(', ');
+
 const DESCRIPTION =
   'Plaid est une app films et séries pour Apple TV, iPhone et iPad : Top 10 du jour, où regarder chaque titre, ' +
   'sagas dans l’ordre, calendrier des sorties et un profil par membre du foyer.';
@@ -24,7 +35,7 @@ const structuredData = {
   operatingSystem: 'iOS, iPadOS, tvOS',
   inLanguage: 'fr-FR',
   description: DESCRIPTION,
-  screenshot: [`${PUBLIC_ORIGIN}/img/tv-accueil-2400.jpg`, `${PUBLIC_ORIGIN}/img/iphone-fiche-880.jpg`],
+  screenshot: [`${PUBLIC_ORIGIN}${image('tv-accueil', '1920.jpg')}`, `${PUBLIC_ORIGIN}${image('iphone-fiche', '880.jpg')}`],
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
   sameAs: [APP_STORE_URL],
 };
@@ -48,20 +59,18 @@ const details: [string, string][] = [
   ['Image juste', 'L’Apple TV s’adapte à la fréquence d’images du film.'],
 ];
 
-type Screen = 'tv' | 'phone';
-const SCREEN: Record<Screen, { small: number; large: number; height: number; sizes: string }> = {
-  tv: { small: 1280, large: 2400, height: 1350, sizes: '(min-width: 1200px) 1120px, 92vw' },
-  phone: { small: 440, large: 880, height: 1912, sizes: '(min-width: 900px) 280px, 44vw' },
-};
-
-/** A screenshot lit by a blurred copy of itself, like a TV against a wall. */
+/** A screenshot lit by a tiny blurred copy of itself, like a TV against a wall: AVIF, JPEG for older browsers. */
 function screen(kind: Screen, file: string, alt: string, options: { eager?: boolean; sizes?: string } = {}): string {
-  const s = SCREEN[kind];
-  const src = (w: number) => `/img/${file}-${w}.jpg`;
+  const { widths, ratio } = SCREEN[kind];
+  const sizes = options.sizes || SCREEN[kind].sizes;
+  const largest = widths[widths.length - 1];
   const loading = options.eager ? ' fetchpriority="high"' : ' loading="lazy"';
   return `<figure class="screen ${kind}">
-    <img class="glow" src="${src(s.small)}" alt="" aria-hidden="true" loading="lazy" decoding="async">
-    <img class="shot" src="${src(s.small)}" srcset="${src(s.small)} ${s.small}w, ${src(s.large)} ${s.large}w" sizes="${options.sizes || s.sizes}" width="${s.large}" height="${s.height}" alt="${alt}"${loading} decoding="async">
+    <img class="glow" src="${image(file, 'glow.jpg')}" width="32" height="${Math.round(32 * ratio)}" alt="" aria-hidden="true" decoding="async">
+    <picture>
+      <source type="image/avif" srcset="${srcset(kind, file, 'avif')}" sizes="${sizes}">
+      <img class="shot" src="${image(file, `${widths[1]}.jpg`)}" srcset="${srcset(kind, file, 'jpg')}" sizes="${sizes}" width="${largest}" height="${Math.round(largest * ratio)}" alt="${alt}"${loading} decoding="async">
+    </picture>
   </figure>`;
 }
 
@@ -111,6 +120,7 @@ const styles = `
 
   /* Screens: the capture with a soft light behind it. */
   .screen { position: relative; isolation: isolate; }
+  .screen picture { display: block; }
   .screen .glow { position: absolute; inset: 6% 4%; width: 92%; height: 88%; object-fit: cover; z-index: -1; filter: blur(48px) saturate(1.4); opacity: .55; }
   .screen .shot { position: relative; outline: 1px solid rgba(255,255,255,.1); outline-offset: -1px; box-shadow: 0 30px 80px -24px rgba(0,0,0,.9); }
   .screen.tv .shot { border-radius: clamp(10px, 1.4vw, 18px); }
@@ -290,7 +300,7 @@ const body = `
         <p class="muted">Ordre de sortie ou ordre de l’histoire, d’une touche de la télécommande. Les films et séries
           primés et les filmographies des acteurs se parcourent de la même façon.</p>
       </div>
-      <div data-reveal>${screen('tv', 'tv-saga', 'Page d’une saga dans Plaid sur Apple TV, films rangés dans l’ordre de sortie ou de l’histoire')}</div>
+      <div data-reveal>${screen('tv', 'tv-saga', 'Page d’une saga dans Plaid sur Apple TV, films rangés dans l’ordre de sortie ou de l’histoire', { sizes: '(min-width: 1200px) 720px, (min-width: 880px) 58vw, 92vw' })}</div>
     </div>
   </section>
 
@@ -303,7 +313,7 @@ const body = `
           de chaque série suivie. Le calendrier montre les dates de toute votre bibliothèque, films et épisodes, jusqu’à 120 titres.</p>
       </div>
       <div class="composite" data-reveal>
-        ${screen('tv', 'tv-calendrier', 'Calendrier des sorties de Plaid sur Apple TV : un mois en grille et le détail du jour')}
+        ${screen('tv', 'tv-calendrier', 'Calendrier des sorties de Plaid sur Apple TV : un mois en grille et le détail du jour', { sizes: '(min-width: 1200px) 720px, (min-width: 880px) 58vw, 92vw' })}
         ${screen('phone', 'iphone-ma-liste', 'Ma liste dans Plaid sur iPhone avec les prochains épisodes des séries suivies', { sizes: '(min-width: 880px) 180px, 24vw' })}
       </div>
     </div>
@@ -318,7 +328,7 @@ const body = `
           sortie d’un film, réglable titre par titre. Rien d’autre, sauf si vous le demandez.</p>
       </div>
       <div class="phones single" data-reveal>
-        ${screen('phone', 'iphone-notifications', 'Réglages des notifications de Plaid sur iPhone, série par série')}
+        ${screen('phone', 'iphone-notifications', 'Réglages des notifications de Plaid sur iPhone, série par série', { sizes: '(min-width: 880px) 300px, 52vw' })}
         <div class="banner" role="img" aria-label="Exemple de rappel Plaid : nouvel épisode des Simpson aujourd’hui">
           ${brandMark}
           <div><p class="banner-head"><span>Plaid</span><span>9:00</span></p>
@@ -426,11 +436,13 @@ export const landingPage = `<!DOCTYPE html>
 <meta property="og:title" content="Plaid : films et séries pour Apple TV, iPhone et iPad">
 <meta property="og:description" content="${DESCRIPTION}">
 <meta property="og:url" content="${PUBLIC_ORIGIN}/">
-<meta property="og:image" content="${PUBLIC_ORIGIN}/img/tv-accueil-1280.jpg">
+<meta property="og:image" content="${PUBLIC_ORIGIN}${image('tv-accueil', '1280.jpg')}">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
 <meta property="og:locale" content="fr_FR">
 <meta name="twitter:card" content="summary_large_image">
 ${faviconLink}
-<link rel="preload" as="image" href="/img/tv-accueil-1280.jpg" imagesrcset="/img/tv-accueil-1280.jpg 1280w, /img/tv-accueil-2400.jpg 2400w" imagesizes="(min-width: 1200px) 1120px, 92vw" fetchpriority="high">
+<link rel="preload" as="image" type="image/avif" imagesrcset="${srcset('tv', 'tv-accueil', 'avif')}" imagesizes="${SCREEN.tv.sizes}" fetchpriority="high">
 <script type="application/ld+json">${JSON.stringify(structuredData)}</script>
 <script>
   // Stripe returns and old bookmarks still aim at plaidtv.com/#compte: they belong to the portal.
