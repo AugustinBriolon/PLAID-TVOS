@@ -177,4 +177,5 @@ Conventions (also in [.claude/CLAUDE.md](.claude/CLAUDE.md)):
 
 - [DESIGN.md](DESIGN.md) — design system and tvOS interaction rules
 - [docs/adr](docs/adr) — architecture decision records ([ADR 0007](docs/adr/0007-libvlc-playback-engine.md): why libVLC instead of AVPlayer)
+- [docs/seo-geo-brief-2026-12-09.md](docs/seo-geo-brief-2026-12-09.md) — search and AI-answer visibility plan for plaidtv.com (builds on [docs/aeo-audit-2026-12-08.md](docs/aeo-audit-2026-12-08.md))
 - stream extension protocol
