@@ -125,7 +125,14 @@
   .article .button { color: #000; text-decoration: none; height: auto; min-height: 52px; padding-block: 12px; text-align: center; }
   .related { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--hairline); }
   .related ul { list-style: none; padding: 0; display: grid; gap: 10px; }
-  .faq { margin-top: 12px; }</style>
+  .faq { margin-top: 12px; }
+  .order li { padding-left: 4px; }
+  .kind { color: var(--tertiary); font-size: 15px; white-space: nowrap; }
+  .saga-list { list-style: none; padding: 0 !important; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 12px; }
+  .saga-list li { margin: 0 !important; padding: 16px 18px; border-radius: 14px; background: rgba(255,255,255,.05); }
+  .ours { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; }
+  .saga-list .kind { display: block; white-space: normal; }
+  .saga-list a { display: block; font-size: 19px; font-weight: 600; text-decoration: none; margin-bottom: 4px; }</style>
 </head>
 <body>
 <nav aria-label="Principal">
@@ -133,8 +140,8 @@
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#0b0b0c"/><rect x="24" y="30" width="52" height="36" rx="9" fill="none" stroke="#fff" stroke-width="4"/><rect x="38" y="74" width="24" height="4" rx="2" fill="#fff"/><rect x="13" y="44.5" width="74" height="8" rx="4" fill="#0b0b0c"/><rect x="14" y="46" width="72" height="5" rx="2.5" fill="#e50914"/></svg></span>Plaid TV</a>
     <div class="nav-links">
       <a class="link" href="/extensions/">Extensions</a>
-      <a class="link" href="/alternative-tv-time/">TV Time</a>
-      <a class="link" href="/nouveautes/">Nouveautés</a>
+      <a class="link" href="/sagas/">Sagas</a>
+      <a class="link" href="/guides/">Guides</a>
       <a class="link" href="https://app.plaidtv.com/">Espace compte</a>
       <a class="button button-small" href="https://apps.apple.com/app/id6834354595?ct=alternative-tv-time-nav">Télécharger</a>
     </div>
@@ -187,12 +194,12 @@
   <details><summary>Plaid TV peut-il importer mon historique TV Time ?</summary><p>Non. Plaid TV importe l’historique de films de Letterboxd, sur iPhone et iPad.</p></details>
   <details><summary>Plaid TV est-il gratuit ?</summary><p>Oui. La formule Gratuit comprend un profil, une Apple TV et toute la découverte : Top 10, fiches, sagas, calendrier. Pro et Ultra ajoutent des profils, des écrans et la synchronisation.</p></details>
   <details><summary>Plaid TV prévient-il des nouveaux épisodes ?</summary><p>Oui, sur iPhone et iPad : un rappel arrive à 9 h le jour d’un nouvel épisode ou de la sortie d’un film, réglable titre par titre.</p></details></div>
-  <aside class="related" aria-label="À lire aussi"><h2 class="visually-hidden">À lire aussi</h2><ul><li><a href="/nouveautes/">Nouveautés</a></li><li><a href="/presse/">Presse</a></li><li><a href="/a-propos/">À propos de Plaid TV</a></li><li><a href="/extensions/">Des extensions sur Apple TV, depuis l’App Store</a></li></ul></aside>
+  <aside class="related" aria-label="À lire aussi"><h2 class="visually-hidden">À lire aussi</h2><ul><li><a href="/extensions/">Des extensions sur Apple TV, depuis l’App Store</a></li><li><a href="/sagas/">Les sagas dans l’ordre</a></li></ul></aside>
 </main>
 <footer>
   <div class="container">
     <ul class="footer-links">
-      <li><a href="/extensions/">Extensions</a></li><li><a href="/alternative-tv-time/">Alternative à TV Time</a></li><li><a href="/nouveautes/">Nouveautés</a></li><li><a href="/a-propos/">À propos</a></li><li><a href="/presse/">Presse</a></li><li><a href="/support/">Support</a></li><li><a href="/privacy/">Confidentialité</a></li><li><a href="https://app.plaidtv.com/">Espace compte</a></li>
+      <li><a href="/extensions/">Extensions</a></li><li><a href="/sagas/">Sagas dans l’ordre</a></li><li><a href="/guides/">Guides</a></li><li><a href="/meilleures-apps-apple-tv/">Meilleures apps Apple TV</a></li><li><a href="/alternative-tv-time/">Alternative à TV Time</a></li><li><a href="/nouveautes/">Nouveautés</a></li><li><a href="/a-propos/">À propos</a></li><li><a href="/presse/">Presse</a></li><li><a href="/support/">Support</a></li><li><a href="/privacy/">Confidentialité</a></li><li><a href="https://app.plaidtv.com/">Espace compte</a></li>
     </ul>
     <p>Plaid TV, l’app films et séries avec extensions pour Apple TV, iPhone et iPad. Plaid TV n’héberge ni ne fournit aucun contenu vidéo. Les extensions sont optionnelles : utilisez uniquement des sources auxquelles vous avez légalement accès. Sans lien avec Plaid Inc. (services financiers) ni avec les autres logiciels nommés Plaid.</p>
     <p><img src="/img/v2/tmdb.svg" alt="TMDB" width="99" height="13" style="vertical-align:middle;margin-right:6px">Données films et séries fournies par TMDB. Ce produit utilise TMDB et les API de TMDB, sans être approuvé, certifié ni autrement validé par TMDB.

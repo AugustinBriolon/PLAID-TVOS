@@ -1,0 +1,757 @@
+{
+ "movie:1893": {
+  "title": "Star Wars, épisode I - La Menace fantôme",
+  "date": "1999-05-19",
+  "minutes": 133
+ },
+ "movie:1894": {
+  "title": "Star Wars, épisode II - L'Attaque des clones",
+  "date": "2002-05-15",
+  "minutes": 132
+ },
+ "movie:1895": {
+  "title": "Star Wars, épisode III - La Revanche des Sith",
+  "date": "2005-05-17",
+  "minutes": 140
+ },
+ "movie:348350": {
+  "title": "Solo: A Star Wars Story",
+  "date": "2018-05-15",
+  "minutes": 135
+ },
+ "movie:330459": {
+  "title": "Rogue One : A Star Wars Story",
+  "date": "2016-12-14",
+  "minutes": 134
+ },
+ "movie:11": {
+  "title": "La Guerre des étoiles",
+  "date": "1977-05-25",
+  "minutes": 121
+ },
+ "movie:1891": {
+  "title": "L'Empire contre-attaque",
+  "date": "1980-05-20",
+  "minutes": 124
+ },
+ "movie:1892": {
+  "title": "Le Retour du Jedi",
+  "date": "1983-05-25",
+  "minutes": 133
+ },
+ "movie:1228710": {
+  "title": "The Mandalorian and Grogu",
+  "date": "2026-05-20",
+  "minutes": 132
+ },
+ "movie:140607": {
+  "title": "Star Wars : Le Réveil de la Force",
+  "date": "2015-12-15",
+  "minutes": 135
+ },
+ "movie:181808": {
+  "title": "Star Wars : Les Derniers Jedi",
+  "date": "2017-12-13",
+  "minutes": 152
+ },
+ "movie:181812": {
+  "title": "Star Wars : L'Ascension de Skywalker",
+  "date": "2019-12-18",
+  "minutes": 141
+ },
+ "tv:241388": {
+  "title": "Les Yeux du Wakanda",
+  "date": "2025-08-01",
+  "episodes": 4
+ },
+ "movie:1771": {
+  "title": "Captain America : First Avenger",
+  "date": "2011-07-22",
+  "minutes": 124
+ },
+ "movie:211387": {
+  "title": "Agent Carter",
+  "date": "2013-10-04",
+  "minutes": 15
+ },
+ "movie:299537": {
+  "title": "Captain Marvel",
+  "date": "2019-03-06",
+  "minutes": 123
+ },
+ "movie:1726": {
+  "title": "Iron Man",
+  "date": "2008-04-30",
+  "minutes": 125
+ },
+ "movie:10138": {
+  "title": "Iron Man 2",
+  "date": "2010-04-28",
+  "minutes": 117
+ },
+ "movie:1724": {
+  "title": "L'Incroyable Hulk",
+  "date": "2008-06-12",
+  "minutes": 112
+ },
+ "movie:76535": {
+  "title": "Une drôle d'histoire sur la route du marteau de Thor",
+  "date": "2011-10-25",
+  "minutes": 4
+ },
+ "movie:10195": {
+  "title": "Thor",
+  "date": "2011-04-27",
+  "minutes": 115
+ },
+ "movie:76122": {
+  "title": "Le Consultant",
+  "date": "2011-09-13",
+  "minutes": 4
+ },
+ "movie:24428": {
+  "title": "Avengers",
+  "date": "2012-04-25",
+  "minutes": 145
+ },
+ "movie:119569": {
+  "title": "Article 47",
+  "date": "2012-08-29",
+  "minutes": 12
+ },
+ "movie:76338": {
+  "title": "Thor : Le Monde des ténèbres",
+  "date": "2013-10-30",
+  "minutes": 112
+ },
+ "movie:68721": {
+  "title": "Iron Man 3",
+  "date": "2013-04-18",
+  "minutes": 130
+ },
+ "movie:253980": {
+  "title": "Longue vie au roi",
+  "date": "2014-02-04",
+  "minutes": 14
+ },
+ "movie:100402": {
+  "title": "Captain America : Le Soldat de l'hiver",
+  "date": "2014-03-20",
+  "minutes": 136
+ },
+ "movie:118340": {
+  "title": "Les Gardiens de la Galaxie",
+  "date": "2014-07-30",
+  "minutes": 121
+ },
+ "movie:283995": {
+  "title": "Les Gardiens de la Galaxie Vol. 2",
+  "date": "2017-04-25",
+  "minutes": 138
+ },
+ "tv:232125:1": {
+  "title": "Je s'appelle Groot, saison 1",
+  "date": "2022-08-10",
+  "episodes": 5
+ },
+ "tv:232125:2": {
+  "title": "Je s'appelle Groot, saison 2",
+  "date": "2023-09-06",
+  "episodes": 5
+ },
+ "movie:99861": {
+  "title": "Avengers : L'Ère d'Ultron",
+  "date": "2015-04-22",
+  "minutes": 143
+ },
+ "movie:102899": {
+  "title": "Ant-Man",
+  "date": "2015-07-14",
+  "minutes": 118
+ },
+ "movie:271110": {
+  "title": "Captain America : Civil War",
+  "date": "2016-04-27",
+  "minutes": 148
+ },
+ "movie:497698": {
+  "title": "Black Widow",
+  "date": "2021-07-07",
+  "minutes": 133
+ },
+ "movie:284054": {
+  "title": "Black Panther",
+  "date": "2018-02-13",
+  "minutes": 134
+ },
+ "movie:315635": {
+  "title": "Spider-Man : Homecoming",
+  "date": "2017-07-05",
+  "minutes": 133
+ },
+ "movie:284052": {
+  "title": "Doctor Strange",
+  "date": "2016-10-25",
+  "minutes": 115
+ },
+ "movie:284053": {
+  "title": "Thor : Ragnarok",
+  "date": "2017-10-24",
+  "minutes": 130
+ },
+ "movie:363088": {
+  "title": "Ant-Man et la Guêpe",
+  "date": "2018-07-04",
+  "minutes": 118
+ },
+ "movie:299536": {
+  "title": "Avengers : Infinity War",
+  "date": "2018-04-25",
+  "minutes": 149
+ },
+ "movie:299534": {
+  "title": "Avengers : Endgame",
+  "date": "2019-04-24",
+  "minutes": 181
+ },
+ "tv:84958:1": {
+  "title": "Loki, saison 1",
+  "date": "2021-06-09",
+  "episodes": 6
+ },
+ "tv:91363:1": {
+  "title": "What If...?, saison 1",
+  "date": "2021-08-11",
+  "episodes": 9
+ },
+ "tv:138505": {
+  "title": "Marvel Zombies",
+  "date": "2025-09-24",
+  "episodes": 4
+ },
+ "tv:85271": {
+  "title": "WandaVision",
+  "date": "2021-01-15",
+  "episodes": 9
+ },
+ "movie:566525": {
+  "title": "Shang-Chi et la Légende des Dix Anneaux",
+  "date": "2021-09-01",
+  "minutes": 131
+ },
+ "tv:88396": {
+  "title": "Falcon et le Soldat de l'hiver",
+  "date": "2021-03-19",
+  "episodes": 6
+ },
+ "movie:429617": {
+  "title": "Spider-Man : Far From Home",
+  "date": "2019-06-28",
+  "minutes": 129
+ },
+ "movie:524434": {
+  "title": "Les Éternels",
+  "date": "2021-11-03",
+  "minutes": 156
+ },
+ "movie:634649": {
+  "title": "Spider-Man : No Way Home",
+  "date": "2021-12-15",
+  "minutes": 148
+ },
+ "movie:453395": {
+  "title": "Doctor Strange in the Multiverse of Madness",
+  "date": "2022-05-04",
+  "minutes": 126
+ },
+ "tv:88329": {
+  "title": "Hawkeye",
+  "date": "2021-11-24",
+  "episodes": 6
+ },
+ "tv:92749": {
+  "title": "Moon Knight",
+  "date": "2022-03-30",
+  "episodes": 6
+ },
+ "movie:505642": {
+  "title": "Black Panther : Wakanda Forever",
+  "date": "2022-11-09",
+  "minutes": 161
+ },
+ "tv:122226": {
+  "title": "Echo",
+  "date": "2024-01-09",
+  "episodes": 5
+ },
+ "tv:92783": {
+  "title": "She-Hulk : Avocate",
+  "date": "2022-08-18",
+  "episodes": 9
+ },
+ "tv:92782": {
+  "title": "Miss Marvel",
+  "date": "2022-06-08",
+  "episodes": 6
+ },
+ "movie:616037": {
+  "title": "Thor : Love and Thunder",
+  "date": "2022-07-06",
+  "minutes": 118
+ },
+ "tv:114471": {
+  "title": "Ironheart",
+  "date": "2025-06-24",
+  "episodes": 6
+ },
+ "movie:894205": {
+  "title": "Werewolf by Night",
+  "date": "2022-09-25",
+  "minutes": 54
+ },
+ "movie:774752": {
+  "title": "Les Gardiens de la Galaxie : Joyeuses Fêtes",
+  "date": "2022-11-24",
+  "minutes": 45
+ },
+ "movie:640146": {
+  "title": "Ant-Man et la Guêpe : Quantumania",
+  "date": "2023-02-15",
+  "minutes": 124
+ },
+ "movie:447365": {
+  "title": "Les Gardiens de la Galaxie : Volume 3",
+  "date": "2023-05-03",
+  "minutes": 149
+ },
+ "tv:114472": {
+  "title": "Secret Invasion",
+  "date": "2023-06-21",
+  "episodes": 6
+ },
+ "movie:609681": {
+  "title": "The Marvels",
+  "date": "2023-11-08",
+  "minutes": 105
+ },
+ "tv:84958:2": {
+  "title": "Loki, saison 2",
+  "date": "2023-10-05",
+  "episodes": 6
+ },
+ "tv:91363:2": {
+  "title": "What If...?, saison 2",
+  "date": "2023-12-22",
+  "episodes": 9
+ },
+ "movie:533535": {
+  "title": "Deadpool & Wolverine",
+  "date": "2024-07-24",
+  "minutes": 128
+ },
+ "tv:138501": {
+  "title": "Agatha All Along",
+  "date": "2024-09-18",
+  "episodes": 9
+ },
+ "tv:91363:3": {
+  "title": "What If...?, saison 3",
+  "date": "2024-12-22",
+  "episodes": 8
+ },
+ "tv:202555:1": {
+  "title": "Daredevil : Born Again, saison 1",
+  "date": "2025-03-04",
+  "episodes": 9
+ },
+ "movie:822119": {
+  "title": "Captain America : Brave New World",
+  "date": "2025-02-12",
+  "minutes": 119
+ },
+ "movie:986056": {
+  "title": "Thunderbolts*",
+  "date": "2025-04-30",
+  "minutes": 127
+ },
+ "movie:617126": {
+  "title": "Les 4 Fantastiques : Premiers Pas",
+  "date": "2025-07-23",
+  "minutes": 115
+ },
+ "tv:198178": {
+  "title": "Wonder Man",
+  "date": "2026-01-27",
+  "episodes": 8
+ },
+ "tv:202555:2": {
+  "title": "Daredevil : Born Again, saison 2",
+  "date": "2026-03-24",
+  "episodes": 8
+ },
+ "movie:1439930": {
+  "title": "The Punisher : One Last Kill",
+  "date": "2026-05-12",
+  "minutes": 51
+ },
+ "tv:213375": {
+  "title": "VisionQuest",
+  "date": "2026-10-13",
+  "episodes": 8
+ },
+ "tv:84773": {
+  "title": "Le Seigneur des anneaux : Les Anneaux de pouvoir",
+  "date": "2022-09-01",
+  "episodes": 24
+ },
+ "movie:839033": {
+  "title": "Le Seigneur des anneaux : La Guerre des Rohirrim",
+  "date": "2024-12-05",
+  "minutes": 134
+ },
+ "movie:49051": {
+  "title": "Le Hobbit : Un voyage inattendu",
+  "date": "2012-12-12",
+  "minutes": 169
+ },
+ "movie:57158": {
+  "title": "Le Hobbit : La Désolation de Smaug",
+  "date": "2013-12-11",
+  "minutes": 161
+ },
+ "movie:122917": {
+  "title": "Le Hobbit : La Bataille des cinq armées",
+  "date": "2014-12-10",
+  "minutes": 144
+ },
+ "movie:120": {
+  "title": "Le Seigneur des anneaux : La Communauté de l'anneau",
+  "date": "2001-12-18",
+  "minutes": 179
+ },
+ "movie:121": {
+  "title": "Le Seigneur des anneaux : Les Deux Tours",
+  "date": "2002-12-18",
+  "minutes": 180
+ },
+ "movie:122": {
+  "title": "Le Seigneur des anneaux : Le Retour du roi",
+  "date": "2003-12-17",
+  "minutes": 201
+ },
+ "movie:603": {
+  "title": "Matrix",
+  "date": "1999-03-31",
+  "minutes": 136
+ },
+ "movie:24358": {
+  "title": "La Seconde Renaissance, partie 1",
+  "date": "2003-02-04",
+  "minutes": 9
+ },
+ "movie:24362": {
+  "title": "La Seconde Renaissance, partie 2",
+  "date": "2003-05-05",
+  "minutes": 9
+ },
+ "movie:24660": {
+  "title": "Histoire d'un détective",
+  "date": "2003-04-04",
+  "minutes": 10
+ },
+ "movie:24914": {
+  "title": "Histoire de l'enfant",
+  "date": "2003-06-03",
+  "minutes": 15
+ },
+ "movie:24357": {
+  "title": "Dernier Vol de l'Osiris",
+  "date": "2003-03-21",
+  "minutes": 9
+ },
+ "movie:604": {
+  "title": "Matrix Reloaded",
+  "date": "2003-05-15",
+  "minutes": 138
+ },
+ "movie:605": {
+  "title": "Matrix Revolutions",
+  "date": "2003-11-05",
+  "minutes": 128
+ },
+ "movie:24675": {
+  "title": "Au-delà",
+  "date": "2003-06-03",
+  "minutes": 13
+ },
+ "movie:24960": {
+  "title": "Record du monde",
+  "date": "2003-06-03",
+  "minutes": 10
+ },
+ "movie:24959": {
+  "title": "Programme",
+  "date": "2003-06-03",
+  "minutes": 7
+ },
+ "movie:24950": {
+  "title": "Matriculé",
+  "date": "2003-06-03",
+  "minutes": 16
+ },
+ "movie:624860": {
+  "title": "Matrix Resurrections",
+  "date": "2021-12-16",
+  "minutes": 148
+ },
+ "movie:259316": {
+  "title": "Les Animaux Fantastiques",
+  "date": "2016-11-16",
+  "minutes": 133
+ },
+ "movie:338952": {
+  "title": "Les Animaux Fantastiques : Les Crimes de Grindelwald",
+  "date": "2018-11-14",
+  "minutes": 134
+ },
+ "movie:338953": {
+  "title": "Les Animaux fantastiques : Les Secrets de Dumbledore",
+  "date": "2022-04-06",
+  "minutes": 142
+ },
+ "movie:671": {
+  "title": "Harry Potter à l'école des sorciers",
+  "date": "2001-11-16",
+  "minutes": 153
+ },
+ "movie:672": {
+  "title": "Harry Potter et la Chambre des secrets",
+  "date": "2002-11-13",
+  "minutes": 161
+ },
+ "movie:673": {
+  "title": "Harry Potter et le Prisonnier d'Azkaban",
+  "date": "2004-05-31",
+  "minutes": 142
+ },
+ "movie:674": {
+  "title": "Harry Potter et la Coupe de feu",
+  "date": "2005-11-16",
+  "minutes": 157
+ },
+ "movie:675": {
+  "title": "Harry Potter et l'Ordre du Phénix",
+  "date": "2007-07-08",
+  "minutes": 138
+ },
+ "movie:767": {
+  "title": "Harry Potter et le Prince de sang-mêlé",
+  "date": "2009-07-15",
+  "minutes": 153
+ },
+ "movie:12444": {
+  "title": "Harry Potter et les Reliques de la Mort - 1ère partie",
+  "date": "2010-11-17",
+  "minutes": 146
+ },
+ "movie:12445": {
+  "title": "Harry Potter et les Reliques de la Mort - 2ème partie",
+  "date": "2011-07-12",
+  "minutes": 130
+ },
+ "movie:9799": {
+  "title": "Fast and Furious",
+  "date": "2001-06-22",
+  "minutes": 107
+ },
+ "movie:584": {
+  "title": "2 Fast 2 Furious",
+  "date": "2003-06-05",
+  "minutes": 107
+ },
+ "movie:13804": {
+  "title": "Fast & Furious 4",
+  "date": "2009-04-02",
+  "minutes": 107
+ },
+ "movie:51497": {
+  "title": "Fast & Furious 5",
+  "date": "2011-04-20",
+  "minutes": 130
+ },
+ "movie:82992": {
+  "title": "Fast & Furious 6",
+  "date": "2013-05-21",
+  "minutes": 130
+ },
+ "movie:9615": {
+  "title": "Fast & Furious : Tokyo drift",
+  "date": "2006-06-03",
+  "minutes": 104
+ },
+ "movie:168259": {
+  "title": "Fast & Furious 7",
+  "date": "2015-04-01",
+  "minutes": 137
+ },
+ "movie:337339": {
+  "title": "Fast & Furious 8",
+  "date": "2017-04-12",
+  "minutes": 136
+ },
+ "movie:384018": {
+  "title": "Fast & Furious : Hobbs & Shaw",
+  "date": "2019-07-31",
+  "minutes": 137
+ },
+ "movie:385128": {
+  "title": "Fast & Furious 9",
+  "date": "2021-05-19",
+  "minutes": 145
+ },
+ "movie:385687": {
+  "title": "Fast & Furious X",
+  "date": "2023-05-17",
+  "minutes": 141
+ },
+ "movie:87": {
+  "title": "Indiana Jones et le Temple maudit",
+  "date": "1984-05-23",
+  "minutes": 118
+ },
+ "movie:85": {
+  "title": "Les Aventuriers de l'arche perdue",
+  "date": "1981-06-12",
+  "minutes": 115
+ },
+ "movie:89": {
+  "title": "Indiana Jones et la dernière croisade",
+  "date": "1989-05-24",
+  "minutes": 127
+ },
+ "movie:217": {
+  "title": "Indiana Jones et le royaume du crâne de cristal",
+  "date": "2008-05-21",
+  "minutes": 122
+ },
+ "movie:335977": {
+  "title": "Indiana Jones et le Cadran de la destinée",
+  "date": "2023-06-25",
+  "minutes": 154
+ },
+ "movie:70981": {
+  "title": "Prometheus",
+  "date": "2012-05-30",
+  "minutes": 124
+ },
+ "movie:126889": {
+  "title": "Alien : Covenant",
+  "date": "2017-05-09",
+  "minutes": 122
+ },
+ "movie:348": {
+  "title": "Alien, le huitième passager",
+  "date": "1979-05-25",
+  "minutes": 118
+ },
+ "movie:945961": {
+  "title": "Alien : Romulus",
+  "date": "2024-08-13",
+  "minutes": 119
+ },
+ "movie:679": {
+  "title": "Aliens, le retour",
+  "date": "1986-07-18",
+  "minutes": 137
+ },
+ "movie:8077": {
+  "title": "Alien³",
+  "date": "1992-05-22",
+  "minutes": 145
+ },
+ "movie:8078": {
+  "title": "Alien, la résurrection",
+  "date": "1997-11-12",
+  "minutes": 109
+ },
+ "movie:695721": {
+  "title": "Hunger Games - La ballade du serpent et de l'oiseau chanteur",
+  "date": "2023-11-15",
+  "minutes": 157
+ },
+ "movie:1300968": {
+  "title": "Hunger Games : Lever de soleil sur la moisson",
+  "date": "2026-11-18",
+  "minutes": 159
+ },
+ "movie:70160": {
+  "title": "Hunger Games",
+  "date": "2012-03-12",
+  "minutes": 142
+ },
+ "movie:101299": {
+  "title": "Hunger Games : L'Embrasement",
+  "date": "2013-11-15",
+  "minutes": 146
+ },
+ "movie:131631": {
+  "title": "Hunger Games : La Révolte, partie 1",
+  "date": "2014-11-19",
+  "minutes": 123
+ },
+ "movie:131634": {
+  "title": "Hunger Games : La Révolte, partie 2",
+  "date": "2015-11-18",
+  "minutes": 137
+ },
+ "movie:9659": {
+  "title": "Mad Max",
+  "date": "1979-04-12",
+  "minutes": 85
+ },
+ "movie:8810": {
+  "title": "Mad Max 2 : Le Défi",
+  "date": "1981-12-24",
+  "minutes": 97
+ },
+ "movie:9355": {
+  "title": "Mad Max :  Au-delà du dôme du tonnerre",
+  "date": "1985-06-29",
+  "minutes": 107
+ },
+ "movie:786892": {
+  "title": "Furiosa — Une saga Mad Max",
+  "date": "2024-05-22",
+  "minutes": 149
+ },
+ "movie:76341": {
+  "title": "Mad Max : Fury Road",
+  "date": "2015-05-13",
+  "minutes": 120
+ },
+ "movie:245891": {
+  "title": "John Wick",
+  "date": "2014-10-16",
+  "minutes": 101
+ },
+ "movie:324552": {
+  "title": "John Wick : Chapitre 2",
+  "date": "2017-02-08",
+  "minutes": 122
+ },
+ "movie:458156": {
+  "title": "John Wick : Parabellum",
+  "date": "2019-05-15",
+  "minutes": 130
+ },
+ "movie:541671": {
+  "title": "Ballerina",
+  "date": "2025-06-04",
+  "minutes": 125
+ },
+ "movie:603692": {
+  "title": "John Wick : Chapitre 4",
+  "date": "2023-03-21",
+  "minutes": 169
+ }
+}

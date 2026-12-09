@@ -15,6 +15,12 @@ export const APP_STORE_URL = 'https://apps.apple.com/app/id6834354595';
  */
 export const appStoreLink = (campaign: string) => `${APP_STORE_URL}?ct=${encodeURIComponent(campaign)}`;
 
+/** Table cell for a yes: a check mark with text engines can read. */
+export const yes = '<td class="yes"><span class="visually-hidden">oui</span></td>';
+/** Download button closing a static page. */
+export const cta = (campaign: string, label = 'Télécharger Plaid TV sur l’App Store') =>
+  `<p class="cta"><a class="button button-large" href="${appStoreLink(campaign)}">${label}</a></p>`;
+
 /** The entity line (brief §3, decision D1): the same words on every page, in the App Store and in social bios. */
 export const ENTITY_LINE = 'Plaid TV, l’app films et séries avec extensions pour Apple TV, iPhone et iPad.';
 export const DISAMBIGUATION =
@@ -127,7 +133,7 @@ export const siteNav = (links: [string, string][], campaign: string) => `<nav ar
 export const siteFooter = `<footer>
   <div class="container">
     <ul class="footer-links">
-      <li><a href="/extensions/">Extensions</a></li><li><a href="/alternative-tv-time/">Alternative à TV Time</a></li><li><a href="/nouveautes/">Nouveautés</a></li><li><a href="/a-propos/">À propos</a></li><li><a href="/presse/">Presse</a></li><li><a href="/support/">Support</a></li><li><a href="/privacy/">Confidentialité</a></li><li><a href="${APP_ORIGIN}/">Espace compte</a></li>
+      <li><a href="/extensions/">Extensions</a></li><li><a href="/sagas/">Sagas dans l’ordre</a></li><li><a href="/guides/">Guides</a></li><li><a href="/meilleures-apps-apple-tv/">Meilleures apps Apple TV</a></li><li><a href="/alternative-tv-time/">Alternative à TV Time</a></li><li><a href="/nouveautes/">Nouveautés</a></li><li><a href="/a-propos/">À propos</a></li><li><a href="/presse/">Presse</a></li><li><a href="/support/">Support</a></li><li><a href="/privacy/">Confidentialité</a></li><li><a href="${APP_ORIGIN}/">Espace compte</a></li>
     </ul>
     <p>${ENTITY_LINE} ${NO_HOSTING} Sans lien avec Plaid Inc. (services financiers) ni avec les autres logiciels nommés Plaid.</p>
     <p><img src="/img/v2/tmdb.svg" alt="TMDB" width="99" height="13" style="vertical-align:middle;margin-right:6px">Données films et séries fournies par TMDB. Ce produit utilise TMDB et les API de TMDB, sans être approuvé, certifié ni autrement validé par TMDB.

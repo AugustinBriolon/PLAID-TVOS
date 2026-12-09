@@ -230,6 +230,7 @@ ${siteNav([['/extensions/', 'Extensions'], ['#tv-time', 'TV Time'], ['#formules'
         <h2 class="display h-section">Chaque saga dans l’ordre.</h2>
         <p class="muted">Ordre de sortie ou ordre de l’histoire, d’une touche de la télécommande. Les films et séries
           primés et les filmographies des acteurs se parcourent de la même façon.</p>
+        <p class="muted"><a href="/sagas/">Star Wars, Marvel, Harry Potter… toutes les sagas dans l’ordre</a></p>
       </div>
       <div data-reveal>${screen('tv', 'tv-saga', 'Page d’une saga dans Plaid TV sur Apple TV, films rangés dans l’ordre de sortie ou de l’histoire', { sizes: '(min-width: 1200px) 720px, (min-width: 880px) 58vw, 92vw' })}</div>
     </div>

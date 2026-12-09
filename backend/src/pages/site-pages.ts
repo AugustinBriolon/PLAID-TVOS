@@ -6,7 +6,10 @@
 
 import { faviconLink, BRAND_SVG } from './ui-kit.ts';
 import { APP_ORIGIN, PUBLIC_ORIGIN } from '../shared.ts';
-import { DISAMBIGUATION, ENTITY_LINE, NO_HOSTING, appStoreLink, baseStyles, organization, siteFooter, siteNav } from './site-layout.ts';
+import { SAGA_PAGES, sagaHub } from './site-sagas.ts';
+import { GUIDE_PAGES } from './site-guides.ts';
+import { COMPARE_PAGES } from './site-compare.ts';
+import { DISAMBIGUATION, ENTITY_LINE, NO_HOSTING, appStoreLink, baseStyles, cta, organization, siteFooter, siteNav, yes } from './site-layout.ts';
 
 export interface SitePage {
   path: string;
@@ -25,6 +28,8 @@ export interface SitePage {
   faq?: [string, string][];
   /** Article for guides, WebPage otherwise. */
   kind?: 'Article' | 'WebPage';
+  /** More JSON-LD nodes for the page's `@graph` (ItemList on the saga pages). */
+  extraJsonLd?: object[];
 }
 
 const OG_IMAGE = `${PUBLIC_ORIGIN}/img/v2/tv-accueil-1280.jpg`;
@@ -34,9 +39,6 @@ const slug = (path: string) => path.replace(/^\/|\/$/g, '').replace(/\//g, '-') 
 const escapeAttr = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const stripTags = (html: string) => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 
-const yes = '<td class="yes"><span class="visually-hidden">oui</span></td>';
-const cta = (campaign: string, label = 'Télécharger Plaid TV sur l’App Store') =>
-  `<p class="cta"><a class="button button-large" href="${appStoreLink(campaign)}">${label}</a></p>`;
 
 // MARK: - Pages
 
@@ -372,7 +374,7 @@ const about: SitePage = {
   ${cta('a-propos')}`,
 };
 
-export const SITE_PAGES: SitePage[] = [extensions, extensionsAdd, withoutComputer, tvTime, changelog, press, about];
+export const SITE_PAGES: SitePage[] = [extensions, extensionsAdd, withoutComputer, tvTime, changelog, press, about, ...GUIDE_PAGES, ...COMPARE_PAGES, sagaHub, ...SAGA_PAGES];
 
 // MARK: - Rendering
 
@@ -405,7 +407,14 @@ const articleStyles = `
   .article .button { color: #000; text-decoration: none; height: auto; min-height: 52px; padding-block: 12px; text-align: center; }
   .related { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--hairline); }
   .related ul { list-style: none; padding: 0; display: grid; gap: 10px; }
-  .faq { margin-top: 12px; }`;
+  .faq { margin-top: 12px; }
+  .order li { padding-left: 4px; }
+  .kind { color: var(--tertiary); font-size: 15px; white-space: nowrap; }
+  .saga-list { list-style: none; padding: 0 !important; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 12px; }
+  .saga-list li { margin: 0 !important; padding: 16px 18px; border-radius: 14px; background: rgba(255,255,255,.05); }
+  .ours { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; }
+  .saga-list .kind { display: block; white-space: normal; }
+  .saga-list a { display: block; font-size: 19px; font-weight: 600; text-decoration: none; margin-bottom: 4px; }`;
 
 function breadcrumbs(page: SitePage): [string, string][] {
   const trail: [string, string][] = [['Accueil', '/']];
@@ -413,15 +422,18 @@ function breadcrumbs(page: SitePage): [string, string][] {
   const parts = page.path.split('/').filter(Boolean);
   for (let i = 1; i <= parts.length; i++) {
     const path = `/${parts.slice(0, i).join('/')}/`;
-    trail.push([byPath.get(path) ?? parts[i - 1], path]);
+    // A folder with no page of its own (/comparatif/) is skipped: a breadcrumb never links to a 404.
+    if (byPath.has(path)) trail.push([byPath.get(path)!, path]);
   }
   return trail;
 }
 
+const section = (path: string) => path.split('/')[1];
+/** Up to three pages of the same section, then the main pillars: every page links in and out (brief §6). */
 function related(page: SitePage): SitePage[] {
-  const siblings = SITE_PAGES.filter((p) => p !== page && (p.path.startsWith('/extensions/') === page.path.startsWith('/extensions/')));
-  const others = SITE_PAGES.filter((p) => p !== page && !siblings.includes(p) && ['/extensions/', '/alternative-tv-time/'].includes(p.path));
-  return [...siblings, ...others].slice(0, 4);
+  const siblings = SITE_PAGES.filter((p) => p !== page && section(p.path) === section(page.path)).slice(0, 3);
+  const pillars = SITE_PAGES.filter((p) => p !== page && !siblings.includes(p) && ['/extensions/', '/sagas/', '/alternative-tv-time/'].includes(p.path));
+  return [...siblings, ...pillars].slice(0, 5);
 }
 
 function structuredData(page: SitePage) {
@@ -444,6 +456,7 @@ function structuredData(page: SitePage) {
       itemListElement: breadcrumbs(page).map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${PUBLIC_ORIGIN}${path}` })),
     },
   ];
+  graph.push(...(page.extraJsonLd ?? []));
   if (page.faq) {
     graph.push({
       '@type': 'FAQPage',
@@ -464,7 +477,7 @@ export function renderPage(page: SitePage): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#141414">
 <meta name="color-scheme" content="dark">
-<title>${page.title}</title>
+<title>${escapeAttr(page.title)}</title>
 <meta name="description" content="${escapeAttr(page.description)}">
 <link rel="canonical" href="${url}">
 <meta property="og:type" content="${page.kind === 'Article' ? 'article' : 'website'}">
@@ -483,9 +496,9 @@ ${faviconLink}
 <style>${baseStyles}${articleStyles}</style>
 </head>
 <body>
-${siteNav([['/extensions/', 'Extensions'], ['/alternative-tv-time/', 'TV Time'], ['/nouveautes/', 'Nouveautés']], `${slug(page.path)}-nav`)}
+${siteNav([['/extensions/', 'Extensions'], ['/sagas/', 'Sagas'], ['/guides/', 'Guides']], `${slug(page.path)}-nav`)}
 <main class="article">
-  <nav class="crumbs" aria-label="Fil d’Ariane"><ol>${trail.map(([name, path], i) => i === trail.length - 1 ? `<li aria-current="page">${name}</li>` : `<li><a href="${path}">${name}</a></li>`).join('')}</ol></nav>
+  <nav class="crumbs" aria-label="Fil d’Ariane"><ol>${trail.map(([name, path], i) => i === trail.length - 1 ? `<li aria-current="page">${escapeAttr(name)}</li>` : `<li><a href="${path}">${escapeAttr(name)}</a></li>`).join('')}</ol></nav>
   <h1 class="display">${page.h1}</h1>
   <p class="lede">${page.lead}</p>
   <p class="updated">Mis à jour le <time datetime="${page.updated}">${frenchDate(page.updated)}</time></p>
@@ -524,6 +537,9 @@ function llmsTxt(): string {
 - [Home](${PUBLIC_ORIGIN}/): features, TV Time comparison, plans, FAQ and changelog (French)
 - [App Store](https://apps.apple.com/app/id6834354595): the iPhone, iPad and Apple TV app
 ${SITE_PAGES.filter((p) => p.path.startsWith('/extensions/') || p.path === '/alternative-tv-time/').map(line).join('\n')}
+
+## Guides and comparisons
+${SITE_PAGES.filter((p) => ['guides', 'comparatif', 'meilleures-apps-apple-tv', 'sagas'].includes(p.path.split('/')[1]) && p.path.split('/').length <= 4 && !p.path.startsWith('/sagas/') || p.path === '/sagas/').map(line).join('\n')}
 
 ## Company
 ${SITE_PAGES.filter((p) => ['/a-propos/', '/presse/', '/nouveautes/'].includes(p.path)).map(line).join('\n')}

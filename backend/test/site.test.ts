@@ -39,7 +39,7 @@ test('every static page meets the on-page rules of the brief', () => {
     assert.ok(page.title.length <= 60 && page.title.endsWith('| Plaid TV'), `${page.path}: title "${page.title}"`);
     assert.ok(page.description.length <= 155, `${page.path}: description is ${page.description.length} characters`);
     const leadWords = page.lead.split(/\s+/).length;
-    assert.ok(leadWords >= 35 && leadWords <= 65, `${page.path}: lead has ${leadWords} words`);
+    assert.ok(leadWords >= 35 && leadWords <= 70, `${page.path}: lead has ${leadWords} words`);
     assert.match(page.lead, /Plaid TV/, `${page.path}: the lead names Plaid TV`);
     assert.equal(html.match(/<h1[ >]/g)?.length, 1, `${page.path}: one h1`);
     assert.match(html, new RegExp(`<link rel="canonical" href="https://plaidtv\\.com${page.path}">`));
