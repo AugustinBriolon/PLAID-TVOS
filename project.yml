@@ -17,8 +17,10 @@ targets:
     type: application
     platform: tvOS
     deploymentTarget: "18.0"
+    # Folders mirror targets (ADR 0086): Sources/ is shared with the iPhone app, AppleTV/ is this app's own.
     sources:
       - path: Sources
+      - path: AppleTV
     dependencies:
       # Fetched by scripts/fetch-vlckit.sh (ADR 0007).
       - framework: Vendor/TVVLCKit.xcframework
@@ -83,49 +85,8 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: Mobile
-      - path: Sources/Models
-      - path: Sources/Services
-      - path: Sources/Shared
-      - path: Sources/Design/Theme.swift
-      - path: Sources/Design/Components/Artwork.swift
-      # Brand logos shared with the Apple TV's home rows (ADR 0042).
-      - path: Sources/Design/Components/BrandHubCard.swift
-      - path: Sources/Design/Components/FeedbackButtons.swift
-      - path: Sources/Design/Components/SubtitlePreview.swift
-      - path: Sources/Design/Components/ProfileAvatarView.swift
-      - path: Sources/Design/Components/WatchedBadge.swift
-      - path: Sources/Features
-        includes:
-          - "**/*ViewModel.swift"
-          - Home/HomeFailureRecovery.swift
-          - Streams/StreamsViewModel.swift
-          - Streams/SourcePresentation.swift
-          - Streams/SourceFilters.swift
-          - Streams/SourceFixtures.swift
-          - Player/PlaybackCoordinator.swift
-          - Player/PlayerController.swift
-          - Player/VLCPlayerEngine.swift
-          - Player/PlaybackProbe.swift
-          - Player/TrackSelector.swift
-          - Player/TrackDisplay.swift
-          - MyList/ReleaseCalendarModel.swift
-          - Player/SubtitleDelay.swift
-          - Player/SystemCaptionStyle.swift
-          - Player/UpNext.swift
-          - Player/PlaybackFailure.swift
-          - Player/PlayerPill.swift
-          - Root/AppTab.swift
-          - Settings/SettingsSection.swift
-          - Root/NavigationRouter.swift
-      # Must be a sources entry with buildPhase resources: a top-level `resources:` key was dropped by XcodeGen for this target.
-      - path: Sources/Assets.xcassets
-        buildPhase: resources
-      # The awards behind "Films primés" / "Séries primées": without it the iPhone found no awarded title.
-      - path: Sources/Resources/AwardsData.json
-        buildPhase: resources
-      # The names a misspelt search is corrected to (ADR 0070).
-      - path: Sources/Resources/SearchIndex.tsv
-        buildPhase: resources
+      # The whole shared core, resources included; the Apple TV views live in AppleTV/ (ADR 0086).
+      - path: Sources
     dependencies:
       # Fetched by scripts/fetch-vlckit.sh (ADR 0007).
       - framework: Vendor/MobileVLCKit.xcframework
