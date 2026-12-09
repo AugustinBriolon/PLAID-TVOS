@@ -38,17 +38,22 @@ Native Apple TV (tvOS) media library written in SwiftUI with a Netflix-like 10-f
 ## Architecture
 
 ```text
-Sources/
-├── App/            # Entry point, dependency wiring, image cache sizing
-├── Design/         # Theme tokens + pure components (cards, rows, buttons, states)
-├── Shared/         # Code compiled into the app and the Top Shelf extension (AppGroup, TopShelf entries)
+Sources/            # Shared core: compiled whole by the Apple TV app AND the iPhone app (ADR 0086)
+├── Design/         # Theme tokens + the few pure components both apps draw (artwork, avatars, badges)
+├── Shared/         # Also compiled into the Top Shelf extension (AppGroup, TopShelf entries)
 ├── Assets.xcassets/ # Generated icon + Top Shelf images (scripts/generate-brand-assets.swift)
+├── Resources/      # Awards data, search index
 ├── Models/         # stream extension protocol models, stream parsing, load state
 ├── Services/       # MediaService (network), ImagePipeline (decoded, cached artwork), LibraryStore, ExtensionStore (Keychain),
-│                   # StreamRanker, PlaybackSourcePolicy, Sync/ (account, CloudSyncEngine)
-└── Features/       # Profiles, Root (icon rail), Home, Detail, Streams, Player, Search, MyList, Settings
+│                   # StreamRanker, PlaybackSourcePolicy, Sync/ (account, CloudSyncEngine), Billing/, AirPlayVideo/
+└── Features/       # View models and playback (PlaybackCoordinator, PlayerController, VLCPlayerEngine), per screen
+AppleTV/            # Apple TV app only (target Plaid)
+├── App/            # Entry point, dependency wiring, image cache sizing
+├── Design/         # Focus-driven components (cards, rows, buttons, states, remote ring)
+└── Features/       # Views, same folder names as Sources/Features: Profiles, Root (icon rail), Home, Detail, Streams, Player…
+Mobile/             # iPhone and iPad app only (target PlaidMobile): views, app entry point
+└── Cast/           # Chromecast, AirPlay video, local media server, external display
 TopShelf/           # Top Shelf extension (ADR 0015)
-Mobile/             # iPhone and iPad views (target PlaidMobile); models, services and view models come from Sources/
 Config/             # Generated entitlements and Info.plists (from project.yml)
 Tests/PlaidTests/  # Swift Testing unit tests
 ```
