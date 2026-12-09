@@ -4,6 +4,10 @@ Drafted 2026-12-09 on the owner's decision to sign the store page as « Plaid TV
 the AEO baseline (`docs/aeo-audit-2026-12-08.md` §5) found answer engines confusing « Plaid » with Plaid Inc., an
 open-source media server named PLAID, Pledd and Plaud; the App Store page is the only source they quote for the app.
 
+Updated 2026-12-09 with the entity line that names extensions (brief D1, ADR 0087): « Plaid TV, l'app films et séries
+avec extensions pour Apple TV, iPhone et iPad. » It opens the promotional text and both descriptions, and extensions
+get their own bullet, so the store page and plaidtv.com say the same thing in the same words.
+
 Not sent: App Store Connect refuses a new version while iPhone 1.4 is in review. Apply when the 1.4.1 version exists.
 
 ## What changes where
@@ -20,9 +24,22 @@ Not sent: App Store Connect refuses a new version while iPhone 1.4 is in review.
 |---|---|---|---|
 | Name (both apps) | Plaid | Plaid TV : films et séries | 26 / 30 |
 | Subtitle (both apps) | Le cinéma du foyer | Quoi regarder ce soir ? | 23 / 30 |
-| Keywords, iPhone/iPad | films,séries,bande-annonce,profils,reprise,sagas,récompenses,acteurs,ma liste,famille,iPad | watchlist,suivi,calendrier,épisode,streaming,saga,cinéma,acteur,sortie,famille,profil,top 10,ipad | 97 / 100 |
-| Keywords, Apple TV (1.6) | … ,top shelf | watchlist,suivi,calendrier,épisode,streaming,saga,cinéma,acteur,sortie,famille,profil,top 10,salon | 98 / 100 |
-| Promotional text (any time) | Offre de lancement : 7 jours gratuits sur les formules annuelles Pro et Ultra. | Plaid TV, l'app films et séries pour iPhone, iPad et Apple TV. Offre de lancement : 7 jours gratuits sur les formules annuelles Pro et Ultra. | 141 / 170 |
+| Keywords, iPhone/iPad | films,séries,bande-annonce,profils,reprise,sagas,récompenses,acteurs,ma liste,famille,iPad | extension,mkv,watchlist,suivi,calendrier,épisode,streaming,saga,acteur,sortie,famille,profil,ipad | 97 / 100 |
+| Keywords, Apple TV (1.6) | … ,top shelf | extension,mkv,watchlist,suivi,calendrier,épisode,streaming,saga,acteur,sortie,famille,profil,salon | 98 / 100 |
+| Promotional text (any time) | Offre de lancement : 7 jours gratuits sur les formules annuelles Pro et Ultra. | Plaid TV, l'app films et séries avec extensions pour Apple TV, iPhone et iPad. Offre de lancement : 7 jours gratuits sur les formules annuelles Pro et Ultra. | 157 / 170 |
+
+Subtitle alternatives, if the owner prefers to put extensions in the subtitle (it weighs more in App Store search than
+the keywords field):
+
+| Subtitle | Length | Keywords that go with it (no word of name or subtitle repeated) |
+|---|---|---|
+| Quoi regarder ce soir ? (recommended) | 23 / 30 | as in the table above |
+| Extensions, sagas, calendrier | 29 / 30 | iPhone: lecteur,mkv,watchlist,suivi,épisode,streaming,top 10,cinéma,acteur,sortie,famille,profil,ipad (93); Apple TV: same with salon instead of ipad (94) |
+| Vos sources sur grand écran | 27 / 30 | as in the table above |
+
+« Quoi regarder ce soir ? » stays recommended: it answers the question most people open the app with; « extension »
+is covered by the keywords field and the first line of each description. « add-on » is kept out of every field (ADR
+0026: not app vocabulary; it also reads as the piracy-add-on query App Review watches).
 
 Rules checked: no word of the name or subtitle repeated in the keywords; no other app or service named in the name,
 subtitle or keywords (Guideline 2.3.7: no « TV Time », no streaming brands); every line of the descriptions is
@@ -32,12 +49,13 @@ a few weeks after release.
 ## Description, iPhone and iPad
 
 ```
-Plaid TV est une app films et séries pour iPhone, iPad et Apple TV. Elle vous dit quoi regarder ce soir, où le regarder, et quand sortent les prochains épisodes de vos séries, avec un profil par membre du foyer.
+Plaid TV, l'app films et séries avec extensions pour Apple TV, iPhone et iPad. Elle vous dit quoi regarder ce soir, où le regarder et quand sortent les prochains épisodes de vos séries, avec un profil par membre du foyer.
 
 • Trouvez : Top 10 du jour, films et séries populaires par genre, et une recherche qui comprend les titres, les acteurs et les studios, même avec une faute de frappe.
 • Choisissez : fiches détaillées avec casting, saisons, épisodes, bande-annonce et les plateformes de streaming où regarder chaque titre.
 • Suivez vos séries : « Prochains épisodes », calendrier des sorties et rappel le jour de la sortie, titre par titre.
 • Explorez : sagas dans l'ordre de sortie ou de l'histoire, films et séries primés, filmographies des acteurs.
+• Lisez vos sources : ajoutez vos extensions depuis votre espace compte ou les réglages de l'app. Plaid TV les interroge en même temps, choisit la meilleure source et lit le MKV, le son DTS et les sous-titres intégrés.
 • Partagez : un profil par membre du foyer, avec sa liste, sa progression et un code à quatre chiffres si besoin.
 • Reprenez : votre progression et Ma liste vous suivent entre iPhone, iPad et Apple TV avec un compte Plaid TV.
 • Sur la TV : envoyez le film en AirPlay avec l'image et les sous-titres choisis.
@@ -52,7 +70,9 @@ Confidentialité : https://plaidtv.com/privacy/
 Données films et séries fournies par TMDB. Ce produit utilise TMDB et les API de TMDB, sans être approuvé, certifié ni autrement validé par TMDB. Disponibilités sur les plateformes : JustWatch.
 ```
 
-Changed from the live text: first sentence names « Plaid TV » and answers « what is it » in one line; series
+Changed from the live text: first sentence is the entity line, with extensions; a « Lisez vos sources » bullet says
+what extensions do (every claim in README §Scope: parallel lookup, ranking, MKV/DTS/embedded subtitles via libVLC, adding
+from the portal or the iPhone settings); series
 follow-up (calendar, reminders) and AirPlay picture + subtitles added (both in the 1.4.1 build, verified on the owner's
 QLED); privacy URL on plaidtv.com; TMDB notice as the API terms ask (same wording as the apps since d7bc80f). The
 extensions and subscription paragraphs are unchanged apart from the name.
@@ -60,12 +80,13 @@ extensions and subscription paragraphs are unchanged apart from the name.
 ## Description, Apple TV (for Apple TV 1.6, not 1.4.1)
 
 ```
-Plaid TV transforme votre Apple TV en salle de cinéma du foyer : les films et séries du moment, où les regarder, et la lecture qui reprend où vous en étiez.
+Plaid TV, l'app films et séries avec extensions pour Apple TV, iPhone et iPad. Sur votre Apple TV : les films et séries du moment, où les regarder, et la lecture qui reprend où vous en étiez.
 
 • Trouvez : Top 10 du jour, films et séries populaires par genre, et une recherche qui comprend les fautes de frappe.
 • Choisissez : fiches détaillées avec casting, saisons, épisodes, bande-annonce et les plateformes de streaming où regarder chaque titre.
 • Suivez vos séries : « Prochains épisodes » et calendrier des sorties, mois par mois.
 • Explorez : sagas dans l'ordre de sortie ou de l'histoire, films et séries primés, filmographies des acteurs.
+• Lisez vos sources : vos extensions, ajoutées depuis votre espace compte, arrivent sur l'Apple TV. Plaid TV choisit la meilleure source que votre écran sait lire et lit le MKV, le son DTS et TrueHD et les sous-titres intégrés, à la fréquence d'images du film.
 • Partagez : un profil par membre du foyer, avec sa liste, sa progression et un code à quatre chiffres si besoin.
 • Reprenez : la lecture continue d'une Apple TV à l'autre, et vos titres en cours s'affichent sur l'écran d'accueil (Top Shelf).
 
