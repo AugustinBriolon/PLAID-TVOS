@@ -24,4 +24,5 @@ Read the repository rules in `../.claude/CLAUDE.md` (contributors section) and A
 - No build. Desktop browser against a local Worker; then a real TV through DevView (`README.md`).
 - `scripts/package-titanos.sh` copies the app to `site/public/titan/` (served at `plaidtv.com/titan/`). Commit both
   when you change the app; publishing the site is the owner's step. Do not write into `site/public/tv/` (Samsung's copy).
+  `cd backend && npm test` fails (`test/tv-copy.test.ts`) when the copy and `titanos/` differ: rerun the script.
 - Request cost: about ten Worker requests per screen, a pairing poll every 3 s while pairing.
