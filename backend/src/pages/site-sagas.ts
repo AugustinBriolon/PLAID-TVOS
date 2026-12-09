@@ -17,7 +17,9 @@ interface SagaTitle { title: string; date: string; minutes?: number; episodes?: 
 
 const here = dirname(fileURLToPath(import.meta.url));
 const universes: Universe[] = JSON.parse(readFileSync(join(here, '../../../scripts/saga-timelines/universes.json'), 'utf8')).universes;
-const titles: Record<string, SagaTitle> = JSON.parse(readFileSync(join(here, 'saga-titles.json'), 'utf8'));
+const snapshot: { titles: Record<string, SagaTitle>; collections: Record<string, { name: string; order: number; films: string[] }> } =
+  JSON.parse(readFileSync(join(here, 'saga-titles.json'), 'utf8'));
+const titles = snapshot.titles;
 
 /** Names and slugs of the universes: what people type, not TMDB's collection names. */
 const NAMES: Record<string, { name: string; slug: string; longName?: string }> = {
@@ -134,7 +136,87 @@ function sagaPage(universe: Universe): SitePage {
   };
 }
 
-export const SAGA_PAGES: SitePage[] = universes.map(sagaPage);
+/** The apps' other curated sagas (ADR 0089): one order, release, which the story follows except where noted. */
+const COLLECTIONS: Record<string, { name: string; slug: string; note?: string }> = {
+  '726871': { name: 'Dune', slug: 'dune' },
+  '263': { name: 'The Dark Knight', slug: 'the-dark-knight' },
+  '645': { name: 'James Bond', slug: 'james-bond' },
+  '87359': { name: 'Mission: Impossible', slug: 'mission-impossible' },
+  '328': { name: 'Jurassic Park', slug: 'jurassic-park' },
+  '295': { name: 'Pirates des Caraïbes', slug: 'pirates-des-caraibes' },
+  '87096': { name: 'Avatar', slug: 'avatar' },
+  '230': { name: 'Le Parrain', slug: 'le-parrain' },
+  '264': { name: 'Retour vers le futur', slug: 'retour-vers-le-futur' },
+  '528': {
+    name: 'Terminator', slug: 'terminator',
+    note: 'Aucun ordre de l’histoire ne fait consensus : Genisys repart d’une autre chronologie et Dark Fate ignore les films 3 à 5. Regardez dans l’ordre de sortie, ou les deux premiers films puis Dark Fate.',
+  },
+  '748': {
+    name: 'X-Men', slug: 'x-men',
+    note: 'Aucun ordre de l’histoire ne fait consensus : Days of Future Past modifie le passé et crée deux chronologies. L’ordre de sortie reste le plus simple à suivre.',
+  },
+  '10194': { name: 'Toy Story', slug: 'toy-story' },
+};
+
+function collectionPage(id: string): SitePage {
+  const { name, slug, note } = COLLECTIONS[id];
+  const display = escapeHtml(name);
+  const films = snapshot.collections[id].films.map((key) => item({ movie: Number(key.split(':')[1]) }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const minutes = films.reduce((sum, i) => sum + (i.minutes ?? 0), 0);
+  const first = films[0], last = films[films.length - 1];
+  const storyLine = note ? 'aucun ordre de l’histoire ne fait consensus' : 'l’histoire suit cet ordre';
+  return {
+    path: `/sagas/${slug}/`,
+    title: `${name} : dans quel ordre regarder ? | Plaid TV`,
+    description: `${name} dans l’ordre : ${films.length} films, de ${first.title} (${year(first.date)}) à ${last.title} (${year(last.date)}), avec années et durées.`.length <= 155
+      ? `${name} dans l’ordre : ${films.length} films, de ${first.title} (${year(first.date)}) à ${last.title} (${year(last.date)}), avec années et durées.`
+      : `${name} dans l’ordre : les ${films.length} films avec leurs années et leurs durées, du premier au dernier sorti.`,
+    h1: `${display} : dans quel ordre regarder ?`,
+    lead:
+      `La saga ${display} compte ${films.length} films. Commencez par <strong>${escapeHtml(first.title)}</strong> ` +
+      `(${year(first.date)}) et suivez l’ordre de sortie : ${storyLine}. Il faut ${hours(minutes)} pour tout voir. Plaid TV, ` +
+      'l’app films et séries pour Apple TV, iPhone et iPad, range la saga dans cet ordre.',
+    updated: UPDATED,
+    crumb: name,
+    body: `
+  ${note ? `<blockquote>${escapeHtml(note)}</blockquote>` : ''}
+  <h2>${display} dans l’ordre de sortie</h2>
+  <ol class="order">
+    ${films.map(line).join('\n    ')}
+  </ol>
+
+  <h2>En chiffres</h2>
+  <table class="facts">
+    <tbody>
+      <tr><th scope="row">Films</th><td>${films.length}</td></tr>
+      <tr><th scope="row">Durée totale</th><td>${hours(minutes)}</td></tr>
+      <tr><th scope="row">Premier sorti</th><td>${escapeHtml(first.title)} (${year(first.date)})</td></tr>
+      <tr><th scope="row">Dernier sorti</th><td>${escapeHtml(last.title)} (${year(last.date)})</td></tr>
+    </tbody>
+  </table>
+
+  <h2>La saga sur votre Apple TV</h2>
+  <p>Dans Plaid TV, la page de la saga range les films dans l’ordre, avec ce que vous avez déjà vu, et chaque fiche
+    indique les plateformes où regarder le film.</p>
+  ${cta(`sagas-${slug}`)}
+  <p class="note">Titres, dates et durées : TMDB, relevés le 9 décembre 2026. Les films pas encore sortis ne sont pas listés.</p>`,
+    faq: [
+      [`Dans quel ordre regarder ${name} ?`, `Dans l’ordre de sortie, en commençant par ${first.title} (${year(first.date)}) ; ${storyLine}.${note ? ` ${note}` : ''}`],
+      [`Combien y a-t-il de films ${name} ?`, `${films.length} films sortis au 9 décembre 2026, du premier, ${first.title} (${year(first.date)}), au dernier, ${last.title} (${year(last.date)}).`],
+      [`Combien de temps faut-il pour regarder tous les films ${name} ?`, `${hours(minutes)} pour les ${films.length} films.`],
+    ],
+    extraJsonLd: [{
+      '@type': 'ItemList', name: `${name} : ordre de sortie`, itemListOrder: 'https://schema.org/ItemListOrderAscending', numberOfItems: films.length,
+      itemListElement: films.map((i, n) => ({ '@type': 'ListItem', position: n + 1, name: `${i.title} (${year(i.date)})` })),
+    }],
+  };
+}
+
+const collectionIds = Object.keys(snapshot.collections).sort((a, b) => snapshot.collections[a].order - snapshot.collections[b].order);
+for (const id of collectionIds) if (!COLLECTIONS[id]) throw new Error(`curated saga ${id} has no name and slug in site-sagas.ts`);
+
+export const SAGA_PAGES: SitePage[] = [...universes.map(sagaPage), ...collectionIds.map(collectionPage)];
 
 export const sagaHub: SitePage = {
   path: '/sagas/',
@@ -150,6 +232,7 @@ export const sagaHub: SitePage = {
   body: `
   <ul class="saga-list">
     ${universes.map((u, n) => `<li><a href="${SAGA_PAGES[n].path}">${escapeHtml(NAMES[u.key].name)}</a> <span class="kind">${counts(u.entries.map(item))}</span></li>`).join('\n    ')}
+    ${collectionIds.map((id, n) => `<li><a href="${SAGA_PAGES[universes.length + n].path}">${escapeHtml(COLLECTIONS[id].name)}</a> <span class="kind">${snapshot.collections[id].films.length} films</span></li>`).join('\n    ')}
   </ul>
   ${cta('sagas')}
   <p class="note">Titres, dates et durées : TMDB, relevés le 9 décembre 2026.</p>`,

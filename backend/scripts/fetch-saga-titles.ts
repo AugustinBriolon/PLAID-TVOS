@@ -1,7 +1,8 @@
 /**
- * Snapshots the French title, date and length of every entry of scripts/saga-timelines/universes.json into
- * src/pages/saga-titles.json, for the static /sagas/ pages (ADR 0088). Asks TMDB through the Worker's relay, so no
- * key is needed here; text only, no images. Run when universes.json changes, then `node scripts/build-site.ts`:
+ * Snapshots the French title, date and length of every entry of scripts/saga-timelines/universes.json, and the
+ * released films of every other curated saga of the apps (`curatedCollectionIDs` in Sources/Models/DiscoveryModels.swift),
+ * into src/pages/saga-titles.json, for the static /sagas/ pages (ADR 0088, 0089). Asks TMDB through the Worker's
+ * relay, so no key is needed here; text only, no images. Run when universes.json changes, then `node scripts/build-site.ts`:
  *   cd backend && node scripts/fetch-saga-titles.ts
  */
 
@@ -37,6 +38,25 @@ for (const universe of universes) {
   }
 }
 
+// The apps' curated sagas, read from Swift so the site never lists a saga the apps do not (ADR 0089).
+const swift = readFileSync(join(here, '../../Sources/Models/DiscoveryModels.swift'), 'utf8');
+const curated = [...swift.match(/curatedCollectionIDs: \[Int\] = \[([^\]]*)\]/)![1].matchAll(/^\s*(\d+),/gm)].map((m) => Number(m[1]));
+const inUniverses = new Set(universes.flatMap((u: { collections: number[] }) => u.collections));
+const today = new Date().toISOString().slice(0, 10);
+const collections: Record<string, { name: string; order: number; films: string[] }> = {};
+for (const [order, id] of curated.entries()) {
+  if (inUniverses.has(id)) continue;
+  const collection = await get(`collection/${id}`);
+  const films: string[] = [];
+  for (const part of collection.parts) {
+    if (!part.release_date || part.release_date > today) continue; // the apps leave unreleased films out too
+    const movie = await get(`movie/${part.id}`);
+    titles[`movie:${part.id}`] = { title: movie.title, date: movie.release_date, minutes: movie.runtime || undefined };
+    films.push(`movie:${part.id}`);
+  }
+  collections[String(id)] = { name: collection.name, order, films };
+}
+
 const target = join(here, '../src/pages/saga-titles.json');
-writeFileSync(target, `${JSON.stringify(titles, null, 1)}\n`);
-console.log(`wrote ${Object.keys(titles).length} titles to src/pages/saga-titles.json`);
+writeFileSync(target, `${JSON.stringify({ titles, collections }, null, 1)}\n`);
+console.log(`wrote ${Object.keys(titles).length} titles and ${Object.keys(collections).length} collections to src/pages/saga-titles.json`);

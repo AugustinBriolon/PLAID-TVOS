@@ -13,15 +13,18 @@
 
 ## Guides and comparisons
 - [Guides](https://plaidtv.com/guides/): Guides pas à pas de Plaid TV sur Apple TV : profil enfant avec code, sous-titres français automatiques, lecture des fichiers MKV.
+- [Le calendrier des sorties de vos séries](https://plaidtv.com/guides/calendrier-sorties-series/): Voir la date des prochains épisodes de vos séries et des films attendus, et être prévenu le jour même, avec Plaid TV sur Apple TV et iPhone.
 - [Un profil enfant avec code sur Apple TV](https://plaidtv.com/guides/profil-enfant-apple-tv/): Créer un profil enfant protégé par un code à quatre chiffres dans Plaid TV sur Apple TV, iPhone et iPad : étapes, limites et formules.
 - [Des sous-titres français automatiques sur Apple TV](https://plaidtv.com/guides/sous-titres-francais-apple-tv/): Plaid TV choisit l’audio et les sous-titres français sur Apple TV : réglages, taille, décalage, sous-titres ajoutés par une extension.
 - [Lire des fichiers MKV sur Apple TV](https://plaidtv.com/guides/lire-mkv-apple-tv/): Plaid TV lit le MKV, le son DTS et TrueHD et les sous-titres SRT et PGS sur Apple TV, sans conversion. Formats, limites, Apple TV HD.
+- [Importer son historique Letterboxd](https://plaidtv.com/guides/importer-letterboxd/): Importer ses films vus, notes, coups de cœur et watchlist Letterboxd dans Plaid TV sur iPhone et iPad, une fois ou en suivi automatique.
+- [Vos titres en cours sur l’accueil de l’Apple TV](https://plaidtv.com/guides/top-shelf-apple-tv/): Afficher vos films et séries en cours et Ma liste sur l’écran d’accueil de l’Apple TV avec Plaid TV et le Top Shelf.
 - [Les meilleures apps films et séries pour Apple TV](https://plaidtv.com/meilleures-apps-apple-tv/): 7 apps films et séries pour Apple TV en décembre 2026 : à quoi sert chacune, son prix et pour qui. Plaid TV inclus, signalé comme le nôtre.
 - [Plaid TV ou Infuse sur Apple TV ?](https://plaidtv.com/comparatif/infuse/): Plaid TV ou Infuse sur Apple TV : vos fichiers sur un NAS, ou découvrir, suivre vos séries et lire vos extensions. Comparatif factuel et daté.
 - [Plaid TV ou Plex sur Apple TV ?](https://plaidtv.com/comparatif/plex/): Plaid TV ou Plex sur Apple TV : un serveur à la maison et un Plex Pass hors du réseau, ou des extensions sans serveur. Comparatif daté.
 - [Plaid TV ou JustWatch sur Apple TV ?](https://plaidtv.com/comparatif/justwatch/): Plaid TV ou JustWatch sur Apple TV : savoir où regarder un film, ou aussi suivre ses séries en famille et lire ses extensions. Comparatif daté.
 - [Plaid TV ou l’app TV d’Apple ?](https://plaidtv.com/comparatif/app-tv-apple/): Plaid TV ou l’app TV d’Apple pour suivre vos séries sur Apple TV : profils, liste, sagas, calendrier des sorties, extensions. Comparatif daté.
-- [Les sagas dans l’ordre](https://plaidtv.com/sagas/): Dans quel ordre regarder 11 sagas : Star Wars, Marvel, Le Seigneur des anneaux, Harry Potter… Ordre de sortie et ordre de l’histoire.
+- [Les sagas dans l’ordre](https://plaidtv.com/sagas/): Dans quel ordre regarder 23 sagas : Star Wars, Marvel, Le Seigneur des anneaux, Harry Potter… Ordre de sortie et ordre de l’histoire.
 
 ## Company
 - [Nouveautés](https://plaidtv.com/nouveautes/): Les nouveautés de Plaid TV sur Apple TV, iPhone et iPad, version par version, avec leur date de sortie sur l’App Store.

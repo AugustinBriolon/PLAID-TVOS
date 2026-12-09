@@ -193,7 +193,122 @@ const forAuthors: SitePage = {
   <p>${NO_HOSTING}</p>`,
 };
 
-const guides = [kidsProfile, frenchSubtitles, mkv];
+const letterboxd: SitePage = {
+  path: '/guides/importer-letterboxd/',
+  title: 'Importer son historique Letterboxd | Plaid TV',
+  description: 'Importer ses films vus, notes, coups de cœur et watchlist Letterboxd dans Plaid TV sur iPhone et iPad, une fois ou en suivi automatique.',
+  h1: 'Importer son historique Letterboxd',
+  lead:
+    'Plaid TV reprend votre historique Letterboxd sur iPhone et iPad, de deux façons : une fois, avec le fichier .zip de ' +
+    'l’export de votre compte (films vus, notes, coups de cœur et watchlist), ou en suivi automatique avec votre nom ' +
+    'd’utilisateur public. Les films importés affinent « Pourrait vous plaire ».',
+  updated: '2026-12-09',
+  crumb: 'Importer Letterboxd',
+  kind: 'Article',
+  body: `
+  <h2>Tout l’historique, une fois</h2>
+  <ol class="steps">
+    <li>Sur letterboxd.com, ouvrez Réglages, puis Import &amp; Export, et choisissez <strong>Export Your Data</strong>.
+      Letterboxd fournit un fichier .zip.</li>
+    <li>Dans Plaid TV sur iPhone ou iPad, ouvrez <strong>Réglages</strong>, puis <strong>Letterboxd</strong>.</li>
+    <li>Dans « Tout l’historique, une fois », choisissez le fichier .zip. Plaid TV retrouve chaque film et reprend vos
+      films vus, vos notes, vos coups de cœur et votre watchlist.</li>
+  </ol>
+
+  <h2>Suivi automatique</h2>
+  <p>Dans la même page, saisissez votre nom d’utilisateur Letterboxd. Le profil doit être public ; aucun mot de passe
+    n’est demandé. Les derniers films vus sont repris à chaque ouverture de l’app.</p>
+
+  <h2>Ce que l’import change</h2>
+  <ul>
+    <li>Les films vus sont marqués comme vus dans le profil en cours.</li>
+    <li>Vos notes et coups de cœur affinent « Pourrait vous plaire ».</li>
+    <li>La watchlist peut rejoindre Ma liste.</li>
+  </ul>
+  ${cta('guide-letterboxd')}`,
+  faq: [
+    ['L’import Letterboxd marche-t-il sur Apple TV ?', 'L’import se fait sur iPhone ou iPad. Avec Pro ou Ultra, la liste et la progression se synchronisent ensuite avec l’Apple TV.'],
+    ['Faut-il donner mon mot de passe Letterboxd ?', 'Non. L’import utilise le fichier d’export, et le suivi automatique un profil public.'],
+    ['Plaid TV importe-t-il l’historique de TV Time ?', 'Non. Seul Letterboxd est importé.'],
+  ],
+};
+
+const topShelf: SitePage = {
+  path: '/guides/top-shelf-apple-tv/',
+  title: 'Reprendre la lecture depuis le Top Shelf | Plaid TV',
+  description: 'Afficher vos films et séries en cours et Ma liste sur l’écran d’accueil de l’Apple TV avec Plaid TV et le Top Shelf.',
+  h1: 'Vos titres en cours sur l’accueil de l’Apple TV',
+  lead:
+    'Le Top Shelf est la bande d’images en haut de l’écran d’accueil de l’Apple TV. Quand Plaid TV est dans la rangée du ' +
+    'haut, il y montre « Reprendre la lecture » et « Ma liste » du profil en cours : un clic ouvre la fiche du titre, le ' +
+    'bouton Lecture le relance.',
+  updated: '2026-12-09',
+  crumb: 'Top Shelf',
+  kind: 'Article',
+  body: `
+  <h2>L’activer</h2>
+  <ol class="steps">
+    <li>Sur l’écran d’accueil de l’Apple TV, sélectionnez l’icône de Plaid TV et maintenez le bouton central jusqu’à ce
+      qu’elle bouge.</li>
+    <li>Déplacez-la dans la rangée du haut, puis validez.</li>
+    <li>Sélectionnez l’icône : le Top Shelf affiche vos titres en cours et Ma liste.</li>
+  </ol>
+
+  <h2>Ce qu’il montre</h2>
+  <ul>
+    <li><strong>Reprendre la lecture</strong> : les films et épisodes commencés par le profil en cours.</li>
+    <li><strong>Ma liste</strong> : les titres que ce profil a gardés pour plus tard.</li>
+    <li>Changer de profil dans Plaid TV change le Top Shelf.</li>
+  </ul>
+  ${cta('guide-top-shelf')}`,
+  faq: [
+    ['Pourquoi le Top Shelf de Plaid TV est-il vide ?', 'L’app doit être dans la rangée du haut de l’écran d’accueil, et le profil en cours doit avoir des titres en cours ou dans Ma liste.'],
+    ['Le Top Shelf montre-t-il les titres de tout le foyer ?', 'Non, seulement ceux du profil en cours dans Plaid TV.'],
+  ],
+};
+
+const calendar: SitePage = {
+  path: '/guides/calendrier-sorties-series/',
+  title: 'Calendrier des sorties de vos séries | Plaid TV',
+  description: 'Voir la date des prochains épisodes de vos séries et des films attendus, et être prévenu le jour même, avec Plaid TV sur Apple TV et iPhone.',
+  h1: 'Le calendrier des sorties de vos séries',
+  lead:
+    'Plaid TV montre la date des prochains épisodes de chaque série que vous suivez et des films attendus de votre ' +
+    'liste. Ma liste s’ouvre sur les épisodes des 30 prochains jours, le calendrier couvre jusqu’à 120 titres, et sur ' +
+    'iPhone et iPad un rappel arrive à 9 h le jour de la sortie.',
+  updated: '2026-12-09',
+  crumb: 'Calendrier des sorties',
+  kind: 'Article',
+  body: `
+  <h2>Prochains épisodes</h2>
+  <p>Ma liste s’ouvre sur « Prochains épisodes » : les épisodes des 30 prochains jours de chaque série suivie, dans
+    Ma liste ou en cours de visionnage.</p>
+
+  <h2>Le calendrier</h2>
+  <p>Le bouton calendrier, à droite du titre de Ma liste, ouvre les dates de toute votre bibliothèque, passées et à
+    venir : chaque film, à sa date de sortie dans votre pays, et chaque épisode de vos séries, jusqu’à 120 titres.</p>
+  <ul>
+    <li><strong>Sur Apple TV</strong> : une grille du mois et le détail du jour choisi.</li>
+    <li><strong>Sur iPhone et iPad</strong> : les semaines défilent, avec un bouton « Aujourd’hui ».</li>
+  </ul>
+
+  <h2>Les rappels (iPhone et iPad)</h2>
+  <p>La cloche, à côté du calendrier, ouvre les notifications : un rappel à 9 h le jour d’un nouvel épisode ou de la
+    sortie d’un film, avec un interrupteur par titre. Rien d’autre n’est envoyé, sauf si vous activez les annonces de
+    Plaid TV.</p>
+
+  <h2>D’où viennent les dates</h2>
+  <p>De TMDB. Plaid TV les garde sur l’appareil et les redemande toutes les 12 heures pour les titres qui peuvent
+    encore changer.</p>
+  ${cta('guide-calendrier')}`,
+  faq: [
+    ['Comment savoir quand sort le prochain épisode d’une série ?', 'Ajoutez la série à Ma liste dans Plaid TV : « Prochains épisodes » et le calendrier affichent la date de chaque épisode à venir.'],
+    ['Plaid TV prévient-il le jour de la sortie ?', 'Oui, sur iPhone et iPad : un rappel à 9 h, réglable titre par titre.'],
+    ['Le calendrier marche-t-il sur Apple TV ?', 'Oui, sous forme de grille du mois. Les rappels, eux, arrivent sur iPhone et iPad.'],
+  ],
+};
+
+const guides = [calendar, kidsProfile, frenchSubtitles, mkv, letterboxd, topShelf];
 
 const guidesHub: SitePage = {
   path: '/guides/',
