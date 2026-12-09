@@ -7,8 +7,7 @@
 
 import { brandMark, faviconLink } from './ui-kit.ts';
 import { APP_ORIGIN, PUBLIC_ORIGIN } from '../shared.ts';
-
-export const APP_STORE_URL = 'https://apps.apple.com/app/id6834354595';
+import { APP_STORE_URL, NO_HOSTING, appStoreLink, baseStyles, organization, siteFooter, siteNav } from './site-layout.ts';
 
 type Screen = 'tv' | 'phone';
 /** Folder of the exported screenshots: bump it with scripts/landing-images.sh, they are cached for a year. */
@@ -22,11 +21,10 @@ const srcset = (kind: Screen, file: string, ext: string) =>
   SCREEN[kind].widths.map((w) => `${image(file, `${w}.${ext}`)} ${w}w`).join(', ');
 
 const DESCRIPTION =
-  'Plaid TV est une app films et séries pour Apple TV, iPhone et iPad : Top 10 du jour, où regarder chaque titre, ' +
-  'sagas dans l’ordre, calendrier des sorties et un profil par membre du foyer.';
+  'Plaid TV est une app films et séries avec extensions pour Apple TV, iPhone et iPad : Top 10, où regarder, sagas ' +
+  'dans l’ordre, calendrier et profils.';
 
-const structuredData = {
-  '@context': 'https://schema.org',
+const softwareApplication = {
   '@type': 'SoftwareApplication',
   name: 'Plaid TV',
   alternateName: ['Plaid : films et séries', 'PlaidTV', 'Plaid'],
@@ -38,6 +36,16 @@ const structuredData = {
   screenshot: [`${PUBLIC_ORIGIN}${image('tv-accueil', '1920.jpg')}`, `${PUBLIC_ORIGIN}${image('iphone-fiche', '880.jpg')}`],
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
   sameAs: [APP_STORE_URL],
+  publisher: { '@id': organization['@id'] },
+};
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    organization,
+    { '@type': 'WebSite', '@id': `${PUBLIC_ORIGIN}/#website`, url: `${PUBLIC_ORIGIN}/`, name: 'Plaid TV', inLanguage: 'fr-FR', publisher: { '@id': organization['@id'] } },
+    softwareApplication,
+  ],
 };
 
 const faq: [string, string][] = [
@@ -77,50 +85,6 @@ function screen(kind: Screen, file: string, alt: string, options: { eager?: bool
 }
 
 const styles = `
-  :root {
-    --canvas: #141414; --text: #fff; --secondary: rgba(255,255,255,.72); --tertiary: rgba(255,255,255,.57);
-    --hairline: rgba(255,255,255,.12); --accent: #E50914;
-    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-    --gutter: clamp(20px, 5vw, 40px);
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { overflow-x: clip; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
-  body { background: var(--canvas); color: var(--text); font: 400 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; overflow-x: clip; }
-  a { color: inherit; }
-  img { display: block; max-width: 100%; height: auto; }
-  .container { width: min(100% - 2 * var(--gutter), 75rem); margin-inline: auto; }
-
-  .display { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif; font-weight: 700; text-wrap: balance; }
-  .h-hero { font-size: clamp(2.75rem, 7.5vw, 5.75rem); line-height: 1.02; letter-spacing: -0.045em; }
-  .h-section { font-size: clamp(2rem, 4.6vw, 3.5rem); line-height: 1.05; letter-spacing: -0.035em; }
-  .h-small { font-size: clamp(1.6rem, 3vw, 2.25rem); line-height: 1.1; letter-spacing: -0.025em; }
-  .eyebrow { font-size: 14px; font-weight: 600; letter-spacing: 0.01em; color: var(--tertiary); }
-  .muted { color: var(--secondary); }
-  .muted strong { color: var(--text); font-weight: 600; }
-  .muted a { color: var(--text); text-underline-offset: 3px; }
-
-  /* Navigation: a translucent layer the page scrolls under. */
-  body > nav { position: sticky; top: 0; z-index: 10; background: rgba(20,20,20,.72); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
-  body > nav::after { content: ""; position: absolute; inset: auto 0 -1px; height: 1px; background: linear-gradient(90deg, transparent, var(--hairline), transparent); }
-  body > nav .container { display: flex; align-items: center; justify-content: space-between; height: 56px; }
-  .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -0.01em; text-decoration: none; }
-  .brand-mark { width: 28px; height: 28px; border-radius: 7px; overflow: hidden; }
-  .brand-mark svg { display: block; width: 100%; height: 100%; }
-  .nav-links { display: flex; align-items: center; gap: 22px; font-size: 14px; }
-  .nav-links .link { color: var(--secondary); text-decoration: none; transition: color 150ms ease; }
-
-  .button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 999px; background: #fff; color: #000; font-weight: 600; text-decoration: none; -webkit-tap-highlight-color: transparent; transition-property: scale, background-color; transition-duration: 150ms; transition-timing-function: ease-out; }
-  .button:active { scale: 0.96; }
-  .button-small { height: 32px; padding: 0 14px; font-size: 14px; }
-  .button-large { height: 52px; padding: 0 28px; font-size: 17px; }
-  .button-quiet { background: transparent; color: var(--text); border-color: rgba(255,255,255,.28); }
-  a:focus-visible, summary:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 8px; }
-  @media (hover: hover) and (pointer: fine) {
-    .nav-links .link:hover { color: var(--text); }
-    .button:hover { background: #e8e8e8; }
-    .button-quiet:hover { background: rgba(255,255,255,.08); }
-  }
-
   /* Screens: the capture with a soft light behind it. */
   .screen { position: relative; isolation: isolate; }
   .screen picture { display: block; }
@@ -175,41 +139,17 @@ const styles = `
   .split-grid > header { position: sticky; top: 96px; }
   .split-grid > header p { margin-top: 12px; }
 
-  table { width: 100%; border-collapse: collapse; font-size: 16px; }
-  th, td { padding: 16px 12px; text-align: center; border-bottom: 1px solid var(--hairline); }
-  th:first-child, td:first-child { text-align: left; padding-left: 0; color: var(--secondary); font-weight: 400; }
-  thead th { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; vertical-align: bottom; white-space: nowrap; }
-  thead th small { display: block; width: max-content; margin: 0 auto 8px; padding: 3px 9px; border-radius: 999px; background: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: 0; }
-  td.yes::before { content: "✓"; font-weight: 600; }
-  td.no { color: var(--tertiary); }
-  .note { margin-top: 20px; font-size: 15px; color: var(--tertiary); }
-
-  details { border-bottom: 1px solid var(--hairline); }
-  details:first-of-type { border-top: 1px solid var(--hairline); }
-  summary { cursor: pointer; list-style: none; position: relative; padding: 22px 40px 22px 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
-  summary::-webkit-details-marker { display: none; }
-  summary::after { content: ""; position: absolute; right: 6px; top: 50%; width: 9px; height: 9px; border-right: 2px solid var(--tertiary); border-bottom: 2px solid var(--tertiary); translate: 0 -70%; rotate: 45deg; transition: rotate 200ms var(--ease-out), translate 200ms var(--ease-out); }
-  details[open] summary::after { rotate: 225deg; translate: 0 -20%; }
-  details p { padding: 0 40px 24px 0; color: var(--secondary); }
   .changelog time { display: block; font-weight: 600; margin-bottom: 8px; }
 
   .final { padding: clamp(96px, 14vw, 180px) 0 clamp(64px, 8vw, 96px); text-align: center; overflow: hidden; }
   .final .h-section { margin-bottom: 32px; }
-
-  footer { padding: 28px 0 56px; font-size: 13px; color: var(--tertiary); border-top: 1px solid var(--hairline); }
-  footer p + p { margin-top: 8px; }
-  .footer-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 14px; list-style: none; }
-  footer a { color: var(--secondary); text-decoration: none; }
-  @media (hover: hover) and (pointer: fine) { footer a:hover { color: var(--text); } }
 
   @media (max-width: 880px) {
     .feature-grid, .feature.flip .feature-grid, .split-grid { grid-template-columns: minmax(0, 1fr); }
     .feature.flip .copy { order: 0; }
     .split-grid > header { position: static; }
     .details-grid { grid-template-columns: minmax(0, 1fr); }
-    .nav-links .link { display: none; }
     .stage .phone { width: 26%; right: -1%; }
-    th, td { padding: 14px 6px; font-size: 15px; }
   }
 
   /* Motion: sections below the fold settle in as they arrive, hidden only once the script runs. */
@@ -224,10 +164,7 @@ const styles = `
   @media (prefers-reduced-motion: reduce) {
     .js [data-reveal] { opacity: 0; transition: opacity 400ms ease; }
     .js [data-reveal].is-in { opacity: 1; }
-    summary::after { transition: none; }
-  }
-  @media (prefers-reduced-transparency: reduce) { body > nav { background: var(--canvas); backdrop-filter: none; -webkit-backdrop-filter: none; } }
-  @media (prefers-contrast: more) { :root { --secondary: rgba(255,255,255,.9); --tertiary: rgba(255,255,255,.8); --hairline: rgba(255,255,255,.4); } }`;
+  }`;
 
 const plansTable = `
   <table>
@@ -241,28 +178,18 @@ const plansTable = `
   </table>`;
 
 const body = `
-<nav aria-label="Principal">
-  <div class="container">
-    <a class="brand" href="/">${brandMark}Plaid TV</a>
-    <div class="nav-links">
-      <a class="link" href="#tv-time">TV Time</a>
-      <a class="link" href="#formules">Formules</a>
-      <a class="link" href="#questions">Questions</a>
-      <a class="link" href="${APP_ORIGIN}/">Espace compte</a>
-      <a class="button button-small" href="${APP_STORE_URL}">Télécharger</a>
-    </div>
-  </div>
-</nav>
+${siteNav([['/extensions/', 'Extensions'], ['#tv-time', 'TV Time'], ['#formules', 'Formules'], ['#questions', 'Questions']], 'home-nav')}
 
 <main>
   <header class="hero">
     <div class="container">
       <p class="eyebrow">Plaid TV · films et séries</p>
       <h1 class="display h-hero">Ce soir, on regarde quoi&nbsp;?</h1>
-      <p class="lede muted">Plaid TV est une app films et séries pour Apple TV, iPhone et iPad. Elle montre le
-        Top 10 du jour, où regarder chaque titre et les prochaines sorties de vos séries, avec un profil par membre du foyer.</p>
+      <p class="lede muted">Plaid TV est une app films et séries avec extensions pour Apple TV, iPhone et iPad. Elle
+        montre le Top 10 du jour, où regarder chaque titre et les prochaines sorties de vos séries, lit les vidéos de vos
+        propres sources grâce aux extensions, avec un profil par membre du foyer.</p>
       <div class="actions">
-        <a class="button button-large" href="${APP_STORE_URL}">Télécharger sur l’App Store</a>
+        <a class="button button-large" href="${appStoreLink('home-hero')}">Télécharger sur l’App Store</a>
         <small>Gratuit · Apple TV, iPhone et iPad</small>
       </div>
       <div class="stage">
@@ -351,6 +278,24 @@ const body = `
     </div>
   </section>
 
+  <section class="split" id="sources">
+    <div class="container split-grid">
+      <header data-reveal>
+        <h2 class="display h-small">Vos sources, sur grand écran.</h2>
+        <p class="muted">Les extensions de lecture relient vos propres sources vidéo à Plaid TV, depuis l’App Store,
+          sans ordinateur ni réinstallation.</p>
+      </header>
+      <div class="muted" data-reveal>
+        <p>Ajoutez l’adresse d’une extension dans votre espace compte ou dans l’app iPhone : elle arrive sur toutes vos
+          Apple TV, votre iPhone et votre iPad. Plaid TV interroge vos extensions en même temps, choisit la meilleure
+          source que votre écran sait lire et la lance en un clic. Les fichiers MKV, le son DTS et TrueHD et les
+          sous-titres intégrés sont pris en charge.</p>
+        <p class="note">${NO_HOSTING}</p>
+        <p style="margin-top:20px"><a class="button button-quiet button-large" href="/extensions/">Les extensions en détail</a></p>
+      </div>
+    </div>
+  </section>
+
   <section class="split" id="tv-time">
     <div class="container split-grid">
       <header data-reveal>
@@ -370,7 +315,8 @@ const body = `
             <tr><th scope="row">Réactions et communauté</th><td class="no">non</td></tr>
           </tbody>
         </table>
-        <p class="note">L’historique de films peut s’importer depuis Letterboxd, sur iPhone et iPad.</p>
+        <p class="note">L’historique de films peut s’importer depuis Letterboxd, sur iPhone et iPad.
+          <a href="/alternative-tv-time/">Remplacer TV Time, pas à pas</a>.</p>
       </div>
     </div>
   </section>
@@ -404,7 +350,7 @@ const body = `
 
   <section class="split" id="nouveautes">
     <div class="container split-grid">
-      <header data-reveal><h2 class="display h-small">Nouveautés</h2></header>
+      <header data-reveal><h2 class="display h-small">Nouveautés</h2><p class="muted"><a href="/nouveautes/">Toutes les versions</a></p></header>
       <div class="changelog muted" data-reveal>
         <time datetime="2026-12-08">8 décembre 2026 · iPhone et iPad 1.3, Apple TV 1.4</time>
         <p>Recherche qui comprend les fautes de frappe, calendrier des sorties, rappels le jour d’un nouvel épisode
@@ -418,21 +364,12 @@ const body = `
   <section class="final">
     <div class="container">
       <h2 class="display h-section" data-reveal>Votre prochaine soirée<br>commence ici.</h2>
-      <a class="button button-large" href="${APP_STORE_URL}" data-reveal>Télécharger Plaid TV</a>
+      <a class="button button-large" href="${appStoreLink('home-final')}" data-reveal>Télécharger Plaid TV</a>
     </div>
   </section>
 </main>
 
-<footer>
-  <div class="container">
-    <ul class="footer-links">
-      <li><a href="${APP_ORIGIN}/">Espace compte</a></li><li><a href="/support/">Support</a></li><li><a href="/privacy/">Confidentialité</a></li>
-    </ul>
-    <p>Plaid TV, l’app films et séries pour iPhone, iPad et Apple TV. Sans lien avec Plaid Inc. (services financiers) ni avec les autres logiciels nommés Plaid.</p>
-    <p><img src="/img/v2/tmdb.svg" alt="TMDB" width="99" height="13" style="vertical-align:middle;margin-right:6px">Données films et séries fournies par TMDB. Ce produit utilise TMDB et les API de TMDB, sans être approuvé, certifié ni autrement validé par TMDB.
-      Disponibilités sur les plateformes : JustWatch. Affiches et images : leurs ayants droit.</p>
-  </div>
-</footer>
+${siteFooter}
 
 <script>
   (function () {
@@ -469,6 +406,7 @@ export const landingPage = `<!DOCTYPE html>
 <meta property="og:image:height" content="720">
 <meta property="og:locale" content="fr_FR">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="apple-itunes-app" content="app-id=6834354595">
 ${faviconLink}
 <link rel="preload" as="image" type="image/avif" imagesrcset="${srcset('tv', 'tv-accueil', 'avif')}" imagesizes="${SCREEN.tv.sizes}" fetchpriority="high">
 <script type="application/ld+json">${JSON.stringify(structuredData)}</script>
@@ -479,9 +417,7 @@ ${faviconLink}
   }
   document.documentElement.classList.add('js');
 </script>
-<style>${styles}
-  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-</style>
+<style>${baseStyles}${styles}</style>
 </head>
 <body>
 ${body}

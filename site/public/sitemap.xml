@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://plaidtv.com/</loc><lastmod>2026-12-08</lastmod></url>
-  <url><loc>https://plaidtv.com/support/</loc></url>
-  <url><loc>https://plaidtv.com/privacy/</loc></url>
+  <url><loc>https://plaidtv.com/</loc><lastmod>2026-12-09</lastmod></url>
+  <url><loc>https://plaidtv.com/support/</loc><lastmod>2026-12-08</lastmod></url>
+  <url><loc>https://plaidtv.com/privacy/</loc><lastmod>2026-12-08</lastmod></url>
+  <url><loc>https://plaidtv.com/extensions/</loc><lastmod>2026-12-09</lastmod></url>
+  <url><loc>https://plaidtv.com/extensions/ajouter/</loc><lastmod>2026-12-09</lastmod></url>
+  <url><loc>https://plaidtv.com/extensions/sans-ordinateur/</loc><lastmod>2026-12-09</lastmod></url>
+  <url><loc>https://plaidtv.com/alternative-tv-time/</loc><lastmod>2026-12-09</lastmod></url>
+  <url><loc>https://plaidtv.com/nouveautes/</loc><lastmod>2026-12-08</lastmod></url>
+  <url><loc>https://plaidtv.com/presse/</loc><lastmod>2026-12-09</lastmod></url>
+  <url><loc>https://plaidtv.com/a-propos/</loc><lastmod>2026-12-09</lastmod></url>
 </urlset>

@@ -10,7 +10,7 @@
  * The app icon (ADR 0029), same geometry as `scripts/generate-brand-assets.swift`: a television crossed by one red
  * thread on near-black. Inline SVG so every page and the tab icon share it without an image request.
  */
-const BRAND_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#0b0b0c"/>' +
+export const BRAND_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#0b0b0c"/>' +
   '<rect x="24" y="30" width="52" height="36" rx="9" fill="none" stroke="#fff" stroke-width="4"/><rect x="38" y="74" width="24" height="4" rx="2" fill="#fff"/>' +
   '<rect x="13" y="44.5" width="74" height="8" rx="4" fill="#0b0b0c"/><rect x="14" y="46" width="72" height="5" rx="2.5" fill="#e50914"/></svg>';
 /** The mark beside the product name in a page header. */

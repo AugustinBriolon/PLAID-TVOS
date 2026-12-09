@@ -747,12 +747,15 @@ test('plaidtv.com/ is the product page; the portal and the admin answer on app.p
   assert.match(html, /id="tv-time"/, 'answers the TV Time replacement question');
   assert.doesNotMatch(html, /<td class="yes"><\/td>|aria-label="oui"><\/td>/, 'every check mark carries text that engines can read');
   assert.match(html, /Sans lien avec Plaid Inc\./, 'tells the homonyms apart');
-  assert.match(html, /href="https:\/\/apps\.apple\.com\/app\/id6834354595"/);
+  assert.match(html, /href="https:\/\/apps\.apple\.com\/app\/id6834354595\?ct=home-hero"/);
   assert.doesNotMatch(html, /noindex/);
   assert.doesNotMatch(html, /stremio|vortx|\bloge\b|add-?ons?\b|debrid|torrent/i);
   const jsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1]);
-  assert.equal(jsonLd['@type'], 'SoftwareApplication');
-  assert.equal(jsonLd.name, 'Plaid TV');
+  const app = jsonLd['@graph'].find((node: { '@type': string }) => node['@type'] === 'SoftwareApplication');
+  assert.equal(app.name, 'Plaid TV');
+  assert.ok(jsonLd['@graph'].some((node: { '@type': string }) => node['@type'] === 'Organization'));
+  assert.match(html, /avec extensions pour Apple TV, iPhone et iPad/, 'entity line (brief D1)');
+  assert.match(html, /href="\/extensions\/"/);
 
   for (const path of ['/pair?code=PLAID-1234', '/admin']) {
     const moved = await worker.fetch(new Request(`https://plaidtv.com${path}`), env);

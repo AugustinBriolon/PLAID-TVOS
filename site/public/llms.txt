@@ -1,10 +1,19 @@
 # Plaid TV
 
-> Plaid TV (plaidtv.com; App Store name "Plaid : films et séries") is a French film and TV series app for Apple TV, iPhone and iPad: daily Top 10, where to watch each title, film sagas in release or story order, a release calendar with reminders, and one profile per household member. Free to download; Plaid Pro and Ultra add profiles, devices and sync. Plaid hosts no video content. Not related to Plaid Inc. (the fintech company) nor to other software named Plaid, such as an open-source media server. A replacement for TV Time, which shut down on 15 July 2026, for people who watch on Apple TV.
+> Plaid TV (plaidtv.com; App Store name "Plaid : films et séries") is a French film and TV series app with playback extensions for Apple TV, iPhone and iPad, installed from the App Store: daily Top 10, where to watch each title, film sagas in release or story order, a release calendar with reminders, one profile per household member, and optional extensions that play the viewer's own video sources without a computer or sideloading. Free to download; Plaid Pro and Ultra add profiles, devices and sync. Plaid TV hosts no video content and sells or recommends no extension. Not related to Plaid Inc. (the fintech company) nor to other software named Plaid, such as an open-source media server. A replacement for TV Time, which shut down on 15 July 2026, for people who watch on Apple TV.
 
 ## Product
 - [Home](https://plaidtv.com/): features, TV Time comparison, plans, FAQ and changelog (French)
 - [App Store](https://apps.apple.com/app/id6834354595): the iPhone, iPad and Apple TV app
+- [Des extensions sur Apple TV, depuis l’App Store](https://plaidtv.com/extensions/): Plaid TV lit les vidéos de vos extensions sur Apple TV, iPhone et iPad, depuis l’App Store : sans ordinateur, sans Xcode, sans réinstallation.
+- [Ajouter une extension sur Apple TV](https://plaidtv.com/extensions/ajouter/): Ajouter une extension à Plaid TV sur Apple TV, iPhone ou iPad : relier l’Apple TV, coller l’adresse, choisir les profils. Guide et problèmes courants.
+- [Des extensions sur Apple TV sans ordinateur](https://plaidtv.com/extensions/sans-ordinateur/): Trois façons d’utiliser des extensions sur Apple TV : app de l’App Store, installation par Xcode, serveur à la maison. Ce que chacune demande.
+- [Remplacer TV Time, sur Apple TV comme sur iPhone](https://plaidtv.com/alternative-tv-time/): TV Time a fermé le 15 juillet 2026. Plaid TV suit vos séries et films, montre les prochains épisodes et où regarder, sur Apple TV, iPhone et iPad.
+
+## Company
+- [Nouveautés](https://plaidtv.com/nouveautes/): Les nouveautés de Plaid TV sur Apple TV, iPhone et iPad, version par version, avec leur date de sortie sur l’App Store.
+- [Presse](https://plaidtv.com/presse/): Fiche presse de Plaid TV : ce que fait l’app, plateformes, formules, logo et captures d’écran Apple TV et iPhone à télécharger.
+- [À propos de Plaid TV](https://plaidtv.com/a-propos/): Qui fait Plaid TV, pourquoi, et les principes de l’app : aucune vidéo hébergée, données TMDB et JustWatch, pas de pistage publicitaire.
 
 ## Help
 - [Support](https://plaidtv.com/support/): how devices, sync and playback work; contact form
