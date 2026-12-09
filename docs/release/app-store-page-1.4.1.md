@@ -11,6 +11,11 @@ get their own bullet, so the store page and plaidtv.com say the same thing in th
 Applied 2026-12-09: the promotional text below is live on iPhone 1.4 and Apple TV 1.5 (fr-FR, set with
 `asc localizations update --promotional-text`; it needs no review). The other fields wait for a new version.
 
+**Moved to iPhone 1.5 (owner, 2026-12-09):** iPhone 1.4.1 was already in review with the name, subtitle and an earlier
+description; its promotional text was switched to the extensions line, the rest stays for 1.5. When creating iPhone 1.5
+(and Apple TV 1.6), paste the descriptions and keywords below, and say in the review notes how to reach the Creative
+Commons demo extension, since the description now names extensions.
+
 Not sent: App Store Connect refuses a new version while iPhone 1.4 is in review. Apply when the 1.4.1 version exists.
 
 ## What changes where
