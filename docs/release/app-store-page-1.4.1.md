@@ -8,6 +8,9 @@ Updated 2026-12-09 with the entity line that names extensions (brief D1, ADR 008
 avec extensions pour Apple TV, iPhone et iPad. » It opens the promotional text and both descriptions, and extensions
 get their own bullet, so the store page and plaidtv.com say the same thing in the same words.
 
+Applied 2026-12-09: the promotional text below is live on iPhone 1.4 and Apple TV 1.5 (fr-FR, set with
+`asc localizations update --promotional-text`; it needs no review). The other fields wait for a new version.
+
 Not sent: App Store Connect refuses a new version while iPhone 1.4 is in review. Apply when the 1.4.1 version exists.
 
 ## What changes where
