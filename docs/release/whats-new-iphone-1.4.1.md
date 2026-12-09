@@ -55,3 +55,7 @@ run on fe7ccbe (the TestFlight build of 2026-12-08 23:29) refuses identically. N
 cast-sim: verified on the owner's QLED instead (see above).
 
 Store page for 1.4.1 (name « Plaid TV : films et séries », subtitle, keywords, descriptions): `app-store-page-1.4.1.md`.
+
+## Sent 2026-12-09
+
+Build 202612090929 (main d89174a) submitted 08:36 UTC with release AFTER_APPROVAL; also in « Testeurs externes » (beta review waiting). Review notes: NEW IN 1.4.1 (store name, AirPlay, « Lire sur… » outcome, foreground refresh, TMDB). The « Lire sur… » outcome line stays out of What's New until Apple TV 1.6 ships.
