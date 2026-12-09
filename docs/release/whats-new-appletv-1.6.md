@@ -6,7 +6,8 @@ on the iPhone (the Apple TV never sends AirPlay); they ship in iPhone 1.4.1. App
 while 1.5 is in review: create 1.6 once 1.5 is approved or released.
 
 Every line must be checkable in the build sent (Guideline 2.3.1). Verified so far:
-- Menu burst (4bf144c): tvOS simulator, `testRoute20MenuBurstStaysInTheApp`; not yet on the owner's Apple TV.
+- Menu burst (4bf144c): `testRoute20MenuBurstStaysInTheApp` passed on the tvOS simulator and on the owner's
+  Apple TV HD « Apple TV Augustin » (2026-12-09). Not run on « Séjour »: the UI-test runner's wildcard profile lacks it.
 - « Lire sur… » outcome (ee1e34e): unit and Worker tests; server live; not yet seen end to end.
 - Foreground sync (0bcb6c9): unit test; not yet seen with one account on two screens.
 - TMDB logo (47c8857): check it in Réglages › À propos on the Apple TV before keeping the line.
