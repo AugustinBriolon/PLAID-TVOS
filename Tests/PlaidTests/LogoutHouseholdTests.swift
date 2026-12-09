@@ -19,7 +19,7 @@ struct LogoutHouseholdTests {
         extensions.plan = .ultra
         extensions.mirror(["https://streams.test"])
 
-        let auth = AuthService()
+        let auth = AuthService(credentials: InMemoryCredentialStorage())
         let engine = CloudSyncEngine(
             auth: auth,
             profiles: profiles,
@@ -105,7 +105,7 @@ struct LogoutHouseholdTests {
     }
 
     @Test func addingAnExtensionPostsItsURLWithTheAccountToken() throws {
-        let auth = AuthService()
+        let auth = AuthService(credentials: InMemoryCredentialStorage())
         auth.setAuthenticated(token: "jwt", email: "a@example.com")
         defer { auth.logout() }
 
@@ -119,7 +119,7 @@ struct LogoutHouseholdTests {
     }
 
     @Test func changingAnExtensionWhileSignedOutIsRefused() {
-        let auth = AuthService()
+        let auth = AuthService(credentials: InMemoryCredentialStorage())
         auth.logout()
         #expect(throws: URLError.self) { try auth.addonRequest(manifestURL: "https://addon.example/manifest.json", method: "DELETE") }
     }
@@ -132,7 +132,7 @@ struct LogoutHouseholdTests {
         let library = LibraryStore(profileID: profiles.activeID, defaults: defaults)
         library.toggleMyList(movie("tt1"))
         let extensions = ExtensionStore(storage: InMemorySecretStorage([]), profileStorage: InMemorySecretStorage())
-        let auth = AuthService()
+        let auth = AuthService(credentials: InMemoryCredentialStorage())
         let engine = CloudSyncEngine(auth: auth, profiles: profiles, library: library, extensions: extensions,
                                      defaults: defaults)
         return (engine, profiles, library, auth)

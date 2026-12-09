@@ -95,6 +95,14 @@ final class InMemorySecretStorage: SecretStorage, @unchecked Sendable {
     }
 }
 
+final class InMemoryCredentialStorage: CredentialStorage, @unchecked Sendable {
+    var values: [String: String] = [:]
+
+    func save(key: String, value: String) { values[key] = value }
+    func load(key: String) -> String? { values[key] }
+    func delete(key: String) { values[key] = nil }
+}
+
 func makeDefaults() -> UserDefaults {
     UserDefaults(suiteName: "tests.\(UUID().uuidString)")!
 }

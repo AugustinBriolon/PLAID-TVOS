@@ -155,13 +155,14 @@ public final class AuthService {
     public private(set) var pairingError: String?
 
     @ObservationIgnored private var pollTask: Task<Void, Never>?
-    private let keychainService = "com.h6245.plaid.auth"
+    private let credentials: CredentialStorage
 
-    public init() {
+    public init(credentials: CredentialStorage = KeychainCredentialStorage()) {
+        self.credentials = credentials
         self.welcomeDismissed = UserDefaults.standard.bool(forKey: Self.welcomeDismissedKey)
         self.wasSignedOutRemotely = UserDefaults.standard.bool(forKey: Self.signedOutRemotelyKey)
-        self.token = loadFromKeychain(key: "jwt-token")
-        self.accountEmail = loadFromKeychain(key: "account-email")
+        self.token = credentials.load(key: "jwt-token")
+        self.accountEmail = credentials.load(key: "account-email")
         #if DEBUG
         // Store-screenshot automation: a signed-in session can be injected at launch (Debug builds only).
         if let token = UserDefaults.standard.string(forKey: "plaidDebugToken"),
@@ -179,7 +180,7 @@ public final class AuthService {
         welcomeDismissed = true
         wasSignedOutRemotely = false
         // The household was cleared or never had an account: guest profiles made from now on stay at a sign-in.
-        deleteFromKeychain(key: Self.revokedAccountKey)
+        credentials.delete(key: Self.revokedAccountKey)
         UserDefaults.standard.set(true, forKey: Self.welcomeDismissedKey)
     }
 
@@ -189,7 +190,7 @@ public final class AuthService {
     public func handleRevokedSession(reason: SignOutReason? = nil) {
         signOutReason = reason
         // Kept so a sign-in to another account knows the local household is not its own.
-        if let accountEmail { saveToKeychain(key: Self.revokedAccountKey, value: accountEmail) }
+        if let accountEmail { credentials.save(key: Self.revokedAccountKey, value: accountEmail) }
         clearCredentials()
         devices = []
         plan = .free
@@ -609,16 +610,16 @@ public final class AuthService {
     private func clearCredentials() {
         self.token = nil
         self.accountEmail = nil
-        deleteFromKeychain(key: "jwt-token")
-        deleteFromKeychain(key: "account-email")
+        credentials.delete(key: "jwt-token")
+        credentials.delete(key: "account-email")
         stopPairingSession()
     }
 
     func setAuthenticated(token: String, email: String, signedOut: [String]? = nil) {
-        if let revoked = loadFromKeychain(key: Self.revokedAccountKey), revoked.lowercased() != email.lowercased() {
+        if let revoked = credentials.load(key: Self.revokedAccountKey), revoked.lowercased() != email.lowercased() {
             willSignInToAnotherAccount?()
         }
-        deleteFromKeychain(key: Self.revokedAccountKey)
+        credentials.delete(key: Self.revokedAccountKey)
         wasSignedOutRemotely = false
         signOutReason = nil
         if let signedOut, !signedOut.isEmpty {
@@ -630,25 +631,38 @@ public final class AuthService {
         }
         self.token = token
         self.accountEmail = email
-        saveToKeychain(key: "jwt-token", value: token)
-        saveToKeychain(key: "account-email", value: email)
+        credentials.save(key: "jwt-token", value: token)
+        credentials.save(key: "account-email", value: email)
     }
 
     /// Legacy tokens (no session id) get replaced when the API mints a device session.
     public func adoptUpgradedToken(_ token: String) {
         guard !token.isEmpty, token != self.token else { return }
         self.token = token
-        saveToKeychain(key: "jwt-token", value: token)
+        credentials.save(key: "jwt-token", value: token)
     }
+}
 
-    // MARK: - Keychain Helpers
+/// Where the account token, e-mail and revoked-account marker live: the Keychain in the app, memory in tests,
+/// so a test run never signs the real device out.
+public protocol CredentialStorage: Sendable {
+    func save(key: String, value: String)
+    func load(key: String) -> String?
+    func delete(key: String)
+}
 
-    private func saveToKeychain(key: String, value: String) {
+/// One generic-password item per key, UTF-8 value (the format every shipped build already reads).
+public struct KeychainCredentialStorage: CredentialStorage {
+    private let service: String
+
+    public init(service: String = "com.h6245.plaid.auth") { self.service = service }
+
+    public func save(key: String, value: String) {
         guard let data = value.data(using: .utf8) else { return }
-        deleteFromKeychain(key: key)
+        delete(key: key)
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
+            kSecAttrService as String: service,
             kSecAttrAccount as String: key,
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
@@ -656,10 +670,10 @@ public final class AuthService {
         SecItemAdd(query as CFDictionary, nil)
     }
 
-    private func loadFromKeychain(key: String) -> String? {
+    public func load(key: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
+            kSecAttrService as String: service,
             kSecAttrAccount as String: key,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
@@ -670,10 +684,10 @@ public final class AuthService {
         return String(data: data, encoding: .utf8)
     }
 
-    private func deleteFromKeychain(key: String) {
+    public func delete(key: String) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
+            kSecAttrService as String: service,
             kSecAttrAccount as String: key
         ]
         SecItemDelete(query as CFDictionary)
