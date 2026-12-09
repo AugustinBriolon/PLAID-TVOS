@@ -41,3 +41,15 @@ Nouveautés
 ```
 
 App Review gate for these three commits: see `whats-new-appletv-1.6.md` (same changes, same verdicts).
+
+## cast-sim matrix, 2026-12-09 on main 0bcb6c9 (iPhone 18 Pro Max simulator, CAST_SIM_PROXY_PAC on the work network)
+
+| Film | chromecast-3 | google-tv | android-tv | chromecast-ultra |
+|---|---|---|---|---|
+| H.264 1080p + AC-3 5.1 | pass | pass | pass | pass |
+| HEVC 4K Main 10 + TrueHD + AC-3 | load refused | pass | pass | pass |
+
+The chromecast-3 refusal is the device's limit, not a regression: a 3rd generation Chromecast decodes neither HEVC nor
+4K (shaka 4032, `hvc1.2.4.L150.90 2160p`), the phone keeps playing, as tester « Sarah » reported on 2026-12-07. The same
+run on fe7ccbe (the TestFlight build of 2026-12-08 23:29) refuses identically. Not a blocker. AirPlay is not covered by
+cast-sim: verified on the owner's QLED instead (see above).
