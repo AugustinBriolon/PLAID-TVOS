@@ -276,6 +276,8 @@ To do:
 | 2 Authority | 4–8 | 20 curated `/sagas/` + hub (if R9 cleared), 4 `/comparatif/`, `/meilleures-apps-apple-tv/`, 3 guides, `/extensions/creer/`; O3–O6 | 5+ referring domains; first saga pages in top 20 |
 | 3 Scale | 9–16 | sagas to 50–100 (only curated), remaining guides, `/calendrier/` hub, `/en/` if D3 = yes | see §11 |
 
+Phase 3 as built (2026-12-09, [ADR 0089](adr/0089-every-curated-saga-on-the-site.md)): the 23 sagas the apps curate, not 50–100; a calendar guide instead of a `/calendrier/` data page; no `/en/` while the apps are French only (D3 = no for now).
+
 Each phase: commit and deploy per page, re-run the AEO prompt set (scheduled task `plaid-aeo-remeasure`, 2027-01-08).
 
 ## 10. Acceptance criteria per page (definition of done for the developer)
