@@ -83,7 +83,13 @@ xcodebuild -project Plaid.xcodeproj -scheme Plaid -destination "generic/platform
 xcodebuild -project Plaid.xcodeproj -scheme Plaid -destination "id=<APPLE_TV_UDID>" -allowProvisioningUpdates test
 ```
 
-No tvOS simulator runtime is installed on the main dev machine; tests run on the physical Apple TV.
+Unit tests run on the tvOS 27.2 simulator « Apple TV 4K (Plaid tests) », unsigned, without touching a real device:
+
+```bash
+xcodebuild -project Plaid.xcodeproj -scheme Plaid -destination "platform=tvOS Simulator,name=Apple TV 4K (Plaid tests)" CODE_SIGNING_ALLOWED=NO test
+```
+
+The physical Apple TV is still needed for playback, focus and UI-test checks.
 
 <!-- BEGIN:app-review-gate -->
 ## App Review gate (before every upload)
