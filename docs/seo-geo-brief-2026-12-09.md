@@ -320,6 +320,9 @@ Add 5 prompts on extensions to the AEO set: « app apple tv avec extensions », 
 | D6 | Allow AI training crawlers (GPTBot, Google-Extended) | Keep allowed: being in training data helps unprompted mentions; no downside for a marketing site. |
 | D7 | TMDB agreement before saga pages | Send the drafted request now; saga pages wait for the answer (R9). |
 
+Decided 2026-12-09: D1 yes, D4 yes, D5 yes without the owner's name, and "add-on" allowed once, in the definition on
+`/extensions/` ([ADR 0087](adr/0087-static-marketing-pages-on-pages.md)). D2, D3, D6 and D7 stay open.
+
 ## 13. What not to do
 
 - No pages for the generic add-on/piracy queries, no "best addons" list, no add-on names, no "free films".
