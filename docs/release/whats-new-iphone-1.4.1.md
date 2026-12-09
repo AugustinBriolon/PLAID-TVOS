@@ -53,3 +53,5 @@ The chromecast-3 refusal is the device's limit, not a regression: a 3rd generati
 4K (shaka 4032, `hvc1.2.4.L150.90 2160p`), the phone keeps playing, as tester « Sarah » reported on 2026-12-07. The same
 run on fe7ccbe (the TestFlight build of 2026-12-08 23:29) refuses identically. Not a blocker. AirPlay is not covered by
 cast-sim: verified on the owner's QLED instead (see above).
+
+Store page for 1.4.1 (name « Plaid TV : films et séries », subtitle, keywords, descriptions): `app-store-page-1.4.1.md`.
