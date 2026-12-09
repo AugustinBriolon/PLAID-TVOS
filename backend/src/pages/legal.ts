@@ -1,7 +1,11 @@
 /** Static legal HTML pages — same material language as the foyer portal. */
 
 import { brandMark, faviconLink } from './ui-kit.ts';
-import { APP_ORIGIN } from '../shared.ts';
+import { APP_ORIGIN, PUBLIC_ORIGIN } from '../shared.ts';
+
+/** Canonical and description: search engines index these pages on plaidtv.com only (sitemap, ADR 0087). */
+const indexHead = (path: string, description: string) =>
+  `<link rel="canonical" href="${PUBLIC_ORIGIN}${path}">\n  <meta name="description" content="${description}">`;
 
 /** The page document; `head` adds tags such as a description or structured data. */
 export const shell = (title: string, body: string, head = '') => `<!DOCTYPE html>
@@ -166,7 +170,8 @@ export const privacyPolicyHTML = shell(
   'Confidentialité',
   `<h1>Confidentialité</h1>
    <p class="lede">Ce que Plaid collecte, pourquoi, et comment le supprimer.</p>
-   <div class="card"><pre>${privacyPolicyText.replace(/</g, '&lt;')}</pre></div>`
+   <div class="card"><pre>${privacyPolicyText.replace(/</g, '&lt;')}</pre></div>`,
+  indexHead('/privacy/', 'Ce que Plaid TV collecte sur Apple TV, iPhone et iPad, pourquoi, combien de temps, et comment supprimer votre compte et vos données.')
 );
 
 /** The support page; with a Turnstile site key the form proves a person before sending (ADR 0058). */
@@ -239,5 +244,6 @@ export const supportPage = (turnstileSiteKey?: string) => shell(
      });
    })();
    </script>
-   ${turnstileSiteKey ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>' : ''}`
+   ${turnstileSiteKey ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>' : ''}`,
+  indexHead('/support/', 'Aide de Plaid TV : relier une Apple TV, appareils et formules, synchronisation, extensions, lecture sur un autre écran, et formulaire de contact.')
 );

@@ -711,7 +711,11 @@ test('support and privacy answer with and without the trailing slash, free of ec
   for (const path of ['/support', '/support/', '/privacy', '/privacy/']) {
     const res = await worker.fetch(new Request(`https://plaid.test${path}`), env);
     assert.equal(res.status, 200, path);
-    assert.doesNotMatch(await res.text(), /stremio|vortx|\bloge\b|add-?ons?\b|debrid|torrent/i, path);
+    const html = await res.text();
+    assert.doesNotMatch(html, /stremio|vortx|\bloge\b|add-?ons?\b|debrid|torrent/i, path);
+    // Indexed on plaidtv.com only, under the trailing-slash URL the sitemap lists.
+    assert.match(html, new RegExp(`<link rel="canonical" href="https://plaidtv\\.com/${path.replace(/\//g, '')}/">`), path);
+    assert.match(html, /<meta name="description" content="[^"]{80,155}">/, path);
   }
 });
 
