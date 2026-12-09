@@ -27,7 +27,8 @@ Read the repository rules in `../.claude/CLAUDE.md` (contributors section) and A
 ## Build and test
 
 - `scripts/package-samsung.sh` writes `dist/Plaid-Samsung.wgt` (unsigned) and the copy in `site/public/tv/`.
-  Commit both when you change the app; publishing the site is the owner's step.
+  Commit both when you change the app; publishing the site is the owner's step. `cd backend && npm test` fails
+  (`test/tv-copy.test.ts`) when the copy and `samsung/` differ: rerun the script, never edit `site/public/tv/`.
 - Quick check: open `index.html` through a local server in a desktop browser (arrow keys work), pointed at a local
   Worker. Real check: the TV's browser at `https://plaidtv.com/tv/` after the owner publishes, or a signed install
   (`README.md`).
