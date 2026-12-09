@@ -118,6 +118,10 @@ struct LogoutHouseholdTests {
         #expect(body == ["manifestUrl": "https://addon.example/manifest.json"])
     }
 
+    @Test func theSharedServiceKeepsTestCredentialsOutOfTheKeychain() {
+        #expect(AuthService.shared.credentials is InMemoryCredentialStorage)
+    }
+
     @Test func changingAnExtensionWhileSignedOutIsRefused() {
         let auth = AuthService(credentials: InMemoryCredentialStorage())
         auth.logout()

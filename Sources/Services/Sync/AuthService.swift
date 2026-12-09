@@ -110,7 +110,10 @@ public struct DeviceSession: Decodable, Identifiable, Equatable, Sendable {
 @MainActor
 @Observable
 public final class AuthService {
-    public static let shared = AuthService()
+    /// Under XCTest the app is only the test host: its credentials stay in memory, so a test run never reads,
+    /// overwrites or signs out the real account of the device it runs on.
+    public static let shared = AuthService(credentials: ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+        ? KeychainCredentialStorage() : InMemoryCredentialStorage())
 
     /// URL de base de l'API Cloudflare Worker (modifiable dans les préférences ou build)
     public var apiBaseURL: String {
@@ -155,7 +158,7 @@ public final class AuthService {
     public private(set) var pairingError: String?
 
     @ObservationIgnored private var pollTask: Task<Void, Never>?
-    private let credentials: CredentialStorage
+    let credentials: CredentialStorage
 
     public init(credentials: CredentialStorage = KeychainCredentialStorage()) {
         self.credentials = credentials
@@ -692,6 +695,15 @@ public struct KeychainCredentialStorage: CredentialStorage {
         ]
         SecItemDelete(query as CFDictionary)
     }
+}
+
+/// Credentials kept for the life of the process only (test runs).
+final class InMemoryCredentialStorage: CredentialStorage, @unchecked Sendable {
+    var values: [String: String] = [:]
+
+    func save(key: String, value: String) { values[key] = value }
+    func load(key: String) -> String? { values[key] }
+    func delete(key: String) { values[key] = nil }
 }
 
 /// Why the account signed a device out (ADR 0066). Raw values: the `reason` of the server's 401.
