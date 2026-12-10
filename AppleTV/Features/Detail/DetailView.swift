@@ -106,7 +106,8 @@ struct DetailView: View {
         }
         .task(id: "\(model.state == .loaded)-\(extensions.activeURLs.joined(separator: ","))") {
             guard model.state == .loaded else { return }
-            await model.checkAvailability(extensions: extensions.activeURLs, targetVideoID: resume?.video?.id, device: .current)
+            await model.checkAvailability(extensions: extensions.activeURLs, targetVideoID: resume?.video?.id, device: .current,
+                                          audioLanguage: preferences.preferredAudioLanguage)
         }
         .restoresFocusAfterPlayback($focused, to: playOrigin)
         .alert("Bande-annonce", isPresented: $showsYouTubeHint) {

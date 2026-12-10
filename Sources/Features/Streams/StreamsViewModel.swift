@@ -23,11 +23,15 @@ final class StreamsViewModel {
     @ObservationIgnored private var largestSize: Int64 = 0
     /// What this device plays; injected in tests so the ranking does not depend on the Apple TV they run on.
     @ObservationIgnored private let device: DeviceCapabilities?
+    /// The profile's preferred audio: sources in it come first (nil in tests that check other criteria).
+    @ObservationIgnored private let audioLanguage: String?
 
-    init(service: MediaProviding = MediaService(), initialStreams: [StreamItem]? = nil, device: DeviceCapabilities? = nil) {
+    init(service: MediaProviding = MediaService(), initialStreams: [StreamItem]? = nil, device: DeviceCapabilities? = nil,
+         audioLanguage: String? = nil) {
         self.service = service
         prefetched = initialStreams
         self.device = device
+        self.audioLanguage = audioLanguage
     }
 
     var playableCount: Int { streams.filter(\.isPlayable).count }
@@ -86,10 +90,11 @@ final class StreamsViewModel {
             fetched = await service.fetchStreams(type: type, id: videoID, extensionBaseURLs: extensions)
         }
         let device = self.device ?? .current
+        let audioLanguage = self.audioLanguage
         let keepsUnplayable = filter == .all
         // Parsing hundreds of release names would hitch the focus engine on an Apple TV HD: off the main actor.
         let (ranked, presented) = await Task.detached(priority: .userInitiated) {
-            let ranked = StreamRanker.rankWithReleases(fetched, device: device)
+            let ranked = StreamRanker.rankWithReleases(fetched, device: device, audioLanguage: audioLanguage)
             let presented = ranked
                 .filter { keepsUnplayable || $0.stream.isPlayable }
                 .map { SourcePresentation(stream: $0.stream, release: $0.release, decodesHEVC: device.decodesHEVC) }

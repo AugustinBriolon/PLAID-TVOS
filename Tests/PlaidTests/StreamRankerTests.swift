@@ -61,4 +61,34 @@ struct StreamRankerTests {
         ])
         #expect(ranked.map(\.url) == ["https://bluray", "https://cam", "https://3d"])
     }
+
+    /// The resumed episode opened a Turkish and English file while the profile asks for French.
+    @Test func preferredAudioLanguageComesBeforeSpeedAndQuality() {
+        let streams = [
+            stream("[RD+] 4K", "Show.S01E05.2160p.WEB.TUR.ENG.x264", url: "https://tr-en"),
+            stream("[RD+] 1080p", "Show.S01E05.1080p.WEB.x264", url: "https://untagged"),
+            stream("720p", "Show.S01E05.MULTi.VFF.720p.WEB.x264", url: "https://vff"),
+            stream("[RD+] 1080p", "Show.S01E05.VOSTFR.1080p.WEB.x264", url: "https://vostfr"),
+        ]
+        let french = StreamRanker.rank(streams, audioLanguage: "fr").map(\.url)
+        // Named French first, then untagged (unknown audio), then files naming only other languages.
+        // VOSTFR names French subtitles, not a French voice.
+        #expect(french.first == "https://vff")
+        #expect(french.firstIndex(of: "https://untagged")! < french.firstIndex(of: "https://tr-en")!)
+        #expect(french.firstIndex(of: "https://untagged")! < french.firstIndex(of: "https://vostfr")!)
+        #expect(StreamRanker.playbackCandidates(streams, audioLanguage: "fr").first?.url == "https://vff")
+        // English speakers get the English file; without a language the old order stands (quality, then speed).
+        #expect(StreamRanker.rank(streams, audioLanguage: "en").first?.url == "https://tr-en")
+        #expect(StreamRanker.rank(streams).first?.url == "https://tr-en")
+    }
+
+    @Test func languageNeverBeatsPlayabilityOrDecoding() {
+        let appleTVHD = DeviceCapabilities(maxQuality: .fullHD, decodesHEVC: false)
+        let ranked = StreamRanker.rank([
+            stream("T", "Show.VFF.1080p.x265", url: "https://vff-hevc"),
+            stream("T", "Show.VFF.1080p", url: nil, infoHash: "h"),
+            stream("T", "Show.ENG.1080p.x264", url: "https://eng-avc"),
+        ], device: appleTVHD, audioLanguage: "fr")
+        #expect(ranked.first?.url == "https://eng-avc")
+    }
 }

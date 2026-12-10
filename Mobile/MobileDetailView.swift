@@ -66,7 +66,8 @@ struct MobileDetailView: View {
             await model.checkAvailability(
                 extensions: extensions.activeURLs,
                 targetVideoID: resume?.video?.id,
-                device: .current
+                device: .current,
+                audioLanguage: AppPreferences.shared.preferredAudioLanguage
             )
         }
         .sheet(item: $sourcePicker, onDismiss: handleSourcePickerDismiss) { target in

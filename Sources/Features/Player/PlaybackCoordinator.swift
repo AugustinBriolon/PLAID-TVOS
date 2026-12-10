@@ -52,6 +52,8 @@ final class PlaybackCoordinator {
     @ObservationIgnored private let extensions: ExtensionStore
     @ObservationIgnored private let library: LibraryStore
     @ObservationIgnored private let device: DeviceCapabilities
+    /// The profile's preferred audio, read at each lookup: sources in it come first.
+    @ObservationIgnored private let audioLanguage: @MainActor () -> String?
 
     /// Funnel steps (ADR 0056), wired to the Worker by the apps; nothing is sent from tests.
     @ObservationIgnored var onFirstPlay: () -> Void = {}
@@ -68,11 +70,13 @@ final class PlaybackCoordinator {
     @ObservationIgnored private var lastLookup = StreamLookup(streams: [])
     @ObservationIgnored private var lastLookupVideoID: String?
 
-    init(service: MediaProviding, extensions: ExtensionStore, library: LibraryStore, device: DeviceCapabilities? = nil) {
+    init(service: MediaProviding, extensions: ExtensionStore, library: LibraryStore, device: DeviceCapabilities? = nil,
+         audioLanguage: @escaping @MainActor () -> String? = { AppPreferences.shared.preferredAudioLanguage }) {
         self.service = service
         self.extensions = extensions
         self.library = library
         self.device = device ?? .current
+        self.audioLanguage = audioLanguage
     }
 
     /// Plays `video` (or, for a series without one, the resume/first episode). `preferred` comes from the source picker.
@@ -173,8 +177,10 @@ final class PlaybackCoordinator {
         lastLookup = lookup
         lastLookupVideoID = videoID
         let streams = lookup.streams
-        var candidates = StreamRanker.continuing(StreamRanker.playbackCandidates(streams, device: device),
-                                                 from: streams, bingeGroup: bingeGroup)
+        let language = audioLanguage()
+        var candidates = StreamRanker.continuing(
+            StreamRanker.playbackCandidates(streams, device: device, audioLanguage: language),
+            from: streams, bingeGroup: bingeGroup, audioLanguage: language)
         // Resume on the source used last time: another release may lack the subtitles or the audio chosen then.
         if let key = library.playbackChoice(for: videoID)?.sourceKey,
            let same = streams.first(where: { $0.isPlayable && $0.sourceKey == key }) {
@@ -189,7 +195,7 @@ final class PlaybackCoordinator {
         let streams = lastLookupVideoID == session.videoID
             ? lastLookup.streams
             : await service.lookUpStreams(type: session.item.type, id: session.videoID, extensionBaseURLs: extensions.activeURLs).streams
-        return StreamRanker.rankWithReleases(streams, device: device)
+        return StreamRanker.rankWithReleases(streams, device: device, audioLanguage: audioLanguage())
     }
 
     /// Looks up the next episode's sources in the background while the credits play (ADR 0054).

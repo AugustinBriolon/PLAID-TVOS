@@ -27,7 +27,8 @@ struct MobileStreamsView: View {
         self.initialStreams = initialStreams
         self.onDownload = onDownload
         self.onSelect = onSelect
-        _model = State(initialValue: StreamsViewModel(initialStreams: initialStreams))
+        _model = State(initialValue: StreamsViewModel(initialStreams: initialStreams,
+                                                       audioLanguage: AppPreferences.shared.preferredAudioLanguage))
     }
 
     var body: some View {

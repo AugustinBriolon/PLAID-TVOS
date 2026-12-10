@@ -8,7 +8,8 @@ struct PlaybackCoordinatorTests {
 
     private func makeCoordinator(_ service: StubService, extensions urls: [String] = ["https://extension"]) -> PlaybackCoordinator {
         let extensions = ExtensionStore(storage: InMemorySecretStorage(urls), profileStorage: InMemorySecretStorage())
-        return PlaybackCoordinator(service: service, extensions: extensions, library: library, device: .all)
+        return PlaybackCoordinator(service: service, extensions: extensions, library: library, device: .all,
+                                   audioLanguage: { "fr" })
     }
 
     /// ADR 0084: a handed-over request reports once whether it started or what the viewer saw instead.

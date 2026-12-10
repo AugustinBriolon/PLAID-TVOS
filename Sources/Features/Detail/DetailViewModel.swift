@@ -136,7 +136,8 @@ final class DetailViewModel {
     }
 
     /// Checks once per (videoID, extensions) whether at least one playable stream exists on this Apple TV.
-    func checkAvailability(extensions: [String], targetVideoID: String?, device: DeviceCapabilities = .all) async {
+    func checkAvailability(extensions: [String], targetVideoID: String?, device: DeviceCapabilities = .all,
+                           audioLanguage: String? = nil) async {
         let checkID: String? = switch item.type {
         case .movie: summary.id
         case .series: targetVideoID ?? episodes.firstEpisode?.id
@@ -149,7 +150,7 @@ final class DetailViewModel {
 
         availability = .checking
         let fetched = await service.fetchStreams(type: item.type, id: checkID, extensionBaseURLs: extensions)
-        let ranked = StreamRanker.rank(fetched, device: device)
+        let ranked = StreamRanker.rank(fetched, device: device, audioLanguage: audioLanguage)
         prefetchedStreams = ranked
         checkedVideoID = checkID
 
