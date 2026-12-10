@@ -44,6 +44,21 @@ Review notes paragraph (Apple TV 1.6 and iPhone 1.4.1):
 > demo account signed in on an iPhone and an Apple TV, play a title on the iPhone, open « Lire sur » and pick the
 > Apple TV.
 
+## App Review gate for the 2026-12-10 changes (guidelines last updated 2026-10-16, read 2026-12-10)
+
+Apple TV 1.6 and iPhone 1.5 builds from main ae37e6f (ADR 0090).
+
+| Change | Guideline | Verdict | Why |
+|---|---|---|---|
+| Sources ranked by the preferred audio language | 2.1, 5.1.1 | Pass | Ordering only, on the device; the language preference already existed and never leaves the device. |
+| Series resume with the last episode's choice | 5.1.1 | Pass | Stored with the other playback choices in the profile's local library, not synced, not sent. |
+| « Choisir une source » in a series' « Plus » | 2.1 | Pass | Same picker as the episode card's long press. |
+| Subtitles above the controls (picture scaled) | 2.5.1 | Pass | SwiftUI scale on the video view; libVLC's private vout variables were rejected for this reason. |
+| Skip pill focus ring, lost focus back to the page | 2.1, 2.4.3 | Pass | Remote navigation unchanged; the rail and Menu routes passed on the owner's Apple TV HD (Route15 cut by the device link, not an assertion). |
+
+No new permission, background mode, network call, purchase or data kind. Store notes for these versions should
+mention the language-first source choice and the series resume (2.3.1).
+
 Before upload: the Apple TV Menu test on the owner's device (memory « Menu burst device check »), the demo account
 path (`node scripts/check-review-account.mjs`), deploy the Worker for the privacy policy line, then TestFlight to the
 external group.
