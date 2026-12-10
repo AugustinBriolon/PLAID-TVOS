@@ -35,6 +35,15 @@ struct DetailView: View {
         library.resumeEntry(forTitle: model.summary.id, aliases: model.idAliases)
     }
 
+    /// What « Choisir une source » in « Plus » picks for: the film, or the series' episode to resume (else its first).
+    private var sourcePickerTarget: SourcePickerTarget? {
+        guard model.item.type == .series else {
+            return SourcePickerTarget(video: nil, videoID: model.summary.id, title: model.summary.name)
+        }
+        guard let episode = resume?.video ?? model.detail?.videos?.firstEpisode else { return nil }
+        return SourcePickerTarget(video: episode, videoID: episode.id, title: "\(model.summary.name) · \(episode.code)")
+    }
+
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
@@ -237,10 +246,10 @@ struct DetailView: View {
                     if let trailerURL = model.trailerURL {
                         Button("Bande-annonce", systemImage: "play.rectangle") { openTrailer(trailerURL) }
                     }
-                    if model.item.type == .movie {
-                        Button("Choisir une source", systemImage: "list.bullet") {
-                            sourcePicker = SourcePickerTarget(video: nil, videoID: model.summary.id, title: model.summary.name)
-                        }
+                    // A series picks for the episode « Lecture » would play: changing its language was otherwise
+                    // only reachable with a long press on the episode card.
+                    if let target = sourcePickerTarget {
+                        Button("Choisir une source", systemImage: "list.bullet") { sourcePicker = target }
                     }
                 }
                 // Feeds "Pourrait vous plaire": a liked title brings its neighbours, a disliked one is never suggested.
