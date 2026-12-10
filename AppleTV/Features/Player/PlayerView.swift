@@ -23,6 +23,9 @@ struct PlayerView: View {
     /// nor react to remote touches.
     private var surfaceFocused: Bool { focus == .surface }
     private var isOverlayVisible: Bool { controlsVisible || scrubber.isActive }
+    /// The tvOS screen is always 1080 pt high, whatever the TV's resolution.
+    private static let subtitleLiftScale: CGFloat = 1 - controlsBandHeight / 1080
+    private var liftsSubtitles: Bool { isOverlayVisible && engine.selectedSubtitleID >= 0 }
     init(session: PlaybackSession, playback: PlaybackCoordinator) {
         self.session = session
         _controller = State(initialValue: PlayerController(playback: playback))
@@ -34,6 +37,10 @@ struct PlayerView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             VideoSurface(view: engine.videoView).ignoresSafeArea()
+                // libVLC draws subtitles inside the picture, at a margin fixed when the library starts: the picture
+                // shrinks above the controls so the lines stay readable over the timeline, not under it.
+                .scaleEffect(liftsSubtitles ? Self.subtitleLiftScale : 1, anchor: .top)
+                .animation(reduceMotion ? nil : Theme.Motion.fade, value: liftsSubtitles)
 
             Button(action: surfaceClick) {
                 Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
