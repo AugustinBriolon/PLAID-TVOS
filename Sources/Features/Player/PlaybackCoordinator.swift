@@ -118,8 +118,9 @@ final class PlaybackCoordinator {
                   Date().timeIntervalSince(prefetched.at) < Self.prefetchLifetime {
             candidates = prefetched.candidates
         } else {
-            // « Épisode suivant » keeps the player: stay with the release group that was playing.
-            candidates = await lookUpCandidates(type: item.type, videoID: videoID, bingeGroup: keepsPlayer ? playingBingeGroup : nil)
+            // « Épisode suivant » keeps the player's release group; a resume takes the last episode watched's group.
+            let group = keepsPlayer ? playingBingeGroup : seriesChoice(itemID: item.id, videoID: videoID)?.bingeGroup
+            candidates = await lookUpCandidates(type: item.type, videoID: videoID, bingeGroup: group)
         }
         prefetched = nil
         guard token == resolveToken else { return }
@@ -270,7 +271,10 @@ final class PlaybackCoordinator {
         reportCast(started: true)
         guard let session, session.item.id != Self.testLinkItemID else { return }
         playingBingeGroup = stream.behaviorHints?.bingeGroup
-        library.rememberPlayback(for: session.videoID) { $0.sourceKey = stream.sourceKey }
+        remember(session) { choice in
+            choice.sourceKey = stream.sourceKey
+            choice.bingeGroup = stream.behaviorHints?.bingeGroup
+        }
     }
 
     /// Subtitle files the extensions offer for the source playing now.
@@ -283,7 +287,7 @@ final class PlaybackCoordinator {
     /// The viewer picked a track in the player: the next resume of this title uses it again.
     func rememberTracks(audioTitle: String? = nil, subtitleTitle: String? = nil, subtitlesOff: Bool? = nil) {
         guard let session, session.item.id != Self.testLinkItemID else { return }
-        library.rememberPlayback(for: session.videoID) { choice in
+        remember(session) { choice in
             if let audioTitle { choice.audioTitle = audioTitle }
             if let subtitlesOff {
                 choice.subtitlesOff = subtitlesOff
@@ -292,8 +296,29 @@ final class PlaybackCoordinator {
         }
     }
 
+    /// The tracks to start with: this episode's own choice, else the one made on the series' latest episode.
     func rememberedChoice() -> PlaybackChoice? {
-        session.flatMap { library.playbackChoice(for: $0.videoID) }
+        guard let session else { return nil }
+        let own = library.playbackChoice(for: session.videoID)
+        let series = seriesChoice(itemID: session.item.id, videoID: session.videoID)
+        guard let base = own ?? series.map({ PlaybackChoice(updatedAt: $0.updatedAt) }) else { return nil }
+        return base.filled(from: series)
+    }
+
+    /// The series-wide choice, kept under the series id; nil for a film (its video is the title itself).
+    private func seriesChoice(itemID: String, videoID: String) -> PlaybackChoice? {
+        itemID == videoID ? nil : library.playbackChoice(for: itemID)
+    }
+
+    /// Saves a choice for what plays, and for its series too so the next episode resumed starts the same way.
+    private func remember(_ session: PlaybackSession, _ change: (inout PlaybackChoice) -> Void) {
+        library.rememberPlayback(for: session.videoID, change)
+        if session.video != nil, session.item.id != session.videoID {
+            library.rememberPlayback(for: session.item.id) { choice in
+                change(&choice)
+                choice.sourceKey = nil
+            }
+        }
     }
 
     /// Every candidate failed to open or to keep playing. The player closes at once; the alert follows once the

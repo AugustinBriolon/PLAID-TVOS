@@ -155,6 +155,54 @@ struct PlaybackCoordinatorTests {
         #expect(coordinator.session?.candidates.first?.url == "https://e2")
     }
 
+    /// Resuming another episode starts like the last one watched: its release group, its audio and subtitles.
+    @Test func aResumedEpisodeTakesTheLastEpisodesChoice() async {
+        let series = show("tt1")
+        let group = StreamBehaviorHints(bingeGroup: "team-vff-1080p")
+        var service = StubService()
+        service.details["tt1"] = MediaDetail(id: "tt1", name: "Série", type: .series, videos: [episode(1, 1), episode(1, 2)])
+        service.streams["tt1:1:1"] = [StreamItem(name: "[RD+] VFF", title: "S01E01 VFF 720p", url: "https://e1-vff", behaviorHints: group)]
+        service.streams["tt1:1:2"] = [
+            StreamItem(name: "[RD+] 4K", title: "S01E02 2160p", url: "https://e2-4k"),
+            StreamItem(name: "[RD+] VFF", title: "S01E02 VFF 720p", url: "https://e2-vff", behaviorHints: group),
+        ]
+        let coordinator = makeCoordinator(service)
+
+        await coordinator.play(item: series, video: episode(1, 1))
+        coordinator.rememberSource(service.streams["tt1:1:1"]![0])
+        coordinator.rememberTracks(audioTitle: "Anglais (VO)")
+        coordinator.rememberTracks(subtitleTitle: "Français", subtitlesOff: false)
+        coordinator.close()
+
+        // Not « Épisode suivant »: a later resume from the title's page.
+        await coordinator.play(item: series, video: episode(1, 2))
+        #expect(coordinator.session?.candidates.first?.url == "https://e2-vff")
+        let choice = coordinator.rememberedChoice()
+        #expect(choice?.audioTitle == "Anglais (VO)")
+        #expect(choice?.subtitleTitle == "Français")
+        // The episode's own later choice wins over the series one.
+        coordinator.rememberTracks(audioTitle: "Français")
+        #expect(coordinator.rememberedChoice()?.audioTitle == "Français")
+        #expect(library.playbackChoice(for: "tt1")?.sourceKey == nil)
+    }
+
+    @Test func aFilmKeepsNoSeriesChoice() async {
+        var service = StubService()
+        service.streams["tt9"] = [stream("[RD+]", url: "https://a")]
+        let coordinator = makeCoordinator(service)
+        await coordinator.play(item: movie("tt9"))
+        coordinator.rememberTracks(audioTitle: "Français")
+        #expect(library.playbackChoice(for: "tt9")?.audioTitle == "Français")
+        #expect(coordinator.rememberedChoice()?.audioTitle == "Français")
+    }
+
+    @Test func aChoiceSavedBefore15StillDecodes() throws {
+        let old = #"{"sourceKey":"a.mkv","audioTitle":"Français","updatedAt":0}"#
+        let choice = try JSONDecoder().decode(PlaybackChoice.self, from: Data(old.utf8))
+        #expect(choice.sourceKey == "a.mkv")
+        #expect(choice.bingeGroup == nil)
+    }
+
     @Test func preferredStreamBypassesRanking() async {
         let coordinator = makeCoordinator(StubService())
         await coordinator.play(item: movie("tt9"), preferred: stream("Manual", url: "https://manual"))
