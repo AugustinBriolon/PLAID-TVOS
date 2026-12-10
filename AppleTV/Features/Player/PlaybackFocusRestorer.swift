@@ -6,15 +6,15 @@ struct PlaybackFocusRestorer: ViewModifier {
     @Environment(PlaybackCoordinator.self) private var playback
     let focus: FocusState<String?>.Binding
     let origin: String?
+    @State private var restoreTask: Task<Void, Never>?
 
     func body(content: Content) -> some View {
         content.onChange(of: playback.session == nil) { _, closed in
             guard closed, let origin else { return }
-            Task {
-                // Wait for the cover dismissal so the focus engine accepts the request.
-                try? await Task.sleep(for: .milliseconds(250))
-                focus.wrappedValue = origin
-            }
+            // Retried from 120 ms: a single request after 250 ms was dropped while the cover still dismissed, and the
+            // focus then stayed wherever tvOS put it.
+            FocusRestorer.schedule(target: origin, focus: focus, currentTask: &restoreTask,
+                                   isStillPending: { focus.wrappedValue != origin }, onExhausted: {})
         }
     }
 }

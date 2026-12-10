@@ -264,7 +264,11 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.movementDidFailNotification)) { note in
             guard let context = note.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext,
                   !Self.coverIsShown else { return }
-            if railFocus == nil, context.focusHeading.contains(.left) {
+            if railFocus == nil, context.previouslyFocusedItem == nil {
+                // Nothing held the focus (a cover or a menu just closed, the page's restore still pending): the move
+                // failed for that, not because the viewer stood at the left edge. Give the page its focus back.
+                resetFocus(in: contentScope)
+            } else if railFocus == nil, context.focusHeading.contains(.left) {
                 openRailFromPage()
             } else if railFocus != nil, context.focusHeading.contains(.right) {
                 // Nothing on the page at that height (top of Accueil, a title page): « right » still leaves the rail.
