@@ -5,6 +5,10 @@ import SwiftUI
 struct PlayerPill: View {
     let title: String
     let systemImage: String
+    /// Apple TV: the click on the picture would press it, so it wears the credits buttons' focus ring. The pill is
+    /// not focusable itself (ADR 0054); without the ring nothing showed that the click would skip.
+    var looksFocused = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Label(title, systemImage: systemImage)
@@ -14,7 +18,10 @@ struct PlayerPill: View {
             .padding(.vertical, Theme.Spacing.xs)
             .background(Color.black.opacity(0.55))
             .clipShape(Capsule())
-            .overlay { Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 1) }
+            .overlay { Capsule().strokeBorder(.white.opacity(looksFocused ? 1 : 0.2), lineWidth: looksFocused ? 3 : 1) }
+            .scaleEffect(Theme.Motion.scale(focused: looksFocused, pressed: false, focusScale: 1.06, reduceMotion: reduceMotion))
+            .shadow(color: .black.opacity(looksFocused ? 0.4 : 0), radius: 14, y: 7)
+            .animation(Theme.Motion.focus, value: looksFocused)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
     }
@@ -22,6 +29,12 @@ struct PlayerPill: View {
 
 extension PlayerPill {
     static let skipOpening = PlayerPill(title: "Passer le générique", systemImage: "forward.fill")
+
+    func focusLook(_ focused: Bool) -> PlayerPill {
+        var pill = self
+        pill.looksFocused = focused
+        return pill
+    }
 }
 
 /// The two choices over the end credits, both players (ADR 0064): « Regarder le générique » and « Épisode suivant »,

@@ -82,7 +82,7 @@ struct PlayerView: View {
 
             // Over the opening, controls or not. Not focusable: a click on the picture skips it (ADR 0054).
             if controller.showsSkipOpening, panel == nil, !scrubber.isActive {
-                PlayerPill.skipOpening
+                PlayerPill.skipOpening.focusLook(focus == .surface)
                     .padding(.trailing, Theme.Spacing.gutter)
                     .padding(.bottom, isOverlayVisible ? Self.controlsBandHeight + Theme.Spacing.m : Theme.Spacing.xl)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
