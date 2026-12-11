@@ -812,6 +812,17 @@ final class VLCPlayerEngine: NSObject {
         player.currentVideoSubTitleDelay = SubtitleDelay.microseconds(seconds)
     }
 
+    /// Raises the subtitles by `points` of the screen (0 puts them back), the picture staying where it is.
+    func liftSubtitles(by points: CGFloat) {
+        let selector = NSSelectorFromString("playerInstance") // VLCMediaPlayer+Internal.h, not in the public headers
+        guard player.responds(to: selector) else { return }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> UnsafeMutableRawPointer?
+        let instance = unsafeBitCast(player.method(for: selector), to: Getter.self)(player, selector)
+        guard let instance else { return }
+        // libVLC counts display pixels: a 4K screen has two per point.
+        SubtitleMargin.set(Int((points * videoView.traitCollection.displayScale).rounded()), on: instance)
+    }
+
     private var resyncPending = false
 
     /// One seek for changes made together (the default audio and subtitles at start). The later of libVLC's time and
