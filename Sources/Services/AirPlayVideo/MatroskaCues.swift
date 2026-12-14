@@ -13,6 +13,8 @@ public struct MatroskaHead: Equatable, Sendable {
     public var videoTrack: UInt64?
     /// Seconds between two frames of the video track, when the file says.
     public var frameDuration: Double?
+    /// The video track's transfer characteristics, when the file says (ISO 23001-8: 16 is PQ, 18 is HLG).
+    public var videoTransfer: UInt64?
     /// File offsets of the top-level elements the seek table lists, by element id.
     public var positions: [UInt32: Int] = [:]
     /// The subtitle tracks, in the file's order (`MatroskaSubtitles`).
@@ -111,6 +113,10 @@ public enum Matroska {
                 if let duration = fields.first(where: { $0.id == 0x23_E383 }) {
                     head.frameDuration = Double(EBML.unsigned(bytes, duration.payload)) / 1_000_000_000
                 }
+                // 0xE0: Video, 0x55B0: Colour, 0x55BA: TransferCharacteristics.
+                head.videoTransfer = [0xE0, 0x55B0, 0x55BA].reduce(Optional(entry.payload)) { range, id in
+                    range.flatMap { range in EBML.children(of: bytes, in: range).first { $0.id == id }?.payload }
+                }.map { EBML.unsigned(bytes, $0) }
             case 0x11:
                 head.subtitleTracks.append(subtitleTrack(bytes, fields, number: EBML.unsigned(bytes, number.payload), index: index))
             default: break

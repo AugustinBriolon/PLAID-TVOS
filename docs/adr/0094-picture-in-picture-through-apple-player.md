@@ -1,56 +1,61 @@
-# 94. Picture in Picture hands the film to Apple's player through the phone's own HLS conversion
+# 94. Picture in Picture takes libVLC's own pictures, drawn through an Apple display layer
 
 Date: 2026-12-14
 
 ## Status
 
-Accepted. Builds on the AirPlay video conversion (ADR 0084 and the `Mobile/Cast` HLS stream).
+Accepted. Replaces the first decision recorded under this number the same day (hand the film to Apple's player
+through the phone's HLS conversion), after the owner tried it on an iPhone.
 
 ## Context
 
-- Keeping a film on screen while using another app on iPhone or iPad needs Picture in Picture (PiP). iOS only offers it
-  for an `AVPlayerLayer` or for an `AVSampleBufferDisplayLayer` fed by the app.
-- Playback goes through libVLC (VLCKit 3.7.3), which draws into its own view and has no PiP. AVPlayer cannot open
-  the MKV files extensions return, but the iPhone already converts them to HLS on the phone for AirPlay video
-  (`AirPlayVideoSession`, served by `LocalMediaServer`), with the chosen sound and, for indexed films, text subtitles.
-- Two routes were tried on 2026-12-14:
-  - A: libVLC decodes into memory buffers (`vmem` callbacks) that the app copies into an
-    `AVSampleBufferDisplayLayer`. The spike drew the picture, but every frame is copied on the CPU, HDR is lost,
-    the window's play and skip buttons need a playback delegate kept in step with libVLC, and libVLC's callback
-    order (unlock before display) crashed the first version. Too fragile to ship; the spike was deleted.
-  - B: hand the film to AVPlayer for the time of the window, with the AirPlay conversion pointed at the loopback.
+- Keeping a film on screen while using another app on iPhone or iPad needs Picture in Picture (PiP). iOS only offers
+  it for an `AVPlayerLayer` or for an `AVSampleBufferDisplayLayer` fed by the app.
+- Playback goes through libVLC (VLCKit 3.7.3), which draws into its own view. Its headers and binary were searched on
+  2026-12-14: no PiP support. VLCKit 4 has one, but is an alpha and changes the whole engine API, Apple TV included.
+- First try, shipped to the owner's iPhone on 2026-12-14: on the PiP button, stop libVLC, convert the film to HLS on
+  the phone (the AirPlay video conversion) and play it in AVPlayer; reopen libVLC on the way back. The owner's
+  verdict: slow to open, jerky in the window, a reload on the way back, and no window when simply leaving the app.
+  All four come from changing player: iOS opens the window by itself only for a layer that already shows the film.
 - App Review (guidelines of 2026-10-16, read 2026-12-14): 2.5.4 the `audio` background mode is already declared, and
-  Apple's PiP documentation requires that mode; 2.3.1 the feature is visible (a button) and goes in the review notes; 5.2.2/5.2.3
-  only the viewer's extension films go to PiP, never a YouTube trailer (trailers open in the YouTube app, so
-  YouTube's API terms III.E.1 and III.I.6–9 are untouched).
+  Apple's PiP documentation requires that mode; 2.3.1 the feature is visible (a button) and goes in the review notes;
+  2.5.1 only public Apple API is used (libVLC's C functions are libVLC's public API, reached with `dlsym` because
+  VLCKit 3 leaves them out of its module); 5.2.2/5.2.3 trailers open in the YouTube app and never go to the window.
 
 ## Decision
 
-- Route B. `VLCPlayerEngine.beginPictureInPicture()` stops libVLC and plays the same film in
-  `AirPlayVideoPlayback(onThisDevice: true)`: AirPlay off on that player, the stream read on `127.0.0.1` (works
-  without Wi-Fi), no wait for a TV to take the picture. `Mobile/PictureInPicture.swift` puts that player's layer over
-  the libVLC view and starts the window as soon as `isPictureInPicturePossible` turns true.
-- Leaving the window calls `endPictureInPicture(keepsPlaying:)`: libVLC opens the film again at the second Apple's
-  player reached, with the sound and subtitle tracks the viewer had (`reopen`, also used when AirPlay video ends).
-  « Back to the app » keeps playing; closing the window leaves the film paused there.
-- The button (« Image dans l’image », `pip.enter`) shows only when `PictureInPictureEligibility.isOffered` says so:
-  PiP supported by the device, the film not on a TV or Chromecast, a known length, H.264 or HEVC video, a sound track
-  the conversion can carry, and no bitmap subtitle (PGS, VobSub, DVB, XSUB) chosen, since only text subtitles can be
-  carried. Pure, tested in `PictureInPictureEligibilityTests`.
-- A conversion that fails (Apple's player refuses the stream, or nothing plays within 25 s) gives the film back to
-  libVLC where it was, and hides the button for that film. `AirPlayVideoPlayback` now observes the item's status, so a
-  refusal is seen at once instead of waiting for the time observer, which stays silent on a refused stream; AirPlay
-  to a TV gains the same.
-- No automatic PiP when the app goes to the background: the viewer asks for it. PiP is not a cast: no cast
-  diagnostic is started, none is sent, and the AirPlay outcome memory is not touched.
-- iPhone and iPad only. tvOS has no use for it here.
+- On iPhone and iPad, libVLC no longer draws into its own view. `VLCFrameSink` (`Mobile/`) registers libVLC's
+  video callbacks (`libvlc_video_set_callbacks`): libVLC copies each picture, subtitles blended in, into a
+  `CVPixelBuffer` from a pool, and the sink enqueues it at once on an `AVSampleBufferDisplayLayer`, the player's
+  video view. libVLC keeps the clock and the sound. One path for the app and for the window.
+- `Mobile/PictureInPicture.swift` gives that layer to `AVPictureInPictureController`. The window opens from the
+  « Image dans l’image » button, and by itself when the viewer leaves the app while the film plays
+  (`canStartPictureInPictureAutomaticallyFromInline`), never while the film is on a TV or a Chromecast. Its play,
+  pause and skip buttons drive the engine. « Back to the app » keeps playing; closing the window pauses the film.
+- Pixel layout (`FramePixelFormat`, tested), chosen from what the decoder gives libVLC: eight-bit films are asked as
+  NV12; ten-bit pictures as P010; the eight-bit BGRA an iPhone's hardware decoder gives for a ten-bit HEVC film
+  (`CVPB`, seen on an iPhone 16 Pro) is taken as it comes, with no conversion. The layer only shows HDR when told
+  how to read the numbers: the engine reads the film's Matroska header (`MatroskaHead.videoTransfer`: PQ or HLG) and
+  the sink tags each picture.
+- While the window is open, the background timer that turns the video track off after three minutes does not fire.
+- A libVLC build without the callbacks draws into the view as before, with no PiP. `PLAID_DEBUG_VLC_VIEW=1` forces
+  that in debug builds, and `PLAID_DEBUG_FRAME_SINK=1` prints pictures shown, refused and lost and the thermal state
+  every 5 s, to compare the two paths on the same film.
+- Kept from the first try: `AirPlayVideoPlayback` observes its item's status, so a stream the player refuses is seen
+  in a second, and a film coming back from AirPlay video reopens with the sound and subtitle tracks the viewer had.
+- Thresholds that send this back to the owner: dropped pictures on 4K HEVC, thermal state « serious » within ten
+  minutes, or HDR that looks worse than before.
 
 ## Consequences
 
-- The window opens about a second after the tap on a local H.264 film (simulator, 2026-12-14); a network film takes
-  as long as the conversion needs to start.
-- In the window: text subtitles only for films with a Matroska index plan (the AirPlay rule); HDR follows what the
-  AirPlay conversion keeps; the picture changes source once each way (a short cut).
-- The simulator's AVPlayer refuses the 4K HEVC Main 10 test film (`CoreMediaErrorDomain -12927`): the fallback was
-  seen working there. Whether real iPhones accept it, and the window's own buttons (pause, skip, close, back to the
-  app), need a check on a real iPhone: taps on the PiP window do not reach apps in the simulator.
+- No hand-off: the window opens at once, the film does not reload on the way back, and image subtitles (PGS) are in
+  the picture like text ones.
+- Every picture is copied once by the processor, where libVLC's own view drew decoded pictures directly: more
+  battery and heat, most on 4K. Measured on an iPhone 16 Pro on 2026-12-14 (`PLAID_DEBUG_FRAME_SINK`): a 720p H.264
+  film and a 4K HEVC HDR10 film each held 24 pictures a second for their two minutes, none refused, at most one
+  lost at the start, thermal state nominal. Ten minutes and a film from the network were not measured.
+- HDR pictures are tagged PQ or HLG for films whose header says so; libVLC's view did its own conversion to
+  standard range. Whether the result looks right on the iPhone's screen is the owner's eye to judge: no tool here
+  sees it. A ten-bit film whose header is silent is shown untagged.
+- Subtitles are drawn at the film's resolution, not the screen's: on a low-resolution film they are softer.
+- The Apple TV app is untouched.

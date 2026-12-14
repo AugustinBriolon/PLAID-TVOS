@@ -122,7 +122,6 @@ struct MobilePlayerView: View {
         // iOS runs the lock screen's clock from the rate: a refresh on each change and every 5 s keeps it right.
         .onChange(of: controller?.engine.phase) { nowPlaying?.update() }
         .onChange(of: airPlayOpen) { _, open in if !open { interact() } }
-        .onChange(of: controller?.engine.isInPictureInPicture) { _, inside in if inside != true { pictureInPicture?.engineLeft() } }
         .onChange(of: externalDisplay.soundName) { _, name in sendPicture(to: name) }
         .onChange(of: Int((controller?.engine.currentTime ?? 0) / 5)) { nowPlaying?.update() }
         // No sleep in front of a film watched here. A Chromecast reads the film from this iPhone: a phone locked
@@ -132,7 +131,8 @@ struct MobilePlayerView: View {
             UIApplication.shared.isIdleTimerDisabled = false
             nowPlaying?.end()
             nowPlaying = nil
-            pictureInPicture?.engineLeft()
+            pictureInPicture?.end()
+            pictureInPicture = nil
             externalDisplay.video = nil
             controller?.close()
         }
@@ -174,12 +174,6 @@ struct MobilePlayerView: View {
             MobileVideoSurface(video: controller.engine.videoView, isOnTV: externalDisplay.isActive)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
-            // Apple's player, while the film is in it for Picture in Picture: the window takes this layer's picture.
-            if controller.engine.isInPictureInPicture, let pictureInPicture {
-                MobileVideoSurface(video: pictureInPicture.view, isOnTV: false)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-            }
             let airPlayScreen = controller.engine.isOnAirPlayVideo ? externalDisplay.soundName : nil
             if let notice = controller.engine.castNotice, !controller.engine.isCasting {
                 Label(notice, systemImage: "exclamationmark.tv")
@@ -297,7 +291,7 @@ struct MobilePlayerView: View {
             .accessibilityLabel("Lire sur")
             .accessibilityValue(controller.engine.isCasting ? "Lecture sur \(controller.engine.castName ?? "un autre appareil")" : "")
 
-            if let pictureInPicture, controller.engine.offersPictureInPicture(isSupported: PictureInPicture.isSupported) {
+            if let pictureInPicture, controller.engine.offersPictureInPicture, !externalDisplay.isActive {
                 Button { pictureInPicture.start() } label: {
                     Image(systemName: "pip.enter")
                         .font(.body.weight(.semibold))

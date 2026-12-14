@@ -1,85 +1,97 @@
 import AVKit
-import UIKit
+import CoreMedia
 
-/// Picture in Picture for the iPhone and iPad player (ADR 0094). libVLC draws into a view the system window cannot
-/// take, so the film first goes to Apple's player through the phone's own HLS conversion
-/// (`VLCPlayerEngine.beginPictureInPicture`); the window opens once that stream plays, a few seconds later. Leaving
-/// the window gives the film back to libVLC at the same second.
+/// The system Picture in Picture window over libVLC's pictures (`VLCFrameSink`, ADR 0094). The film never changes
+/// player: the window takes the layer the app already draws, so it opens at once, by itself when the viewer leaves
+/// the app while the film plays or from the player's button, and coming back needs no loading. Its play, pause and
+/// skip buttons drive the engine.
 @MainActor
 final class PictureInPicture: NSObject {
-    /// Shows Apple's player in the app while the window opens, and is the layer the window takes its picture from.
-    let view = PlayerLayerView()
     private let engine: VLCPlayerEngine
-    private var controller: AVPictureInPictureController?
-    private var possible: NSKeyValueObservation?
-    private var deadline: Task<Void, Never>?
+    private let controller: AVPictureInPictureController
+    /// The window's progress bar reads the layer's clock: it is kept on the engine's.
+    private let timebase: CMTimebase
+    private var clock: Task<Void, Never>?
+    private var wasPlaying: Bool?
     /// The viewer tapped « back to the app » in the window, rather than closing it.
     private var restores = false
 
-    /// A conversion that has not played after this long will not: the film stays in the app.
-    private static let openingTimeout: Duration = .seconds(25)
-
     static var isSupported: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
 
-    init(engine: VLCPlayerEngine) {
+    init?(engine: VLCPlayerEngine) {
+        var timebase: CMTimebase?
+        CMTimebaseCreateWithSourceClock(allocator: nil, sourceClock: CMClockGetHostTimeClock(), timebaseOut: &timebase)
+        guard Self.isSupported, let timebase else { return nil }
         self.engine = engine
+        self.timebase = timebase
+        let layer = engine.frameSink.displayLayer
+        layer.controlTimebase = timebase
+        let playback = PlaybackDelegate()
+        controller = AVPictureInPictureController(contentSource: .init(sampleBufferDisplayLayer: layer, playbackDelegate: playback))
         super.init()
-    }
-
-    func start() {
-        guard controller == nil else { return }
-        engine.beginPictureInPicture()
-        guard let player = engine.pictureInPicturePlayer,
-              let controller = AVPictureInPictureController(playerLayer: view.playerLayer) else { return giveUp() }
-        view.playerLayer.player = player
+        playback.owner = self
+        self.playback = playback
         controller.delegate = self
-        self.controller = controller
-        restores = false
-        possible = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] controller, _ in
-            guard controller.isPictureInPicturePossible else { return }
-            Task { @MainActor in self?.openWindow() }
-        }
-        deadline = Task { [weak self] in
-            try? await Task.sleep(for: Self.openingTimeout)
-            guard !Task.isCancelled, self?.controller?.isPictureInPictureActive == false else { return }
-            self?.giveUp()
+        clock = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.sync()
+                try? await Task.sleep(for: .milliseconds(500))
+            }
         }
     }
 
-    /// The film left Apple's player another way (another film, the player closed, the stream failed): the window
-    /// closes with it.
-    func engineLeft() {
-        guard controller != nil else { return }
-        if controller?.isPictureInPictureActive == true { controller?.stopPictureInPicture() }
-        tearDown()
+    /// The content source keeps its delegate weakly.
+    private var playback: PlaybackDelegate?
+
+    func start() { controller.startPictureInPicture() }
+
+    /// The player closes: the window goes with it.
+    func end() {
+        clock?.cancel()
+        if controller.isPictureInPictureActive { controller.stopPictureInPicture() }
+        engine.frameSink.displayLayer.controlTimebase = nil
+        engine.isInPictureInPicture = false
     }
 
-    private func openWindow() {
-        guard let controller, !controller.isPictureInPictureActive else { return }
-        possible = nil
-        controller.startPictureInPicture()
+    private func sync() {
+        let playing = engine.phase == .playing
+        CMTimebaseSetTime(timebase, time: CMTime(seconds: engine.currentTime, preferredTimescale: 600))
+        CMTimebaseSetRate(timebase, rate: playing ? 1 : 0)
+        // Leaving the app opens the window only for a film that is on this screen.
+        let automatic = engine.offersPictureInPicture
+        if controller.canStartPictureInPictureAutomaticallyFromInline != automatic {
+            controller.canStartPictureInPictureAutomaticallyFromInline = automatic
+        }
+        if playing != wasPlaying {
+            wasPlaying = playing
+            controller.invalidatePlaybackState()
+        }
     }
 
-    private func giveUp() {
-        tearDown()
-        engine.endPictureInPicture(keepsPlaying: true)
+    fileprivate var timeRange: CMTimeRange {
+        engine.duration > 0
+            ? CMTimeRange(start: .zero, duration: CMTime(seconds: engine.duration, preferredTimescale: 600))
+            : CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity)
     }
 
-    private func tearDown() {
-        deadline?.cancel()
-        (deadline, possible, controller) = (nil, nil, nil)
-        view.playerLayer.player = nil
+    fileprivate var isPaused: Bool { engine.phase != .playing }
+
+    fileprivate func setPlaying(_ playing: Bool) {
+        playing ? engine.play() : engine.pause()
+        sync()
+    }
+
+    fileprivate func skip(by seconds: Double) {
+        engine.seek(to: min(max(0, engine.currentTime + seconds), max(engine.duration - 1, 0)))
     }
 }
 
 extension PictureInPicture: AVPictureInPictureControllerDelegate {
     nonisolated func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
-        MainActor.assumeIsolated { deadline?.cancel() }
-    }
-
-    nonisolated func pictureInPictureController(_ controller: AVPictureInPictureController,
-                                                failedToStartPictureInPictureWithError error: any Error) {
-        MainActor.assumeIsolated { giveUp() }
+        MainActor.assumeIsolated {
+            restores = false
+            engine.isInPictureInPicture = true
+        }
     }
 
     nonisolated func pictureInPictureController(_ controller: AVPictureInPictureController,
@@ -91,25 +103,34 @@ extension PictureInPicture: AVPictureInPictureControllerDelegate {
 
     nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
         MainActor.assumeIsolated {
-            guard self.controller === controller else { return }
-            let keepsPlaying = restores
-            tearDown()
-            engine.endPictureInPicture(keepsPlaying: keepsPlaying)
+            engine.isInPictureInPicture = false
+            // Closed rather than brought back: nobody watches, the film waits where it was.
+            if !restores { engine.pause() }
         }
     }
 }
 
-/// A view whose layer is an `AVPlayerLayer`, the kind the Picture in Picture window takes.
-final class PlayerLayerView: UIView {
-    override class var layerClass: AnyClass { AVPlayerLayer.self }
-    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+/// What the window asks of a player that is not AVPlayer.
+private final class PlaybackDelegate: NSObject, AVPictureInPictureSampleBufferPlaybackDelegate {
+    @MainActor weak var owner: PictureInPicture?
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        backgroundColor = .black
-        isUserInteractionEnabled = false
-        playerLayer.videoGravity = .resizeAspect
+    func pictureInPictureController(_ controller: AVPictureInPictureController, setPlaying playing: Bool) {
+        MainActor.assumeIsolated { owner?.setPlaying(playing) }
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+    func pictureInPictureControllerTimeRangeForPlayback(_ controller: AVPictureInPictureController) -> CMTimeRange {
+        MainActor.assumeIsolated { owner?.timeRange ?? CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity) }
+    }
+
+    func pictureInPictureControllerIsPlaybackPaused(_ controller: AVPictureInPictureController) -> Bool {
+        MainActor.assumeIsolated { owner?.isPaused ?? true }
+    }
+
+    func pictureInPictureController(_ controller: AVPictureInPictureController, didTransitionToRenderSize newRenderSize: CMVideoDimensions) {}
+
+    func pictureInPictureController(_ controller: AVPictureInPictureController, skipByInterval skipInterval: CMTime,
+                                    completion completionHandler: @escaping () -> Void) {
+        MainActor.assumeIsolated { owner?.skip(by: skipInterval.seconds) }
+        completionHandler()
+    }
 }

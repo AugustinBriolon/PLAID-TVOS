@@ -42,7 +42,15 @@ final class VLCPlayerEngine: NSObject {
 
     /// Called once the engine reports it is playing and the track lists are known.
     @ObservationIgnored var onPlaying: (() -> Void)?
+    #if os(iOS)
+    /// libVLC's pictures go to an Apple display layer, the kind Picture in Picture takes (ADR 0094).
+    @ObservationIgnored let frameSink = VLCFrameSink()
+    @ObservationIgnored var videoView: UIView { frameSink.view }
+    /// False when this libVLC lacks the callbacks: it draws into the view itself, and there is no Picture in Picture.
+    @ObservationIgnored private var drawsThroughFrameSink = false
+    #else
     @ObservationIgnored let videoView = UIView()
+    #endif
     @ObservationIgnored private(set) var currentURL: URL?
     /// The per-media options the current source was opened with (its headers): previews open it the same way.
     @ObservationIgnored private(set) var currentOptions: [String] = []
@@ -50,8 +58,6 @@ final class VLCPlayerEngine: NSObject {
     @ObservationIgnored private var lastTimeSample: Double?
     @ObservationIgnored private var didNotifyPlaying = false
     @ObservationIgnored private var resumeRequested = true
-    /// The film comes back from Picture in Picture closed by the viewer: it waits, paused, where it was.
-    @ObservationIgnored private var pausesOnceOpened = false
     /// The tracks the viewer had before libVLC opened this film again, chosen back once it plays.
     @ObservationIgnored private var keptTracks: KeptTracks?
     private struct KeptTracks { var audio: Int32; var subtitle: Int32; var added: URL? }
@@ -202,7 +208,15 @@ final class VLCPlayerEngine: NSObject {
         player = VLCMediaPlayer(library: Self.library(options: Self.libraryDefaults + style.rendererOptions(on: Self.screen)))
         super.init()
         videoView.backgroundColor = .black
+        #if os(iOS)
+        drawsThroughFrameSink = Self.usesFrameSink && frameSink.install(on: player)
+        if !drawsThroughFrameSink { player.drawable = videoView }
+        #if DEBUG
+        probeFrameSink()
+        #endif
+        #else
         player.drawable = videoView
+        #endif
         player.delegate = self
     }
 
@@ -231,9 +245,9 @@ final class VLCPlayerEngine: NSObject {
         #endif
     }
     /// The picture is elsewhere, with its own clock: no picture or no local clock is not a broken source.
-    var playsElsewhere: Bool { isCasting || isOnAirPlayVideo || isInPictureInPicture }
-    /// The film plays in Apple's player for Picture in Picture (ADR 0094, iPhone only); libVLC is stopped meanwhile.
-    private(set) var isInPictureInPicture = false
+    var playsElsewhere: Bool { isCasting || isOnAirPlayVideo }
+    /// The picture is in the system Picture in Picture window (ADR 0094, iPhone only), set by `PictureInPicture`.
+    var isInPictureInPicture = false
     /// The picture is off on purpose (another screen, or the app in the background): no picture is not a broken source.
     var expectsPicture: Bool {
         !playsElsewhere && hiddenVideoTrack == nil && Date().timeIntervalSince(pictureBackAt) > 6
@@ -569,50 +583,48 @@ final class VLCPlayerEngine: NSObject {
         CastDiagnostics.fourCC((track[VLCMediaTracksInformationCodec] as? NSNumber)?.uint32Value ?? 0)
     }
 
-    /// Picture in Picture can take the film: see `PictureInPictureEligibility`.
-    func offersPictureInPicture(isSupported: Bool) -> Bool {
-        let subtitle = selectedSubtitleID >= 0 && addedSubtitle == nil
-            ? trackInformation.first {
-                $0[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeText
-                    && ($0[VLCMediaTracksInformationId] as? NSNumber)?.int32Value == selectedSubtitleID
-            }.map(Self.codec(of:))
-            : nil
-        let film = PictureInPictureEligibility.Film(media: castMedia, duration: duration, subtitleCodec: subtitle)
-        return !pictureInPictureFailed && PictureInPictureEligibility.isOffered(film, playsElsewhere: playsElsewhere, isSupported: isSupported)
-    }
-    /// Apple's player refused this film: Picture in Picture is not offered again for it.
-    @ObservationIgnored private var pictureInPictureFailed = false
+    /// Picture in Picture can take the picture: it is drawn here, through the frame sink.
+    var offersPictureInPicture: Bool { drawsThroughFrameSink && !playsElsewhere }
 
-    /// The player Picture in Picture draws, once the film went to it.
-    var pictureInPicturePlayer: AVPlayer? {
-        isInPictureInPicture ? (remote as? AirPlayVideoPlayback)?.player : nil
+    #if DEBUG
+    /// `PLAID_DEBUG_FRAME_SINK=1`: every 5 s, what reached the screen and what it costs, to hold against ADR 0094's
+    /// thresholds on a real iPhone.
+    private func probeFrameSink() {
+        guard ProcessInfo.processInfo.environment["PLAID_DEBUG_FRAME_SINK"] != nil else { return }
+        Task { @MainActor [weak self] in
+            var last = (shown: 0, time: Date())
+            while let self {
+                try? await Task.sleep(for: .seconds(5))
+                let stats = player.media?.statistics
+                let shown = frameSink.shownFrames
+                let rate = Double(shown - last.shown) / Date().timeIntervalSince(last.time)
+                last = (shown, Date())
+                Self.debugMark("FRAMESINK sink \(drawsThroughFrameSink) chroma \(frameSink.sourceChroma) hdr \(frameSink.hdrTransfer.map { "\($0)" } ?? "-") fps \(String(format: "%.1f", rate)) "
+                    + "shown \(shown) refused \(frameSink.failedFrames) vlc lost \(stats?.lostPictures ?? 0) "
+                    + "decoded \(stats?.decodedVideo ?? 0) thermal \(ProcessInfo.processInfo.thermalState.rawValue) pip \(isInPictureInPicture)")
+            }
+        }
+    }
+    #endif
+
+    /// An HDR film's ten-bit pictures only show as HDR when the layer is told how to read them: the file's own
+    /// header says. shortcut: a film whose header is silent shows as standard range; read the video stream's own
+    /// parameters if such films turn up.
+    private func readHDRTransfer(of url: URL) {
+        frameSink.hdrTransfer = nil
+        guard drawsThroughFrameSink else { return }
+        Task { [weak self] in
+            let transfer = await MatroskaIndexLoader.head(for: url)?.videoTransfer.flatMap(FramePixelFormat.HDRTransfer.init(matroska:))
+            if let self, currentURL == url { frameSink.hdrTransfer = transfer }
+        }
     }
 
-    /// Hands the film to Apple's player through the phone's HLS conversion, at the same second, sound and subtitles.
-    /// Nothing is reported: unlike a cast, no diagnostic session starts.
-    func beginPictureInPicture() {
-        guard remote == nil, !isCasting, let url = currentURL else { return }
-        let wasPaused = phase == .paused
-        let resume = currentTime
-        let audio = remoteAudioTrack
-        player.stop()
-        let playback = AirPlayVideoPlayback(source: url, onThisDevice: true)
-        playback.subtitle = airPlaySubtitle
-        playback.onChange = { [weak self] in self?.remoteChanged() }
-        remote = playback
-        isInPictureInPicture = true
-        phase = .opening
-        if wasPaused { playback.pause() }
-        playback.start(at: resume, audioTrack: audio)
-    }
-
-    /// Back to libVLC where Apple's player is; paused when the viewer closed the window rather than came back.
-    func endPictureInPicture(keepsPlaying: Bool) {
-        guard isInPictureInPicture, let url = currentURL else { return }
-        let resume = remote?.filmTime ?? currentTime
-        endRemoteVideo("picture in picture ended")
-        pausesOnceOpened = !keepsPlaying
-        reopen(url, at: resume)
+    private static var usesFrameSink: Bool {
+        #if DEBUG
+        // `PLAID_DEBUG_VLC_VIEW=1`: libVLC draws into its own view as before, to compare the two on the same film.
+        if ProcessInfo.processInfo.environment["PLAID_DEBUG_VLC_VIEW"] != nil { return false }
+        #endif
+        return true
     }
 
     private func leaveAirPlayVideo(_ reason: String) {
@@ -629,11 +641,6 @@ final class VLCPlayerEngine: NSObject {
         self.remote = nil
         isOnAirPlayVideo = false
         lastRemoteState = nil
-        // Picture in Picture is not a cast: no diagnostic was started, none is sent.
-        if isInPictureInPicture {
-            isInPictureInPicture = false
-            return
-        }
         endCastSession(reason)
     }
 
@@ -647,7 +654,7 @@ final class VLCPlayerEngine: NSObject {
                 learnReceiver(of: cast)
                 learnCastOutcome(played: true)
             }
-            if remote is AirPlayVideoPlayback, remote.state == .playing, !isInPictureInPicture { learnAirPlayOutcome(played: true) }
+            if remote is AirPlayVideoPlayback, remote.state == .playing { learnAirPlayOutcome(played: true) }
             #if DEBUG
             Self.debugMark(line)
             #endif
@@ -663,11 +670,6 @@ final class VLCPlayerEngine: NSObject {
         case .failed:
             let reason = remote.failure?.summary ?? "failed"
             if let cast = remote as? ChromecastPlayback { return castStreamFailed(cast, reason: reason) }
-            if isInPictureInPicture {
-                // Apple's player could not take this film: it goes on in the app, and the button goes away.
-                pictureInPictureFailed = true
-                return endPictureInPicture(keepsPlaying: true)
-            }
             switch remote.failure {
             case .playerRefused, .pictureNotTaken: learnAirPlayOutcome(played: false)
             default: break
@@ -704,10 +706,12 @@ final class VLCPlayerEngine: NSObject {
             // Another film, or this one again: libVLC opens it first, then it goes back to the AirPlay screen.
             endRemoteVideo("another film opened")
         }
-        if url != currentURL { pictureInPictureFailed = false }
         #endif
         didNotifyPlaying = false
         keptTracks = nil
+        #if os(iOS)
+        readHDRTransfer(of: url)
+        #endif
         currentOptions = options
         currentURL = url
         let media = VLCMedia(url: url)
@@ -995,10 +999,6 @@ final class VLCPlayerEngine: NSObject {
         case .playing:
             phase = .playing
             markPlaying()
-            if pausesOnceOpened {
-                pausesOnceOpened = false
-                pause()
-            }
         case .paused:
             // A stale "paused" after the viewer asked to resume must not flip the button back.
             if !resumeRequested { phase = .paused }

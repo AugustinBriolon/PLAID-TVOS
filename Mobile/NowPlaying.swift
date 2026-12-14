@@ -88,7 +88,8 @@ final class NowPlaying {
         }
         videoOff = Task { [weak self] in
             try? await Task.sleep(for: Self.backgroundVideoGrace)
-            guard !Task.isCancelled else { return }
+            // The Picture in Picture window still shows the film.
+            guard !Task.isCancelled, self?.controller.engine.isInPictureInPicture == false else { return }
             self?.controller.engine.setVideoHidden(true)
         }
     }

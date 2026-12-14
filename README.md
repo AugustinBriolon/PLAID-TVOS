@@ -26,7 +26,7 @@ Native Apple TV (tvOS) media library written in SwiftUI with a Netflix-like 10-f
 - Records views of the plans screen in the apps, sales (real or test), web checkouts started and devices signed out by a plan limit; the admin console shows the last 30 days (ADR 0038).
 - « J'aime » / « Je n'aime pas » follow the profile on every screen with Pro and Ultra (ADR 0040).
 - Offline downloads on iPhone and iPad only for streams from extensions on an allowlist kept by Plaid (admin console), today the Creative Commons demo: App Review forbids saving media from arbitrary third-party sources (ADR 0035, 0037).
-- Picture in Picture on iPhone and iPad (« Image dans l’image » in the player): the film moves to Apple's player through the phone's own HLS conversion and back to libVLC at the same second; offered only for H.264/HEVC films without image-based subtitles, never for trailers (ADR 0094).
+- Picture in Picture on iPhone and iPad: leaving the app while a film plays, or « Image dans l’image » in the player, puts it in the system window at once; libVLC's pictures are drawn through an Apple display layer, so the film never changes player (ADR 0094).
 - No peer-to-peer engine: sources without a direct link are listed but not playable; use an extension that returns direct links.
 - No transcoding: playback uses libVLC (TVVLCKit), which plays MKV, DTS/TrueHD and embedded SRT/PGS subtitles, but 4K HEVC cannot be decoded in real time on an Apple TV HD; such sources are tried last. Direct play falls back to the next candidate (up to 3) on error or when no picture appears.
 

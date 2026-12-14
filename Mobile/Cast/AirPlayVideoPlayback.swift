@@ -32,10 +32,7 @@ final class AirPlayVideoPlayback: RemoteVideoPlayback {
     var onChange: (() -> Void)?
 
     private let source: URL
-    /// The player the stream goes through: Picture in Picture draws its layer.
-    let player = AVPlayer()
-    /// The film plays here, in Picture in Picture (ADR 0094), not on a TV: no AirPlay and no TV to wait for.
-    private let isOnThisDevice: Bool
+    private let player = AVPlayer()
     private var session: AirPlayVideoSession?
     /// The subtitles the TV shows, as chosen in the player; a change takes effect at the next `start`.
     var subtitle: AirPlaySubtitleChoice?
@@ -71,10 +68,9 @@ final class AirPlayVideoPlayback: RemoteVideoPlayback {
     /// a phone asks for, and only takes a position when a stream starts.
     private static let seekDelay: Duration = .milliseconds(2500)
 
-    init(source: URL, onThisDevice: Bool = false) {
+    init(source: URL) {
         self.source = source
-        isOnThisDevice = onThisDevice
-        player.allowsExternalPlayback = !onThisDevice
+        player.allowsExternalPlayback = true
         // Mirroring is on: the film still goes to the TV as video, in place of the mirrored phone screen.
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 2), queue: .main) { [weak self] _ in
@@ -112,10 +108,8 @@ final class AirPlayVideoPlayback: RemoteVideoPlayback {
                 guard mine == attempt else { return }
                 let track = await subtitleTrack()
                 guard mine == attempt else { return }
-                // The phone's own player reads the stream on the loopback: it works without Wi-Fi.
                 let started = try await AirPlayVideoSession.start(source: source, at: seconds, audioTrack: audioTrack,
-                                                                  plan: index?.plan, subtitles: track,
-                                                                  host: isOnThisDevice ? "127.0.0.1" : nil)
+                                                                  plan: index?.plan, subtitles: track)
                 guard mine == attempt else { return started.stop() }
                 session = started
                 timeBase = started.isWholeFilm ? 0 : seconds
@@ -246,7 +240,7 @@ final class AirPlayVideoPlayback: RemoteVideoPlayback {
         // A speaker, or a TV that refuses the stream: no picture anywhere, so give the film back to the phone.
         // Only before the TV ever took it: a Samsung TV reports no external playback while paused, and a TV that
         // really leaves changes the sound route, which the player's view already follows.
-        if !isOnThisDevice, !hasBeenExternal, Date().timeIntervalSince(readySince ?? Date()) > Self.externalPlaybackDelay {
+        if !hasBeenExternal, Date().timeIntervalSince(readySince ?? Date()) > Self.externalPlaybackDelay {
             return fail(.pictureNotTaken(afterSeconds: Int(Self.externalPlaybackDelay)))
         }
         set(wantsToPlay ? .playing : .paused)

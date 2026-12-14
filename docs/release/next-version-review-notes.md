@@ -64,18 +64,17 @@ TV keeps playing and that the report has no `process frozen` line.
 ## Picture in Picture (iPhone/iPad)
 
 Why: 2.3.1, a new visible feature described for the reviewer; 2.5.4, it uses the `audio` background mode already
-declared, as Apple's Picture in Picture requires (ADR 0094). Nothing new leaves the device: the film is converted
-on the phone and read on the loopback. Only extension films go to the window (the viewer's or the demo one); trailers still open
-in the YouTube app and are never played in Plaid (5.2.2, 5.2.3).
+declared, as Apple's Picture in Picture requires (ADR 0094). Nothing new leaves the device. Trailers still open in
+the YouTube app and are never played in Plaid, so they never go to the window (5.2.2, 5.2.3).
 
-Before pasting: on a real iPhone with the demo account, check that the button shows on Sintel and that the window
-opens, plays, and returns to the player (the simulator cannot tap the window's buttons).
+Before pasting: on a real iPhone with the demo account, check the window on a « Plaid Démo » film: it opens from the
+button and when leaving the app, plays, pauses, and returns to the player.
 
-> Picture in Picture: while a film plays, the « Image dans l'image » button at the top of the player puts it in the
-> system window, so it keeps playing over other apps; tapping « back to the app » in the window returns to the
-> player at the same moment. The button only appears for films Apple's player can show (H.264 or HEVC video, no
-> image-based subtitles). To try it with the demo account, play a « Plaid Démo » film (Creative Commons, for example
-> Sintel) and tap the button. Trailers are never played in Plaid and never go to the window.
+> Picture in Picture: while a film plays, leaving Plaid (or the « Image dans l'image » button at the top of the
+> player) puts the film in the system window, so it keeps playing over other apps; tapping « back to the app » in
+> the window returns to the player at the same moment, and closing the window pauses the film. To try it with the
+> demo account, play a « Plaid Démo » film (Creative Commons) and go to the Home screen. Trailers are never played
+> in Plaid and never go to the window.
 
 ## Not for the notes
 
