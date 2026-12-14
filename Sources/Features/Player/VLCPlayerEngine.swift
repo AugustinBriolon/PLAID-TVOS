@@ -612,7 +612,7 @@ final class VLCPlayerEngine: NSObject {
                 let shown = frameSink.shownFrames
                 let rate = Double(shown - last.shown) / Date().timeIntervalSince(last.time)
                 last = (shown, Date())
-                Self.debugMark("FRAMESINK sink \(drawsThroughFrameSink) chroma \(frameSink.sourceChroma) hdr \(frameSink.hdrTransfer.map { "\($0)" } ?? "-") fps \(String(format: "%.1f", rate)) "
+                Self.debugMark("FRAMESINK sink \(drawsThroughFrameSink) chroma \(frameSink.sourceChroma) crop \(frameSink.crop.map { "\($0.width)x\($0.height)" } ?? "-") hdr \(frameSink.hdrTransfer.map { "\($0)" } ?? "-") fps \(String(format: "%.1f", rate)) "
                     + "shown \(shown) refused \(frameSink.failedFrames) vlc lost \(stats?.lostPictures ?? 0) "
                     + "decoded \(stats?.decodedVideo ?? 0) thermal \(ProcessInfo.processInfo.thermalState.rawValue) pip \(isInPictureInPicture)")
             }
