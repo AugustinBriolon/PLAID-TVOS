@@ -312,8 +312,12 @@ Accepted.
     timed 28–29 s, the right lines after a jump to 40 s, through pause and resume; eight checks pass.
   - Not checked: a real Chromecast's receiver (the ids and timing of its track list), styling, and long films
     (a minute of lines is read when the TV gets there).
-  - Found on the way, not fixed: on libVLC's cast a sound change could end the cast or make the TV fail on resume
-    (three runs of four in the simulator), with no subtitle step at all. A run without any track change passed.
+  - A sound change on libVLC's cast switched the track under the running stream: the TV then failed to decode, or
+    the cast ended on resume (three runs of three in the simulator; two of two passed with no track change). The
+    cast now starts again from the same second with that track chosen when the film opens (`:audio-track-id`),
+    off the TV first as before a first cast: casting again on the same output still made the TV fail to decode
+    (two runs of three). Checked: four runs of four pass, through pause, resume and a jump to 40 s, and the TV
+    hears the new track. The simulator no longer crashes when a STOP comes while it reads the film's status.
   - Debug switches: `PLAID_DEBUG_PLAYER_CAST_TRACKS` (`=audio` for the sound only), `PLAID_DEBUG_CAST_LIBVLC`,
     `PLAID_DEBUG_TRACK_SHEET_CAST`.
 
