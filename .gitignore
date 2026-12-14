@@ -5,6 +5,7 @@ build/
 build-device/
 build-tv/
 build-uitests/
+build-uitests-sim/
 DerivedData/
 *.xcuserstate
 project.xcworkspace/xcuserdata/
