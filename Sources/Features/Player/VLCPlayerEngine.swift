@@ -381,6 +381,19 @@ final class VLCPlayerEngine: NSObject {
         open(url, startAt: seconds, options: currentOptions)
     }
 
+    /// A sound change during libVLC's cast. Switching the track under the running stream broke it: the TV failed on the
+    /// next resume, and libVLC fell back to a conversion the phone cannot make (the simulator, and a tester's report).
+    /// The cast starts again from here with that track chosen from the start, as a first cast does.
+    private func castAgainWithLibVLC(_ url: URL, audioTrack id: Int32) {
+        let resume = max(Double(player.time.intValue) / 1000, currentTime)
+        CastDiagnostics.shared.note("sound track \(id): libVLC casts again from \(Int(resume)) s")
+        player.stop()
+        // Off the TV first, as before a first cast: a new stream on the same output made the TV fail to decode.
+        player.setRendererItem(nil)
+        currentOptions = CastCompatibility.libVLCOptions(currentOptions, audioTrack: id)
+        castWithLibVLC(url, at: resume)
+    }
+
     /// The whole-film stream failed. Before the TV ever played it, the film is one this TV cannot take that way:
     /// libVLC casts it. After, the TV left (switched off, another app): the film comes back to the phone.
     private func castStreamFailed(_ cast: ChromecastPlayback, reason: String) {
@@ -853,6 +866,7 @@ final class VLCPlayerEngine: NSObject {
         #if os(iOS)
         // The conversion carries one sound track: another one means converting again from here.
         if let remote { return remote.start(at: currentTime, audioTrack: remoteAudioTrack) }
+        if isCasting, let url = currentURL { return castAgainWithLibVLC(url, audioTrack: id) }
         #endif
         player.currentAudioTrackIndex = id
         if resyncsAfterTrackChange { resyncAtCurrentPosition() }

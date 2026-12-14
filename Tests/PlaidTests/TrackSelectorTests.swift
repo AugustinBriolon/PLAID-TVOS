@@ -161,6 +161,13 @@ struct TrackResyncTests {
         #expect(await VLCPlayerEngine.shouldResync(playedSeconds: 3))
         #expect(await VLCPlayerEngine.shouldResync(playedSeconds: 600))
     }
+
+    /// libVLC's cast opens the film again on the new sound track: the source's own options stay, one track is named.
+    @Test func aCastStartedAgainNamesOnlyTheLastSoundTrack() {
+        let source = [":http-referrer=https://example.org", ":audio-track-id=1"]
+        #expect(CastCompatibility.libVLCOptions(source, audioTrack: 2) == [":http-referrer=https://example.org", ":audio-track-id=2"])
+        #expect(CastCompatibility.libVLCOptions([], audioTrack: 3) == [":audio-track-id=3"])
+    }
 }
 
 struct RememberedTrackTests {

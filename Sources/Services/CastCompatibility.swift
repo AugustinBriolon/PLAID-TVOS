@@ -41,6 +41,12 @@ public enum CastCompatibility {
         "« \(device) » ne peut pas afficher cette vidéo (\(format)). Choisissez une source compatible, ou regardez ici."
     }
 
+    /// libVLC's media options with this sound track chosen when the film opens, in place of an earlier choice: a
+    /// sound change during libVLC's cast opens the film again rather than switching the track under the stream.
+    public static func libVLCOptions(_ options: [String], audioTrack id: Int32) -> [String] {
+        options.filter { !$0.hasPrefix(":audio-track-id=") } + [":audio-track-id=\(id)"]
+    }
+
     /// What the track panel says in place of the subtitle list during libVLC's cast, the one a TV gets when it
     /// refuses the whole-film stream: it carries no subtitle track.
     public static let subtitlesNotCastNotice = "Cette TV ne reçoit pas les sous-titres : elle lit le film en mode compatible."
