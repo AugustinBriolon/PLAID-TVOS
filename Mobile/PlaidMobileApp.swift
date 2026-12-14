@@ -32,6 +32,7 @@ struct PlaidMobileApp: App {
         let auth = AuthService.shared
         // Launch funnel (ADR 0056): each step is counted once per install, failures every time.
         auth.reportOnce(.firstOpen)
+        auth.reportDaily(.dayActive) // retention cohorts (ADR 0096); again on each return to the foreground
         playback.onFirstPlay = { auth.reportOnce(.firstPlay) }
         playback.onPlaybackFailed = { auth.report(.playFailed, code: $0) }
         _profiles = State(initialValue: profiles)
@@ -74,6 +75,7 @@ struct PlaidMobileApp: App {
                 // A locked profile asks for its code again after a long absence.
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background { backgroundedAt = Date() }
+                    if phase == .active { auth.reportDaily(.dayActive) }
                     if phase == .active, let backgroundedAt {
                         profileLocks.appBecameActive(after: Date().timeIntervalSince(backgroundedAt))
                         self.backgroundedAt = nil

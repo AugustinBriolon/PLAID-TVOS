@@ -445,6 +445,22 @@ struct FunnelEventTests {
         #expect(AuthService.AppEvent.playFailed.rawValue == "play-failed")
     }
 
+    @Test func dayActiveIsCountedOncePerLocalDay() throws {
+        let name = "daily-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Paris"))
+        let afternoon = Date(timeIntervalSince1970: 1_797_000_000) // 2026-12-11 15:40 in Paris
+        let claim = { (date: Date) in
+            AuthService.claimDay(for: .dayActive, now: date, defaults: defaults, calendar: calendar)
+        }
+        #expect(claim(afternoon))
+        #expect(!claim(afternoon.addingTimeInterval(3 * 3600)))
+        #expect(claim(afternoon.addingTimeInterval(12 * 3600)))
+        #expect(AuthService.AppEvent.dayActive.rawValue == "day-active")
+    }
+
     @Test func theInstallIdIsDrawnOnceAndKept() throws {
         let name = "install-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))

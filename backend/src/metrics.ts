@@ -6,7 +6,7 @@ import { json } from './shared.ts';
 import { alertOwner } from './alerts.ts';
 import type { Env } from './shared.ts';
 
-export type EventName = 'sale' | 'checkout_started' | 'limit_kick' | 'paywall_view' | 'first_open' | 'first_play' | 'play_failed' | 'home_failed' | 'cap_reached';
+export type EventName = 'sale' | 'checkout_started' | 'limit_kick' | 'paywall_view' | 'first_open' | 'first_play' | 'play_failed' | 'home_failed' | 'day_active' | 'cap_reached';
 
 /** What an app may report at `POST /api/events/<key>` (ADR 0038, 0056): the steps of the launch funnel. */
 export const APP_EVENTS: Record<string, EventName> = {
@@ -15,6 +15,8 @@ export const APP_EVENTS: Record<string, EventName> = {
   'first-play': 'first_play',
   'play-failed': 'play_failed',
   'home-failed': 'home_failed',
+  // Once per install and local day, for retention cohorts (ADR 0096).
+  'day-active': 'day_active',
 };
 
 /** App events an hour, all senders together: beyond it they are dropped, so nobody can fill the table or bend the figures far. */

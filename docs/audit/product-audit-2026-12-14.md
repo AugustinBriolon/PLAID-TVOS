@@ -76,7 +76,7 @@ reshapes the bet; it does not move the date.
 
 | # | Bet | Work | Pass if |
 |---|---|---|---|
-| X1 | Plaid becomes a weekly habit | Add `day_active` (one event per install per day, budget-checked against ADR 0063) to compute D1/D7/D30 cohorts | D7 ≥ 25 % of installs that played once |
+| X1 | Plaid becomes a weekly habit | `day_active` (one event per install and local day) added 2026-12-14 (ADR 0096); cohorts by `cd backend && node scripts/retention.ts`; readable once the Worker is deployed and the next builds ship | D7 ≥ 25 % of installs that played once |
 | X2 | Someone pays real money | First 10 real customers; talk to each one | ≥ 10 real sales (non-test) by 2027-02-28; ≥ 1 paid month renewed |
 | X3 | We know the job Plaid is hired for | 8 interviews with households that played at least once (TestFlight external + site visitors): what did you use before, what made you open Plaid tonight | A one-sentence job statement that 6 of 8 recognise |
 

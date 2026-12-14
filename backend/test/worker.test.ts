@@ -152,6 +152,10 @@ test('launch measurements: checkouts, limit kicks and sales are logged; test sal
     assert.equal((await call(`/api/events/${step}`, { body: { platform: 'ios' } })).status, 200);
   }
   assert.equal((await call('/api/events/sale', { body: {} })).status, 404);
+  const install = '0f1e2d3c-4b5a-4968-8776-655443322110';
+  assert.equal((await call('/api/events/day-active', { body: { platform: 'tvos', installId: install } })).status, 200);
+  const active: any = await env.DB.prepare("SELECT detail FROM events WHERE name = 'day_active'").first();
+  assert.deepEqual(JSON.parse(active.detail), { platform: 'tvos', installId: install });
   const funnel = (await call('/api/admin/metrics?days=30', { token: admin })).data;
   assert.deepEqual([funnel.firstOpens, funnel.firstPlays, funnel.firstPlayPercent, funnel.playFailures], [2, 1, 50, 1]);
   assert.equal(funnel.sales, 2);

@@ -409,6 +409,7 @@ public final class AuthService {
         case firstPlay = "first-play"
         case playFailed = "play-failed"
         case homeFailed = "home-failed"
+        case dayActive = "day-active"
     }
 
     #if os(tvOS)
@@ -447,6 +448,23 @@ public final class AuthService {
         guard !defaults.bool(forKey: key) else { return }
         defaults.set(true, forKey: key)
         report(event)
+    }
+
+    /// Counts an event at most once per local calendar day on this install (`day-active`, ADR 0096).
+    public func reportDaily(_ event: AppEvent, now: Date = Date(), defaults: UserDefaults = .standard) {
+        guard Self.claimDay(for: event, now: now, defaults: defaults) else { return }
+        report(event)
+    }
+
+    /// Whether `event` is not yet counted on `now`'s local day; claims the day when it is not.
+    nonisolated static func claimDay(for event: AppEvent, now: Date, defaults: UserDefaults,
+                                     calendar: Calendar = .current) -> Bool {
+        let key = "plaid.event.\(event.rawValue).day"
+        let parts = calendar.dateComponents([.year, .month, .day], from: now)
+        let day = "\(parts.year ?? 0)-\(parts.month ?? 0)-\(parts.day ?? 0)"
+        guard defaults.string(forKey: key) != day else { return false }
+        defaults.set(day, forKey: key)
+        return true
     }
 
     /// Sends a bug report, an idea or a crash report (ADR 0055), signed in or not. Throws the server's message.
