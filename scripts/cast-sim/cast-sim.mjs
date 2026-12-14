@@ -269,7 +269,8 @@ server.on('error', e => { log('error', { message: `port 8009: ${e.message}` }); 
 setInterval(async () => {
   if (!media.loaded) return;
   const s = await status().catch(() => null);
-  if (!s) return;
+  // A STOP can come while the status is read: the film is gone (this crashed the simulator, ending the cast).
+  if (!s || !media.loaded) return;
   maxFrames = Math.max(maxFrames, s.frames);
   if (s.hevc) media.hevc = true;
   maxAudio = Math.max(maxAudio, s.audioBytes);
