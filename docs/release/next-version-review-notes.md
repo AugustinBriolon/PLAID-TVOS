@@ -89,3 +89,15 @@ button and when leaving the app, plays, pauses, and returns to the player.
 - Episode numbering for series that TMDB splits differently now comes through our server (ADR 0079); nothing changes
   on screen. The source is still a third-party metadata service (5.2.2 risk unchanged, see « Open with TMDB » in
   `iphone-1.3-review-notes.md` for the open licensing questions).
+
+## Connect an Apple TV from the iPhone, with the camera (iPhone/iPad and Apple TV)
+
+Why: 5.1.1, a new permission (camera) with its purpose string; 2.3.1, a new feature described; 2.1, the reviewer can
+reach it with the demo account (ADR 0098). No new kind of data leaves the device: the 4-digit code was already sent
+by the web portal, and camera frames are read on the device and never stored or sent. App Privacy is unchanged.
+
+> Connect an Apple TV: on Apple TV, « Se connecter » shows a QR code and a 4-digit code. On iPhone/iPad, signed in
+> with the demo account, open Réglages › « Connecter une Apple TV », type the 4 digits or tap « Scanner le QR code ».
+> The app names the Apple TV and the account, and « Approuver » signs the TV in (« Refuser » cancels it). The camera
+> is used only on that screen, only after the tap, to read that QR code: images stay on the device, the address in
+> the QR is never opened, and typing the code works without the camera.
