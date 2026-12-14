@@ -47,4 +47,17 @@ struct FramePixelFormatTests {
         #expect(FramePixelFormat.nv12.chroma == "NV12")
         #expect(FramePixelFormat.p010.chroma == "P010")
     }
+
+    @Test("A padded picture is cropped to the film, which sits top left")
+    func cropsPadding() {
+        let crop = FramePixelFormat.crop(visibleWidth: 1920, visibleHeight: 1080, codedWidth: 1920, codedHeight: 1088)
+        #expect(crop == .init(width: 1920, height: 1080, horizontalOffset: 0, verticalOffset: -4))
+    }
+
+    @Test("No crop when the picture is all film, or the film's size is unknown or too large")
+    func noCrop() {
+        #expect(FramePixelFormat.crop(visibleWidth: 1280, visibleHeight: 720, codedWidth: 1280, codedHeight: 720) == nil)
+        #expect(FramePixelFormat.crop(visibleWidth: 0, visibleHeight: 0, codedWidth: 1920, codedHeight: 1088) == nil)
+        #expect(FramePixelFormat.crop(visibleWidth: 3840, visibleHeight: 2160, codedWidth: 1920, codedHeight: 1088) == nil)
+    }
 }

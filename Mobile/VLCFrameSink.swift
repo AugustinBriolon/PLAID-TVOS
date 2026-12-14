@@ -26,6 +26,8 @@ final class VLCFrameSink: @unchecked Sendable {
     private var pool: CVPixelBufferPool?
     private var description: CMVideoFormatDescription?
     private var format = FramePixelFormat.nv12
+    private(set) var crop: FramePixelFormat.Crop?
+    private var handle: UnsafeMutableRawPointer?
     /// The picture libVLC filled and has not shown yet.
     private var pending: Unmanaged<Frame>?
     /// Pictures shown and refused by the layer, and what libVLC decodes into: read by the debug probe.
@@ -53,6 +55,7 @@ final class VLCFrameSink: @unchecked Sendable {
               let setCallbacks = Self.symbol("libvlc_video_set_callbacks", as: SetCallbacks.self),
               let setFormat = Self.symbol("libvlc_video_set_format_callbacks", as: SetFormatCallbacks.self)
         else { return false }
+        self.handle = handle
         let opaque = Unmanaged.passUnretained(self).toOpaque()
         setCallbacks(handle, Self.lock, Self.unlock, Self.display, opaque)
         setFormat(handle, Self.setup, Self.cleanup)
@@ -69,6 +72,7 @@ final class VLCFrameSink: @unchecked Sendable {
                                               UnsafeMutablePointer<UInt32>?, UnsafeMutablePointer<UInt32>?) -> UInt32
     private typealias Cleanup = @convention(c) (UnsafeMutableRawPointer?) -> Void
     private typealias SetCallbacks = @convention(c) (UnsafeMutableRawPointer, Lock?, Unlock?, Display?, UnsafeMutableRawPointer?) -> Void
+    private typealias GetSize = @convention(c) (UnsafeMutableRawPointer, UInt32, UnsafeMutablePointer<UInt32>, UnsafeMutablePointer<UInt32>) -> Int32
     private typealias SetFormatCallbacks = @convention(c) (UnsafeMutableRawPointer, Setup?, Cleanup?) -> Void
 
     private static func sink(_ opaque: UnsafeMutableRawPointer?) -> VLCFrameSink? {
@@ -83,6 +87,7 @@ final class VLCFrameSink: @unchecked Sendable {
         for (index, byte) in format.chroma.utf8.enumerated() { chroma[index] = CChar(bitPattern: byte) }
         guard let sample = sink.makePool(format, width: Int(width.pointee), height: Int(height.pointee)) else { return 0 }
         sink.sourceChroma = source
+        sink.crop = sink.filmCrop(codedWidth: Int(width.pointee), codedHeight: Int(height.pointee))
         if format.planes == 1 {
             pitches[0] = UInt32(CVPixelBufferGetBytesPerRow(sample))
             lines[0] = UInt32(CVPixelBufferGetHeight(sample))
@@ -156,8 +161,26 @@ final class VLCFrameSink: @unchecked Sendable {
         return sample
     }
 
-    /// Says how the picture's numbers are to be read. Untagged, the system takes them for standard range.
+    /// libVLC hands the decoder's padded size to `setup`; the film's own size is on the track.
+    private func filmCrop(codedWidth: Int, codedHeight: Int) -> FramePixelFormat.Crop? {
+        var (width, height) = (UInt32(0), UInt32(0))
+        guard let handle, let size = Self.symbol("libvlc_video_get_size", as: GetSize.self),
+              size(handle, 0, &width, &height) == 0 else { return nil }
+        return FramePixelFormat.crop(visibleWidth: Int(width), visibleHeight: Int(height),
+                                     codedWidth: codedWidth, codedHeight: codedHeight)
+    }
+
+    /// Says which part of the picture is film and how its numbers are to be read. Untagged, the system shows the
+    /// decoder's padding and takes the numbers for standard range.
     private func tag(_ buffer: CVPixelBuffer) {
+        if let crop {
+            let aperture: [CFString: Any] = [
+                kCVImageBufferCleanApertureWidthKey: crop.width, kCVImageBufferCleanApertureHeightKey: crop.height,
+                kCVImageBufferCleanApertureHorizontalOffsetKey: crop.horizontalOffset,
+                kCVImageBufferCleanApertureVerticalOffsetKey: crop.verticalOffset,
+            ]
+            CVBufferSetAttachment(buffer, kCVImageBufferCleanApertureKey, aperture as CFDictionary, .shouldPropagate)
+        }
         guard format != .nv12, let transfer = hdrTransfer else { return }
         let function = transfer == .pq ? kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ : kCVImageBufferTransferFunction_ITU_R_2100_HLG
         CVBufferSetAttachment(buffer, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_2020, .shouldPropagate)

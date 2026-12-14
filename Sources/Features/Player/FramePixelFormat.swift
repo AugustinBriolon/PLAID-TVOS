@@ -43,4 +43,21 @@ enum FramePixelFormat: Equatable {
         let isDeepPlanar = letters.count == 4 && letters[0] == "I" && "ACF".contains(letters[2]) && "LB".contains(letters[3])
         return isDeepPlanar ? .p010 : .nv12
     }
+
+    /// The part of a decoded picture that is film. Decoders pad rows and columns (1080 lines come as 1088) and the
+    /// padding, never written, shows as a green edge.
+    struct Crop: Equatable {
+        let width, height: Int
+        /// Of the film's centre from the picture's, the way a clean aperture counts: the film sits top left.
+        let horizontalOffset, verticalOffset: Double
+    }
+
+    /// Nil when the picture is all film, or when the film's size is unknown or does not fit.
+    static func crop(visibleWidth: Int, visibleHeight: Int, codedWidth: Int, codedHeight: Int) -> Crop? {
+        guard visibleWidth > 0, visibleHeight > 0, visibleWidth <= codedWidth, visibleHeight <= codedHeight,
+              visibleWidth < codedWidth || visibleHeight < codedHeight else { return nil }
+        return Crop(width: visibleWidth, height: visibleHeight,
+                    horizontalOffset: -Double(codedWidth - visibleWidth) / 2,
+                    verticalOffset: -Double(codedHeight - visibleHeight) / 2)
+    }
 }
