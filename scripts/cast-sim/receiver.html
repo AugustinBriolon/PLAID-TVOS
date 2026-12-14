@@ -84,6 +84,14 @@ window.sim = {
   // The simulated device's own decoder failure (cast-sim.mjs): the element stops as a real receiver's does.
   fail(message) { error = message; v.pause(); return true; },
   seek(t) { seekTarget = t; v.currentTime = t; return true; },
+  // EDIT_TRACKS_INFO: Shaka's text track of that id shown, or none. As on Google's receiver, nothing shows before.
+  setText(ids) {
+    if (!player) return false;
+    const track = player.getTextTracks().find(t => ids.includes(t.id));
+    if (track) player.selectTextTrack(track);
+    player.setTextTrackVisibility(!!track);
+    return !!track;
+  },
   status() {
     const q = v.getVideoPlaybackQuality();
     return {
@@ -92,6 +100,10 @@ window.sim = {
       live: player ? player.isLive() : !Number.isFinite(v.duration),
       width: v.videoWidth, height: v.videoHeight, frames: presented, frameTime, decodedFrames: q.totalVideoFrames,
       videoBytes: v.webkitVideoDecodedByteCount || 0, audioBytes: v.webkitAudioDecodedByteCount || 0, seekTarget,
+      // The stream's subtitle tracks as Shaka read them, and the text on screen now.
+      textTracks: player ? player.getTextTracks().map(t => ({ id: t.id, language: t.language, label: t.label, active: t.active })) : [],
+      textVisible: player ? player.isTextTrackVisible() : false,
+      textShown: [...v.textTracks].filter(t => t.mode === 'showing').flatMap(t => [...(t.activeCues || [])].map(c => c.text)).join(' / '),
     };
   },
 };

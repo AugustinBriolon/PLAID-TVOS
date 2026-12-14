@@ -135,7 +135,9 @@ const reachable = url => { const u = new URL(url); u.hostname = '127.0.0.1'; ret
 
 const media = { session: 0, loaded: null, last: null, commands: [] };
 // null: not tried in this run. The verdict fails on false only.
-const checks = { load: null, picture: null, sound: null, timeline: null, pause: null, resume: null, seek: null };
+const checks = { load: null, picture: null, sound: null, timeline: null, pause: null, resume: null, seek: null, subtitles: null };
+// Google's receiver lists an HLS stream's subtitle tracks under ids of its own: an offset shows a sender that guesses.
+const TEXT_ID = 1000;
 const notes = [];
 let sender = null, maxFrames = 0, maxAudio = 0;
 
@@ -155,7 +157,9 @@ function mediaStatus(requestId, s) {
   return { type: 'MEDIA_STATUS', requestId, status: [{
     mediaSessionId: media.session, playbackRate: 1, ...playerState(s), currentTime: s.currentTime,
     supportedMediaCommands: seekable ? 274447 : 274445, volume: { level: 1, muted: false },
-    media: { ...media.loaded, streamType: s.live ? 'LIVE' : media.loaded.streamType, duration: s.duration },
+    media: { ...media.loaded, streamType: s.live ? 'LIVE' : media.loaded.streamType, duration: s.duration,
+      tracks: (s.textTracks || []).map(t => ({ trackId: TEXT_ID + t.id, type: 'TEXT', subtype: 'SUBTITLES', language: t.language, name: t.label })) },
+    activeTrackIds: (s.textTracks || []).filter(t => t.active && s.textVisible).map(t => TEXT_ID + t.id),
   }] };
 }
 const toSender = payload => sender?.write(encode('web-1', '*', NS.media, payload));
@@ -211,6 +215,11 @@ async function onMediaCommand(p) {
   if (p.type === 'PAUSE') await evaluate('sim.pause()');
   if (p.type === 'SEEK') await evaluate(`sim.seek(${Number(p.currentTime)})`);
   if (p.type === 'STOP') { media.loaded = null; await evaluate('sim.pause()'); }
+  if (p.type === 'EDIT_TRACKS_INFO') {
+    const ids = (p.activeTrackIds || []).map(id => id - TEXT_ID);
+    log('subtitles asked', { activeTrackIds: p.activeTrackIds, shown: await evaluate(`sim.setText(${JSON.stringify(ids)})`) });
+    toSender(mediaStatus(p.requestId, await status()));
+  }
   toSender(mediaStatus(p.requestId, await status()));
 }
 
@@ -280,8 +289,13 @@ setInterval(async () => {
   // The last load decides: a 5.1 stream refused, then the same film in stereo playing, is a pass (with a note).
   if (s.audioBytes > 0 && media.audioChannels !== null && !s.error) checks.sound = true;
   checks.timeline = media.loaded.streamType === 'BUFFERED' && !s.live && s.duration != null;
+  // What the screen shows, with the film time: a test film's lines say when they belong.
+  if (s.textShown !== media.textShown) {
+    media.textShown = s.textShown;
+    if (s.textShown) { checks.subtitles = true; log('subtitle shown', { text: s.textShown, filmTime: +s.currentTime.toFixed(1) }); }
+  }
   const st = playerState(s);
-  const key = `${st.playerState}|${st.idleReason || ''}|${s.error || ''}`;
+  const key = `${st.playerState}|${st.idleReason || ''}|${s.error || ''}|${(s.textTracks || []).length}|${s.textVisible}`;
   if (key !== media.last) {
     media.last = key;
     log('state', { ...st, filmTime: +s.currentTime.toFixed(1), duration: s.duration, error: s.error, frames: s.frames, size: `${s.width}x${s.height}` });
