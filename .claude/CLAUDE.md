@@ -44,6 +44,13 @@ Read ADR 0083 first. In short:
 - UI strings are **French**; code, comments, docs, commits and ADRs are **English**. A new decision gets an ADR
   (next free number in `docs/adr/`).
 
+## Feature freeze (bet N4, ADR 0095)
+
+Until bets N1 and N2 of `docs/audit/product-audit-2026-12-14.md` pass, the Apple apps get no new screen and no new
+feature: only bug fixes, measurement, and the work of bets N1–N3. `cd backend && node scripts/bets-check.ts` says
+whether they pass (read-only query on production). When a request adds a screen or a feature, say that it breaks the
+freeze and wait for the owner's explicit go; once done, add it to the exceptions list under N4 in the audit.
+
 ## Apple apps
 
 Native tvOS (Apple TV) app written in SwiftUI. Target: tvOS 18+, Swift 5 language mode, Xcode 27.
