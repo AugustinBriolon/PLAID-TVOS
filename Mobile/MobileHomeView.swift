@@ -141,6 +141,12 @@ private struct MobileBillboard: View {
     /// A short screen in landscape (iPhone, iPhone Duo closed): the 520 pt poster filled it and cut the logo off.
     static func height(regular: Bool, short: Bool) -> CGFloat { short ? 280 : regular ? 420 : 520 }
 
+    /// The picture's bottom fading into the page, so the rows below sit apart from it.
+    static func fade(regular: Bool) -> some View {
+        LinearGradient(colors: [.clear, Theme.Palette.canvas], startPoint: .top, endPoint: .bottom)
+            .frame(height: regular ? 200 : 140)
+    }
+
     var body: some View {
         // Phone in portrait: upright poster. Wider screens (iPad, landscape): wide backdrop, so the first view shows
         // the rows below it too.
@@ -154,10 +160,7 @@ private struct MobileBillboard: View {
             .clipped()
             // Full width, apart from the logo: tied to the logo's 640 pt, it stopped in the middle of the picture on a
             // wide screen (iPad in landscape, iPhone Duo open).
-            .overlay(alignment: .bottom) {
-                LinearGradient(colors: [.clear, Theme.Palette.canvas], startPoint: .top, endPoint: .bottom)
-                    .frame(height: sizeClass == .regular ? 200 : 140)
-            }
+            .overlay(alignment: .bottom) { Self.fade(regular: sizeClass == .regular) }
             .overlay(alignment: .bottomLeading) {
                 LogoTitle(
                     name: item.name,
@@ -312,7 +315,7 @@ struct MobilePoster: View {
     }
 }
 
-/// The billboard's place while the catalog loads: same height, so nothing below it moves when it arrives.
+/// The billboard's place while the catalog loads: same height and fade, so nothing below it moves when it arrives.
 private struct MobileBillboardSkeleton: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -320,6 +323,8 @@ private struct MobileBillboardSkeleton: View {
     var body: some View {
         Theme.Palette.surface
             .frame(height: MobileBillboard.height(regular: sizeClass == .regular, short: verticalSizeClass == .compact))
+            // The real picture's fade: a hard edge left no room between the block and the first row.
+            .overlay(alignment: .bottom) { MobileBillboard.fade(regular: sizeClass == .regular) }
             .accessibilityElement()
             .accessibilityLabel("Chargement du catalogue")
     }
