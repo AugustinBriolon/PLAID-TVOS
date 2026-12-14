@@ -38,6 +38,16 @@ struct CatalogSkeleton: View {
     var showsResumeRow = false
 
     var body: some View {
+        // An overlay pinned to the top: taller than the screen, a framed stack was centred and rose by the overflow
+        // (~80 pt), so the billboard text sat higher than the real one and the rows crowded the picture.
+        Color.clear.overlay(alignment: .topLeading) { page }
+            .clipped()
+            .ignoresSafeArea(edges: .vertical)
+            .accessibilityElement()
+            .accessibilityLabel("Chargement du catalogue")
+    }
+
+    private var page: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 Spacer(minLength: 0)
@@ -54,10 +64,6 @@ struct CatalogSkeleton: View {
             if showsResumeRow { ShelfSkeleton(cardSize: Theme.Card.landscapeSize) }
             ShelfSkeleton()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .ignoresSafeArea(edges: .top)
-        .accessibilityElement()
-        .accessibilityLabel("Chargement du catalogue")
     }
 }
 
