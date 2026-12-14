@@ -326,7 +326,8 @@ private struct MobilePlaybackSettings: View {
 
 // MARK: - Extensions
 
-private struct MobileExtensionSettings: View {
+/// Also opened from a title page that has no extension to play it (ADR 0092).
+struct MobileExtensionSettings: View {
     @Environment(ExtensionStore.self) private var extensions
     @Environment(AuthService.self) private var auth
     @Environment(CloudSyncEngine.self) private var syncEngine

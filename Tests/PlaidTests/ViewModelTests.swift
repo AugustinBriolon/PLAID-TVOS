@@ -571,3 +571,12 @@ struct CastTests {
         #expect(try JSONDecoder().decode(CastRequest.self, from: Data(json.utf8)).id == "c1")
     }
 }
+
+struct NoExtensionWallTests {
+    @Test func theWallIsReportedOncePerInstall() throws {
+        let defaults = try #require(UserDefaults(suiteName: "no-extension-wall-\(UUID().uuidString)"))
+        #expect(NoExtensionWallReport.claimFirstReport(defaults: defaults))
+        #expect(!NoExtensionWallReport.claimFirstReport(defaults: defaults))
+        #expect(NoExtensionWallReport.code.range(of: "^[a-z0-9:_-]{1,24}$", options: .regularExpression) != nil)
+    }
+}

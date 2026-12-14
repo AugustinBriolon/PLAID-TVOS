@@ -7,6 +7,7 @@ struct MobileDetailView: View {
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(ExtensionStore.self) private var extensions
     @Environment(DownloadStore.self) private var downloads
+    @Environment(AuthService.self) private var auth
     @Environment(\.openURL) private var openURL
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -16,6 +17,8 @@ struct MobileDetailView: View {
     @State private var downloadStream: StreamItem?
     @State private var showsDownloadConfirm = false
     @State private var settled = TransitionGuard()
+    @State private var showsSignIn = false
+    @State private var showsExtensions = false
 
     init(item: MediaItem, season: Int? = nil) {
         _model = State(initialValue: DetailViewModel(item: item, season: season))
@@ -33,6 +36,17 @@ struct MobileDetailView: View {
 
     var body: some View {
         page.background(TransitionGuardAnchor(guardian: settled))
+            .reportsNoExtensionWall(model.availability)
+            .fullScreenCover(isPresented: $showsSignIn) {
+                MobileSignInView(dismissTitle: "Fermer") { showsSignIn = false }
+            }
+            .sheet(isPresented: $showsExtensions) {
+                NavigationStack {
+                    MobileExtensionSettings()
+                        .navigationTitle("Extensions")
+                        .toolbar { Button("OK") { showsExtensions = false } }
+                }
+            }
     }
 
     private var page: some View {
@@ -216,6 +230,15 @@ struct MobileDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // No extension is a dead end only if nothing says how to get one (ADR 0092).
+            if model.availability == .noExtensions {
+                Button(auth.isAuthenticated ? "Ajouter une extension" : "Créer un compte ou se connecter",
+                       systemImage: auth.isAuthenticated ? "plus" : "person.crop.circle") {
+                    if auth.isAuthenticated { showsExtensions = true } else { showsSignIn = true }
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .controlSize(.large)
         .lineLimit(1)
@@ -284,7 +307,9 @@ struct MobileDetailView: View {
     /// Why nothing offers to play, once the source check came back empty.
     private var unavailableNote: String? {
         switch model.availability {
-        case .noExtensions: "Aucune extension active : ajoutez-en depuis votre espace compte pour lire ce titre."
+        case .noExtensions: auth.isAuthenticated
+            ? "Aucune extension active : ajoutez l’adresse d’une extension à votre compte pour lire ce titre."
+            : "Plaid lit les titres depuis vos propres extensions, liées à votre compte. Créez-en un pour en ajouter."
         // The extension's own message (a provider refusing, a missing setting) says more than « aucune source ».
         case .unavailable(let notices, _): notices.first.map { "Aucune source lisible : \($0)" } ?? "Aucune source disponible pour ce titre."
         case .idle, .checking, .available: nil

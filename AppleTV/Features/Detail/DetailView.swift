@@ -7,11 +7,13 @@ struct DetailView: View {
     @State private var pickedStream: (target: SourcePickerTarget, stream: StreamItem)?
     @State private var preferences = AppPreferences.shared
     @Environment(ExtensionStore.self) private var extensions
+    @Environment(AuthService.self) private var auth
     @Environment(LibraryStore.self) private var library
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     @State private var showsYouTubeHint = false
+    @State private var showsAddExtension = false
     @FocusState private var focused: String?
     @State private var playOrigin: String?
     /// Turns true on first appearance; coming back from a pushed page does not replay the entrance.
@@ -124,6 +126,8 @@ struct DetailView: View {
         } message: {
             Text("Installez l’app YouTube depuis l’App Store pour voir la bande-annonce.")
         }
+        .reportsNoExtensionWall(model.availability)
+        .fullScreenCover(isPresented: $showsAddExtension) { AddExtensionSheet() }
         .fullScreenCover(item: $sourcePicker, onDismiss: playPickedStream) { target in
             StreamsView(
                 type: model.item.type,
@@ -232,7 +236,14 @@ struct DetailView: View {
                 .focused($focused, equals: "play")
             }
 
-            if let trailerURL = model.trailerURL, !model.availability.offersPlayback {
+            // No extension: the way to get one is the main action, not a sentence (ADR 0092).
+            if model.availability == .noExtensions {
+                Button(auth.isAuthenticated ? "Ajouter une extension" : "Connecter un compte",
+                       systemImage: auth.isAuthenticated ? "plus" : "person.crop.circle") {
+                    showsAddExtension = true
+                }
+                .buttonStyle(PillButtonStyle(kind: .primary))
+            } else if let trailerURL = model.trailerURL, !model.availability.offersPlayback {
                 trailerButton(trailerURL, kind: .primary)
             }
 
@@ -242,10 +253,12 @@ struct DetailView: View {
 
             // Three buttons at most: the main action, "Ma liste", and one menu for the rest.
             Menu {
-                if model.availability.offersPlayback {
+                if model.availability.offersPlayback || model.availability == .noExtensions {
                     if let trailerURL = model.trailerURL {
                         Button("Bande-annonce", systemImage: "play.rectangle") { openTrailer(trailerURL) }
                     }
+                }
+                if model.availability.offersPlayback {
                     // A series picks for the episode « Lecture » would play: changing its language was otherwise
                     // only reachable with a long press on the episode card.
                     if let target = sourcePickerTarget {
@@ -291,7 +304,7 @@ struct DetailView: View {
         case .unavailable(let notices, let totalCount):
             unavailableSummary(notices: notices, totalCount: totalCount)
         case .noExtensions:
-            "Aucune extension — ajoutez-en depuis votre espace compte pour lire"
+            auth.isAuthenticated ? "Aucune extension sur votre compte pour lire ce titre" : "Plaid lit depuis vos extensions, liées à un compte"
         }
     }
 
