@@ -107,6 +107,8 @@ targets:
         # The TV downloads AirPlay video from the phone over the local network (ADR 0060), and Chromecasts are found there.
         NSLocalNetworkUsageDescription: Plaid trouve vos Chromecast et envoie le film à votre TV, Chromecast ou AirPlay, par votre réseau local.
         NSBonjourServices: [_googlecast._tcp]
+        # Réglages › « Connecter une Apple TV » reads the QR code the TV shows (ADR 0098).
+        NSCameraUsageDescription: Plaid lit le QR code affiché sur votre Apple TV pour la connecter à votre compte.
         # The sound goes on when the phone locks, and the lock screen keeps the player (ADR 0060).
         UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

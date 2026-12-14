@@ -185,10 +185,15 @@ const loginGate = new AttemptGate(8, 15 * 60 * 1000);
 const loginAddressGate = new AttemptGate(40, 15 * 60 * 1000);
 /** Account creation in bulk: 10 accounts from one address, then an hour's wait. */
 const registerGate = new AttemptGate(10, 60 * 60 * 1000);
+/**
+ * Approving codes at random would sign a stranger's waiting TV in to the caller's account: 10 codes that are not
+ * waiting, for one account or one address, then 10 minutes (ADR 0098).
+ */
+const approvalGate = new AttemptGate(10, 10 * 60 * 1000);
 
 /** Test hook: worker tests share one isolate. */
 export function resetPairingGate(): void {
-  for (const gate of [pairingGate, loginGate, loginAddressGate, registerGate]) gate.reset();
+  for (const gate of [pairingGate, loginGate, loginAddressGate, registerGate, approvalGate]) gate.reset();
 }
 
 /** Opens a device session and returns a token bound to it. Kicks oldest sessions in the same kind pool when over cap. */
@@ -546,6 +551,11 @@ export default {
         return json({ status: 'expired' });
       }
 
+      // Refused from the phone: older screens read « expired », newer ones say it was refused (ADR 0098).
+      if (entry.status === 'denied') {
+        return json({ status: 'expired', reason: 'denied' });
+      }
+
       if (entry.status === 'authorized' && entry.account_id) {
         // A code yields one token: replaying the poll must not open a second session.
         const consumed = await env.DB.prepare(
@@ -562,8 +572,11 @@ export default {
       return json({ status: 'pending' });
     }
 
-    // MARK: - POST /api/device/confirm (Le navigateur du smartphone confirme l'appairage)
-    if (url.pathname === '/api/device/confirm' && request.method === 'POST') {
+    // MARK: - POST /api/device/lookup | confirm | deny (the signed-in phone or browser answers a waiting screen)
+    // lookup shows which screen asks before anything is approved; confirm signs it in to the caller's account;
+    // deny ends the code. All three act only on a code that is still waiting and not expired (ADR 0098).
+    const pairingAnswer = /^\/api\/device\/(lookup|confirm|deny)$/.exec(url.pathname)?.[1];
+    if (pairingAnswer && request.method === 'POST') {
       const session = await authenticate(token, env, request);
       const accountId = session?.accountId;
       if (!accountId) return json({ error: 'Non authentifié' }, 401);
@@ -571,17 +584,38 @@ export default {
       const { code } = (await request.json().catch(() => ({}))) as any;
       if (!code) return json({ error: 'Code requis' }, 400);
 
+      const gateKeys = [`account:${accountId}`, `address:${clientKey(request)}`];
+      if (gateKeys.some((key) => approvalGate.locked(key))) {
+        return json({ error: 'Trop de tentatives. Réessayez dans quelques minutes.' }, 429);
+      }
+      const now = new Date().toISOString();
+
+      if (pairingAnswer === 'lookup') {
+        const entry: any = await env.DB.prepare(
+          "SELECT device_name, expires_at FROM pairing_codes WHERE code = ? AND status = 'pending' AND expires_at > ?"
+        ).bind(String(code), now).first();
+        if (!entry) {
+          gateKeys.forEach((key) => approvalGate.miss(key));
+          return json({ error: 'Code inconnu ou expiré' }, 404);
+        }
+        const expiresIn = Math.max(0, Math.round((new Date(entry.expires_at).getTime() - Date.now()) / 1000));
+        return json({ deviceName: entry.device_name || 'Apple TV', expiresIn });
+      }
+
       const res = await env.DB.prepare(
-        'UPDATE pairing_codes SET status = ?, account_id = ? WHERE code = ? AND status = ?'
+        "UPDATE pairing_codes SET status = ?, account_id = ? WHERE code = ? AND status = 'pending' AND expires_at > ?"
       )
-        .bind('authorized', accountId, code, 'pending')
+        .bind(pairingAnswer === 'confirm' ? 'authorized' : 'denied', pairingAnswer === 'confirm' ? accountId : null, String(code), now)
         .run();
 
       if (res.meta.changes === 0) {
+        gateKeys.forEach((key) => approvalGate.miss(key));
         return json({ error: 'Code invalide ou déjà utilisé' }, 400);
       }
 
-      return json({ success: true, message: 'Apple TV jumelée avec succès !' });
+      return pairingAnswer === 'confirm'
+        ? json({ success: true, message: 'Apple TV jumelée avec succès !' })
+        : json({ success: true });
     }
 
     // MARK: - GET /api/account (Données du compte connecté pour le web)

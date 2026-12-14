@@ -11,6 +11,7 @@ struct MobileSettingsView: View {
     @State private var showsProfiles = false
     @State private var showsPaywall = false
     @State private var showsNotifications = false
+    @State private var showsPairTV = false
     @State private var confirmsSignOut = false
 
     var body: some View {
@@ -55,6 +56,11 @@ struct MobileSettingsView: View {
                     sectionLink(.metadata)
                 }
                 Section {
+                    Button {
+                        showsPairTV = true
+                    } label: {
+                        Label("Connecter une Apple TV", systemImage: "appletv")
+                    }
                     sectionLink(.account)
                     sectionLink(.extensions)
                     NavigationLink {
@@ -92,6 +98,7 @@ struct MobileSettingsView: View {
                 MobileProfilesView { showsProfiles = false }
             }
             .sheet(isPresented: $showsNotifications) { NotificationSettingsView() }
+            .sheet(isPresented: $showsPairTV) { MobilePairTVView(auth: auth) }
             .fullScreenCover(isPresented: $showsPaywall) {
                 MobileSubscriptionPaywallView()
             }

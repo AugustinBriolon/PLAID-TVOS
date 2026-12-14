@@ -134,9 +134,9 @@ struct PairingModalSheet: View {
             // Explications & Code à droite
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 10) {
-                    stepRow(number: "1", text: "Scannez le code avec votre iPhone ou smartphone.")
-                    stepRow(number: "2", text: "Créez votre compte ou connectez-vous.")
-                    stepRow(number: "3", text: "Confirmez le jumelage de votre Apple TV.")
+                    stepRow(number: "1", text: "Sur iPhone, ouvrez Plaid : Réglages › Connecter une Apple TV.")
+                    stepRow(number: "2", text: "Scannez ce QR code ou saisissez le code ci-dessous.")
+                    stepRow(number: "3", text: "Sans l'app : scannez avec l'appareil photo et connectez-vous.")
                 }
 
                 // Code en clair si demandé par le smartphone
@@ -174,6 +174,7 @@ struct PairingModalSheet: View {
                         Text(err)
                             .font(Theme.Typography.caption)
                             .foregroundStyle(Theme.Palette.danger)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         Button("Générer un nouveau code") {
                             Task { await auth.startPairingSession() }
@@ -200,6 +201,7 @@ struct PairingModalSheet: View {
             Text(text)
                 .font(Theme.Typography.caption)
                 .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

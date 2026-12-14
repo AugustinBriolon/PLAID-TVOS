@@ -1822,6 +1822,80 @@ test('a pairing code cannot be collected by guessing its four digits', async () 
   assert.equal((await post('/api/device/poll', { code: 'PLAID-0000' }, { 'CF-Connecting-IP': '203.0.113.10' })).status, 404);
 });
 
+test('a signed-in phone sees which screen asks, then approves or refuses it, for its own account only', async () => {
+  const post = (path: string, body: unknown, token?: string, address = '198.51.100.1') => worker.fetch(new Request(`https://plaid.test${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': address, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  }), env);
+  const ask = async (deviceName: string) => (await (await post('/api/device/code', { deviceName, secure: true })).json()) as any;
+  const poll = async (asked: any) => (await (await post('/api/device/poll', { code: asked.code, secret: asked.pollSecret })).json()) as any;
+  const owner = await register('owner@example.com');
+  const other = await register('other@example.com');
+
+  // Nobody answers a code without a session.
+  const salon = await ask('Salon');
+  for (const path of ['/api/device/lookup', '/api/device/confirm', '/api/device/deny']) {
+    assert.equal((await post(path, { code: salon.code })).status, 401, path);
+  }
+
+  // Lookup names the screen and changes nothing.
+  const seen = await post('/api/device/lookup', { code: salon.code }, owner.token);
+  assert.equal(seen.status, 200);
+  const shown: any = await seen.json();
+  assert.equal(shown.deviceName, 'Salon');
+  assert.ok(shown.expiresIn > 590 && shown.expiresIn <= 600);
+  assert.equal((await poll(salon)).status, 'pending');
+
+  // Approval signs the screen in to the account of the token that approved, whatever account looked it up first.
+  await post('/api/device/lookup', { code: salon.code }, other.token);
+  assert.equal((await post('/api/device/confirm', { code: salon.code }, owner.token)).status, 200);
+  // Once approved, another account can neither take the code over, refuse it, nor look it up.
+  assert.equal((await post('/api/device/confirm', { code: salon.code }, other.token, '198.51.100.2')).status, 400);
+  assert.equal((await post('/api/device/deny', { code: salon.code }, other.token, '198.51.100.2')).status, 400);
+  assert.equal((await post('/api/device/lookup', { code: salon.code }, other.token, '198.51.100.2')).status, 404);
+  const paired = await poll(salon);
+  assert.equal(paired.status, 'authorized');
+  assert.equal(paired.email, 'owner@example.com');
+
+  // Refusal: the screen reads « expired » (older builds) with the reason (newer ones), and gets no token.
+  const chambre = await ask('Chambre');
+  assert.deepEqual(await (await post('/api/device/deny', { code: chambre.code }, owner.token)).json(), { success: true });
+  assert.deepEqual(await poll(chambre), { status: 'expired', reason: 'denied' });
+  assert.equal((await post('/api/device/confirm', { code: chambre.code }, owner.token)).status, 400);
+
+  // An expired code that nobody answered can no longer be looked up or approved.
+  const late = await ask('Bureau');
+  await env.DB.prepare('UPDATE pairing_codes SET expires_at = ? WHERE code = ?').bind(new Date(Date.now() - 1000).toISOString(), late.code).run();
+  assert.equal((await post('/api/device/lookup', { code: late.code }, owner.token)).status, 404);
+  assert.equal((await post('/api/device/confirm', { code: late.code }, owner.token)).status, 400);
+  assert.deepEqual(await poll(late), { status: 'expired' });
+});
+
+test('approving codes at random is stopped after ten misses, per account and per address', async () => {
+  const post = (path: string, body: unknown, token: string, address: string) => worker.fetch(new Request(`https://plaid.test${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': address, Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  }), env);
+  const guesser = await register('guesser@example.com');
+  const waiting: any = await (await worker.fetch(new Request('https://plaid.test/api/device/code', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceName: 'Salon', secure: true }),
+  }), env)).json();
+  const wrong = waiting.code === 'PLAID-1000' ? 'PLAID-1001' : 'PLAID-1000';
+
+  for (let i = 0; i < 10; i++) assert.equal((await post('/api/device/confirm', { code: wrong }, guesser.token, '203.0.113.20')).status, 400);
+  // Locked: even the right code is refused now, from this address or another one.
+  assert.equal((await post('/api/device/confirm', { code: waiting.code }, guesser.token, '203.0.113.20')).status, 429);
+  assert.equal((await post('/api/device/lookup', { code: waiting.code }, guesser.token, '203.0.113.21')).status, 429);
+  // A second account behind the guesser's address waits too; elsewhere it is not affected.
+  const neighbour = await register('neighbour@example.com');
+  assert.equal((await post('/api/device/lookup', { code: waiting.code }, neighbour.token, '203.0.113.20')).status, 429);
+  assert.equal((await post('/api/device/lookup', { code: waiting.code }, neighbour.token, '203.0.113.22')).status, 200);
+  const state: any = await env.DB.prepare('SELECT status, account_id FROM pairing_codes WHERE code = ?').bind(waiting.code).first();
+  assert.deepEqual({ ...state }, { status: 'pending', account_id: null });
+});
+
 test('a pairing number that was used before can be drawn again', async () => {
   // Every number taken by codes dead for more than an hour: asking for a code must still succeed.
   const old = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();

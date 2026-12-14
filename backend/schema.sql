@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS pairing_codes (
     code TEXT PRIMARY KEY,
     account_id TEXT,
-    status TEXT DEFAULT 'pending', -- 'pending', 'authorized', 'expired'
+    status TEXT DEFAULT 'pending', -- 'pending', 'authorized', 'consumed', 'denied'
     device_name TEXT,
     poll_secret TEXT, -- required at /api/device/poll when set (migration 0014)
     expires_at DATETIME NOT NULL,

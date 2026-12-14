@@ -26,6 +26,8 @@
 	<array>
 		<string>_googlecast._tcp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Plaid lit le QR code affiché sur votre Apple TV pour la connecter à votre compte.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Plaid trouve vos Chromecast et envoie le film à votre TV, Chromecast ou AirPlay, par votre réseau local.</string>
 	<key>TMDBApiKey</key>

@@ -580,13 +580,35 @@ public final class AuthService {
                         self.stopPairingSession()
                         break
                     } else if status == "expired" {
-                        self.pairingError = "Le code a expiré. Veuillez en générer un nouveau."
+                        self.pairingError = PairingApproval.screenMessage(expiredReason: json["reason"] as? String)
                         self.stopPairingSession()
                         break
                     }
                 }
             }
         }
+    }
+
+    // MARK: - Approving a screen from this device (ADR 0098)
+
+    /// One of `/api/device/lookup|confirm|deny`, for the account signed in here. Throws `PairingApproval.Failure`.
+    private func pairingAnswer(_ route: String, code: String) async throws -> [String: Any] {
+        guard let body = try? JSONSerialization.data(withJSONObject: ["code": code]),
+              let request = try? authorizedRequest("/api/device/\(route)", method: "POST", body: body) else {
+            throw PairingApproval.Failure.signedOut
+        }
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode else { throw PairingApproval.Failure.offline }
+        guard status == 200 else { throw PairingApproval.Failure(status: status) }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+    }
+
+    public func pairingDeviceName(code: String) async throws -> String {
+        try await pairingAnswer("lookup", code: code)["deviceName"] as? String ?? "Apple TV"
+    }
+
+    public func answerPairing(code: String, approve: Bool) async throws {
+        _ = try await pairingAnswer(approve ? "confirm" : "deny", code: code)
     }
 
     // MARK: - Déconnexion
@@ -736,3 +758,5 @@ public enum SignOutReason: String, Sendable {
         self.init(rawValue: reason)
     }
 }
+
+extension AuthService: PairingApproving {}
