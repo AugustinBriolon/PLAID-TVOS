@@ -60,6 +60,47 @@ struct HomeViewModelTests {
         #expect(model.billboard != nil)
     }
 
+    /// Production, 2026-11-27 to 12-13: a third of the installs got the reduced trending home and kept it all session.
+    @Test func aReducedHomeBecomesTheFullHomeOnceTheCatalogsAnswer() async {
+        var service = StubService()
+        service.catalogs["movie/top"] = [movie("p1"), movie("p2")]
+        service.trending["movie/week"] = [movie("w1")]
+        service.outage = CatalogOutage(failures: 2)
+        let model = HomeViewModel(scope: .movie, service: service, retryDelays: [.zero], appState: { "a" })
+        await model.loadIfNeeded()
+        #expect(model.degradedCode?.hasPrefix("fb:o0m0e") == true)
+        #expect(model.shelves.map(\.title).contains("Films populaires") == false)
+
+        await model.upgradeIfDegraded()
+        #expect(model.degradedCode == nil)
+        #expect(model.recoveryCode?.hasPrefix("up:ok:t") == true)
+        #expect(model.top10.map(\.id) == ["p1", "p2"])
+        #expect(model.state == .loaded)
+    }
+
+    @Test func aFailedUpgradeKeepsTheReducedHomeAndSaysWhy() async {
+        var service = StubService()
+        service.failingCatalogs = ["*"]
+        service.trending["movie/week"] = [movie("w1")]
+        let model = HomeViewModel(scope: .movie, service: service, retryDelays: [], appState: { "b" })
+        await model.loadIfNeeded()
+        await model.upgradeIfDegraded()
+        #expect(model.degradedCode != nil)
+        #expect(model.top10.map(\.id) == ["w1"])
+        #expect(model.recoveryCode?.hasPrefix("up:o0m0e") == true)
+        #expect(model.recoveryCode?.contains("b:other") == true)
+    }
+
+    @Test func diagnosticCountsAnswersMissingAndErrorsWithinTheWorkerLimit() {
+        let results: [Result<[MediaItem], Error>] = [.success([]), .failure(HomeViewModel.MissingCatalogAnswer()),
+                                                     .failure(URLError(.timedOut))]
+        #expect(HomeViewModel.diagnostic(results: results, seconds: 4, appState: "b") == "o1m1e1t4b:missing")
+        let worst = Array(repeating: Result<[MediaItem], Error>.failure(HomeViewModel.MissingCatalogAnswer()), count: 13)
+        let code = HomeViewModel.reportable("fb:" + HomeViewModel.diagnostic(results: worst, seconds: 999, appState: "a"))
+        #expect(code == "fb:o0m13e0t999a:missing")
+        #expect(code.range(of: "^[a-z0-9:_-]{1,24}$", options: .regularExpression) != nil)
+    }
+
     @Test func tmdbFallbackHostKeepsPathAndQuery() throws {
         let url = try #require(URL(string: "https://api.themoviedb.org/3/discover/movie?api_key=k&language=fr-FR"))
         #expect(TMDBService.fallbackURL(for: url)?.absoluteString == "https://api.tmdb.org/3/discover/movie?api_key=k&language=fr-FR")
@@ -419,10 +460,12 @@ struct HomeRecoveryTests {
     @Test func aFailedHomeKnowsWhyAndCountsItsFailures() async {
         var service = StubService()
         service.failingCatalogs = ["*"]
-        let model = HomeViewModel(scope: .movie, service: service, retryDelays: [])
+        let model = HomeViewModel(scope: .movie, service: service, retryDelays: [], appState: { "a" })
         await model.loadIfNeeded()
         #expect(model.failureCount == 1)
-        #expect(model.failureCode == "other:f\(HomeViewModel.plan(for: .movie).rows.count + 1)") // every catalog failed
+        let catalogs = HomeViewModel.plan(for: .movie).rows.count + 1
+        #expect(model.failureCode.hasPrefix("o0m0e\(catalogs)t")) // every catalog failed
+        #expect(model.failureCode.hasSuffix("a:other"))
         await model.retry()
         #expect(model.failureCount == 2)
     }
@@ -460,7 +503,8 @@ struct HomeFallbackTests {
         #expect(model.state == .loaded)
         #expect(model.top10.count == 10)
         #expect(model.shelves.map(\.title) == ["Tendances de la semaine"])
-        #expect(model.degradedCode?.hasPrefix("fb:empty:r") == true)
+        #expect(model.degradedCode?.hasPrefix("fb:o\(HomeViewModel.plan(for: .movie).rows.count + 1)m0e0t") == true)
+        #expect(model.degradedCode?.hasSuffix(":n0i0") == true)
         #expect(model.failureCount == 0)
     }
 
@@ -468,8 +512,8 @@ struct HomeFallbackTests {
         let model = HomeViewModel(scope: .series, service: StubService(), retryDelays: [])
         await model.loadIfNeeded()
         #expect(model.state.isFailure)
-        #expect(model.failureCode.hasPrefix("empty:r"))
-        #expect(model.failureCode.hasSuffix(":i0"))
+        #expect(model.failureCode.hasPrefix("o"))
+        #expect(model.failureCode.hasSuffix(":n0i0"))
         #expect(model.failureCode.count <= 24)
     }
 }

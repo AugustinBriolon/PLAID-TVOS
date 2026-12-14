@@ -53,7 +53,7 @@ Apple TV 1.4 (server rows: at the next Worker deploy); the published versions st
 
 | Situation | What happens | Limit | Viewer sees | Checked | Decision |
 |---|---|---|---|---|---|
-| TMDB down or rate-limited | The home retries, then falls back to trending | Third party | « Catalogue indisponible » only when everything is empty; retries by itself | Test | Accept |
+| TMDB down or rate-limited | The home retries, then falls back to trending, then upgrades itself to the full home once the catalogs answer (ADR 0091) | Third party | « Catalogue indisponible » only when everything is empty; retries by itself | Test | Accept |
 | « Catalogue indisponible » with answers but no titles | Cause still unknown | Unknown (ADR 0057) | Error, then automatic retry | `home_failed` codes | Open: read the `empty:` codes |
 | Offline on the home | Skeletons for a long time, then an error | Technical | « Pas de connexion Internet. Vérifiez le réseau, puis réessayez. » (was the system text) | Test (message) | Done for the message; the wait before it is unchanged |
 | Offline on a title page (iPhone) | The page shows what the poster knew | Technical | The cause and « Réessayer » (was nothing) | Code | Done; not seen on screen |
@@ -105,12 +105,12 @@ Everything ranked in the first audit was handled the same day (ADR 0065 to 0067)
 2. **A client can declare itself a browser at sign-in** and escape the plan's device limit. Needs attestation
    (ADR 0058, postponed for its CPU cost).
 3. **The attempt gates are per isolate.** A real rate limit needs Workers Paid or a Durable Object.
-4. **The home's catalogs all fail while the weekly trends load** (`fb:url:-1`, 38 homes on about 10 installs, iPhone
-   and Apple TV, 2026-11-27 to 12-08): viewers get the reduced trending home, not an error. Cause unknown: `-1` was
-   either the system's « unknown » or the app's own placeholder for a missing answer. From Apple TV 1.6 / iPhone 1.5
-   the code says which (`missing`), the host that failed (`:m` main, `:a` alternate) and the system's underlying
-   error (`:c-1005` CFNetwork, `:p` POSIX), then `:f<n>` failed catalogs; read them before fixing. The empty answers
-   (`empty:`, `fb:empty:r1:i20`) stopped on 2026-11-29 once lists were no longer shifted between rows.
+4. **The home's catalogs all fail while the weekly trends load** (`fb:url:-1`, then `fb:missing:f13`: a third of the
+   installs, 2026-11-25 to 12-13). `-1` was the app's placeholder for a catalog that never answered, not a network
+   error. Root cause still unknown (not reproduced on a simulator). Since ADR 0091 the reduced home upgrades itself
+   to the full one (10 s later, then at each return to the foreground) and the code counts answered, missing and
+   failing catalogs, the seconds since launch and the app state (`fb:o0m13e0t4b:missing`); `up:ok` / `up:…` say
+   whether the upgrade worked. Read those codes from the next build before looking for the cause.
 5. **A provider that serves a placeholder video instead of an error**: needs a real provider account to observe.
 6. **Same profile on two screens**: last writer wins on each device's clock (accepted: system clocks are synced). An
    app now reads the account again when it comes back to the foreground; one left open on screen still does not

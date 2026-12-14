@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// A catalog request rendered as one row.
 struct CatalogSpec: Hashable {
@@ -24,7 +25,10 @@ final class HomeViewModel {
     private(set) var failureCount = 0
     private(set) var failureCode = ""
     /// Set when the catalogs failed but TMDB's trending list filled the home instead: "fb:" and the reason.
+    /// Cleared once the catalogs answer again and the full home replaces the reduced one (ADR 0091).
     private(set) var degradedCode: String?
+    /// How the last attempt to replace a reduced home went: "up:ok:t…" or "up:" and the diagnostic (ADR 0091).
+    private(set) var recoveryCode: String?
     private(set) var billboard: MediaItem?
     private(set) var top10: [MediaItem] = []
     private(set) var shelves: [Shelf] = []
@@ -45,11 +49,27 @@ final class HomeViewModel {
     /// Pauses before each new attempt when every catalog failed: a network that drops for a moment at launch
     /// must not leave the home on an error (App Review rejected iPhone 1.0 for exactly that).
     @ObservationIgnored private let retryDelays: [Duration]
+    /// The app's state as a letter for the diagnostic: « a » active, « i » inactive, « b » background.
+    @ObservationIgnored private let appState: @MainActor () -> String
+    @ObservationIgnored private var isUpgrading = false
+    /// When the first home of this launch was created: the diagnostic says how long after it the catalogs failed.
+    private static let launchedAt = Date()
 
-    init(scope: MediaType?, service: MediaProviding = MediaService(), retryDelays: [Duration] = [.seconds(1), .seconds(3)]) {
+    init(scope: MediaType?, service: MediaProviding = MediaService(), retryDelays: [Duration] = [.seconds(1), .seconds(3)],
+         appState: @escaping @MainActor () -> String = HomeViewModel.currentAppState) {
+        _ = Self.launchedAt
         self.scope = scope
         self.service = service
         self.retryDelays = retryDelays
+        self.appState = appState
+    }
+
+    static func currentAppState() -> String {
+        switch UIApplication.shared.applicationState {
+        case .active: "a"
+        case .inactive: "i"
+        default: "b"
+        }
     }
 
     var top10Title: String {
@@ -87,12 +107,9 @@ final class HomeViewModel {
             results = await fetchCatalogs(specs)
         }
 
-        // A row only ever holds its own type: a film in a series row (or the reverse) is dropped, whatever the source sent.
-        let lists = zip(specs, results).map { spec, result in ((try? result.get()) ?? []).filter { $0.type == spec.type } }
+        let lists = Self.lists(specs: specs, results: results)
         guard lists.contains(where: { !$0.isEmpty }) else {
-            let firstError = results.compactMap { if case .failure(let error) = $0 { return error } else { return nil } }.first
-            let failed = results.filter { if case .failure = $0 { true } else { false } }.count
-            let reason = firstError.map { Self.code(for: $0) + ":f\(failed)" } ?? Self.emptyCode(results: results)
+            let reason = diagnostic(results)
             // Another TMDB endpoint before any error screen: a reviewer must never land on one.
             if await loadTrendingFallback(type: plan.top.type) {
                 degradedCode = Self.reportable("fb:" + reason)
@@ -100,14 +117,48 @@ final class HomeViewModel {
             }
             failureCode = Self.reportable(reason)
             failureCount += 1
+            let firstError = results.compactMap { if case .failure(let error) = $0 { return error } else { return nil } }.first
             state = firstError.map(LoadState.failure) ?? .failed("Catalogue indisponible.")
             return
         }
         failureCount = 0
+        fill(lists: lists, plan: plan, daily: await dailyTrending)
+        state = .loaded
+        prefetchArtwork(top10: top10, shelves: shelves)
+        await loadEnrichedDiscovery()
+    }
 
+    /// A home filled from the trending list asks the catalogs again (after a pause, and each time the app comes back
+    /// to the foreground): the full home replaces the reduced one as soon as one catalog answers (ADR 0091).
+    func upgradeIfDegraded() async {
+        guard degradedCode != nil, !isUpgrading else { return }
+        isUpgrading = true
+        defer { isUpgrading = false }
+        let plan = Self.plan(for: scope)
+        let specs = [plan.top] + plan.rows
+        async let dailyTrending = service.fetchTrending(type: plan.top.type, period: "day",
+                                                        language: AppPreferences.shared.metadataLanguage)
+        let results = await fetchCatalogs(specs)
+        let lists = Self.lists(specs: specs, results: results)
+        guard lists.contains(where: { !$0.isEmpty }) else {
+            recoveryCode = Self.reportable("up:" + diagnostic(results))
+            return
+        }
+        fill(lists: lists, plan: plan, daily: await dailyTrending)
+        degradedCode = nil
+        recoveryCode = "up:ok:t\(secondsSinceLaunch)"
+        prefetchArtwork(top10: top10, shelves: shelves)
+    }
+
+    /// A row only ever holds its own type: a film in a series row (or the reverse) is dropped, whatever the source sent.
+    private static func lists(specs: [CatalogSpec], results: [Result<[MediaItem], Error>]) -> [[MediaItem]] {
+        zip(specs, results).map { spec, result in ((try? result.get()) ?? []).filter { $0.type == spec.type } }
+    }
+
+    private func fill(lists: [[MediaItem]], plan: (top: CatalogSpec, trendingTitle: String, rows: [CatalogSpec]), daily: [MediaItem]) {
         let top = lists[0]
         // "Top 10 aujourd'hui": TMDB's daily trending list; the most popular titles when it is unavailable.
-        let daily = await dailyTrending.filter { $0.type == plan.top.type }
+        let daily = daily.filter { $0.type == plan.top.type }
         top10 = Array((daily.count >= 10 ? daily : top).prefix(10))
         var rows: [Shelf] = []
         // The popular row, minus what the Top 10 already shows.
@@ -128,9 +179,22 @@ final class HomeViewModel {
         if scope == .series || scope == nil {
             awardedSeries = AwardsService.shared.awardedShowcase(for: .series, limit: 25)
         }
-        state = .loaded
-        prefetchArtwork(top10: top10, shelves: shelves)
-        await loadEnrichedDiscovery()
+    }
+
+    private var secondsSinceLaunch: Int { min(999, Int(Date().timeIntervalSince(Self.launchedAt))) }
+
+    /// Why no catalog filled the home, in the Worker's 24 characters: "o0m13e0t4b:missing".
+    private func diagnostic(_ results: [Result<[MediaItem], Error>]) -> String {
+        Self.diagnostic(results: results, seconds: secondsSinceLaunch, appState: appState())
+    }
+
+    /// `o` catalogs that answered, `m` missing (no answer at all), `e` errors; `t` seconds since launch; the app's
+    /// state (a/i/b); then the first error, or `n<lists with titles>i<titles>` when none failed (ADR 0091).
+    static func diagnostic(results: [Result<[MediaItem], Error>], seconds: Int, appState: String) -> String {
+        let errors = results.compactMap { if case .failure(let error) = $0 { return error } else { return nil } }
+        let missing = errors.filter { $0 is MissingCatalogAnswer }.count
+        let reason = errors.first.map(code(for:)) ?? emptyCode(results: results)
+        return "o\(results.count - errors.count)m\(missing)e\(errors.count - missing)t\(seconds)\(appState):\(reason)"
     }
 
     /// Seconds before the home tries again by itself after its nth failure in a row: 5, 10, 20, then every 30.
@@ -138,14 +202,12 @@ final class HomeViewModel {
         .seconds(min(30, 5 * (1 << max(0, min(count, 4) - 1))))
     }
 
-    /// Every catalog answered without an error and nothing was left: how many answers came back and how many titles
-    /// they held before the type filter ("empty:r14:i0"), to tell an empty answer from a lost one.
+    /// Every catalog answered without an error and nothing was left: how many answers held titles (`n`) and how many
+    /// titles they held before the type filter (`i`, capped at 999), to tell an empty answer from a lost one ("n1i20").
     static func emptyCode(results: [Result<[MediaItem], Error>]) -> String {
         let lists = results.map { (try? $0.get()) ?? [] }
         let titles = lists.reduce(0) { $0 + $1.count }
-        // « n »: how many answers held titles. Production showed « r1:i20 » (2026-11-26) without saying whether one
-        // list answered or one was kept; the next occurrence will.
-        return "empty:r\(results.count):n\(lists.filter { !$0.isEmpty }.count):i\(min(titles, 9999))"
+        return "n\(lists.filter { !$0.isEmpty }.count)i\(min(titles, 999))"
     }
 
     /// The week's trending titles as a minimal home. Returns false when that list is empty too.
