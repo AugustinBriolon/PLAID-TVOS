@@ -68,7 +68,7 @@ reshapes the bet; it does not move the date.
 | # | Bet | Work | Pass if | Read from |
 |---|---|---|---|---|
 | N1 | Degraded home is a fixable bug, not the network | Log the underlying error domain/code behind `url:-1`; reproduce on a fresh install on cellular and on a corporate-like proxy; fix | `home_failed` installs ≤ 5 % of new installs for 2 weeks | `events` query A2 |
-| N2 | A stranger reaches a first play without the web portal | Add an extension from the app (scan a QR from the portal or paste on iPhone, synced to the TV) — answers the only user idea; ADR superseding part of 0027 | First play ≥ 40 % of anonymous iPhone installs within 24 h | query A1 |
+| N2 | A stranger reaches a first play without the web portal | iPhone already adds extensions (ADR 0027 amendment, 2026-11-29). Done 2026-12-14 (ADR 0092): the « no extension » title page offers « Créer un compte » / « Ajouter une extension » (TV: pairing or QR to the portal) and reports `no_ext:detail` once per install. Plaid still provides no source: the threshold likely needs the own-media bet | First play ≥ 40 % of anonymous iPhone installs within 24 h; read `no_ext:detail` installs as the denominator | query A1 |
 | N3 | We can see where users come from | App Store Analytics ongoing request created 2026-12-14 (`35a40b55-f7c3-48de-97a1-43cf5b8d28d9`, first data in 1–2 days); UTM / campaign links from plaidtv.com | Impressions → page view → download known per week | ASC analytics |
 | N4 | Feature freeze on depth | No new screen until N1 and N2 pass; bug fixes and measurement only | — | git log |
 
