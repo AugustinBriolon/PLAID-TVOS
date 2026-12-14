@@ -48,6 +48,22 @@ Why: 2.3.1, a visible change described for the reviewer (ADR 0080). Nothing new 
 > (Apple TV). To try it with the demo account, mark a film « Déjà vu » (Apple TV: long press on its poster; iPhone:
 > the « … » menu of its page) and go back to the home screen.
 
+## Picture in Picture (iPhone/iPad)
+
+Why: 2.3.1, a new visible feature described for the reviewer; 2.5.4, it uses the `audio` background mode already
+declared, as Apple's Picture in Picture requires (ADR 0094). Nothing new leaves the device: the film is converted
+on the phone and read on the loopback. Only extension films go to the window (the viewer's or the demo one); trailers still open
+in the YouTube app and are never played in Plaid (5.2.2, 5.2.3).
+
+Before pasting: on a real iPhone with the demo account, check that the button shows on Sintel and that the window
+opens, plays, and returns to the player (the simulator cannot tap the window's buttons).
+
+> Picture in Picture: while a film plays, the « Image dans l'image » button at the top of the player puts it in the
+> system window, so it keeps playing over other apps; tapping « back to the app » in the window returns to the
+> player at the same moment. The button only appears for films Apple's player can show (H.264 or HEVC video, no
+> image-based subtitles). To try it with the demo account, play a « Plaid Démo » film (Creative Commons, for example
+> Sintel) and tap the button. Trailers are never played in Plaid and never go to the window.
+
 ## Not for the notes
 
 - Episode numbering for series that TMDB splits differently now comes through our server (ADR 0079); nothing changes
