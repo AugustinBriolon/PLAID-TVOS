@@ -1,0 +1,40 @@
+title	rank	container	video	profile	size	hdr	audio	subtitles	samsung_2023_plays	subtitles_on_samsung
+tt0111161	1	matroska,webm	hevc	Main 10	3840x2160	DV	dts	hdmv_pgs_subtitle,subrip	no	unknown
+tt0111161	2	matroska,webm	h264	High	1920x1080	SDR	dts	hdmv_pgs_subtitle	no	unknown
+tt0468569	1	matroska,webm	hevc	Main 10	3840x2160	HDR10	ac3,dts,eac3	ass,hdmv_pgs_subtitle,subrip	yes	unknown
+tt0468569	2	matroska,webm	vc1	Advanced	1920x1080	SDR	dts	hdmv_pgs_subtitle,subrip	no	unknown
+tt1375666	1	matroska,webm	hevc	Main 10	3840x2160	DV	dts	hdmv_pgs_subtitle	no	unknown
+tt1375666	2	matroska,webm	vc1	Advanced	1920x1080	SDR	ac3,dts	hdmv_pgs_subtitle,subrip	no	unknown
+tt0816692	1	matroska,webm	hevc	Main 10	3840x2160	DV	dts	hdmv_pgs_subtitle	no	unknown
+tt0816692	2	matroska,webm	h264	High	1920x1080	SDR	dts	hdmv_pgs_subtitle	no	unknown
+tt15398776	1	matroska,webm	hevc	Main 10	3840x2160	DV	dts	hdmv_pgs_subtitle	no	unknown
+tt15398776	2	matroska,webm	h264	High	1920x1080	SDR	dts	hdmv_pgs_subtitle,subrip	no	unknown
+tt1160419	1	matroska,webm	hevc	Main 10	3840x2160	DV	eac3,truehd	hdmv_pgs_subtitle,subrip	yes	unknown
+tt1160419	2	matroska,webm	h264	High	1920x1080	SDR	eac3,truehd	hdmv_pgs_subtitle,subrip	yes	unknown
+tt6718170	1	matroska,webm	hevc	Main 10	3840x2160	DV	aac,ac3,truehd	hdmv_pgs_subtitle,subrip	yes	unknown
+tt6718170	2	matroska,webm	h264	High	1920x1080	SDR	ac3,truehd	hdmv_pgs_subtitle	yes	unknown
+tt9362722	1	matroska,webm	hevc	Main 10	3840x2160	DV	ac3,dts,truehd	hdmv_pgs_subtitle	yes	unknown
+tt9362722	2	matroska,webm	h264	High	1920x1080	SDR	ac3,dts	hdmv_pgs_subtitle,subrip	yes	unknown
+tt0133093	1	matroska,webm	hevc	Main 10	3840x2160	DV	ac3,truehd	hdmv_pgs_subtitle	yes	unknown
+tt0133093	2	matroska,webm	h264	High	1920x1080	SDR	ac3,eac3,truehd	hdmv_pgs_subtitle,subrip	yes	unknown
+tt0110912	1	matroska,webm	hevc	Main 10	3840x2160	DV	dts,flac	hdmv_pgs_subtitle,subrip	no	unknown
+tt0110912	2	matroska,webm	hevc	Main 10	1920x1080	SDR	ac3	hdmv_pgs_subtitle	yes	unknown
+tt10366206	1	matroska,webm	hevc	Main 10	3840x2160	DV	ac3,truehd	hdmv_pgs_subtitle	yes	unknown
+tt10366206	2	matroska,webm	h264	High	1920x1080	SDR	ac3,dts,truehd	hdmv_pgs_subtitle	yes	unknown
+tt1517268	1	matroska,webm	hevc	Main 10	3840x2160	DV	ac3,truehd	hdmv_pgs_subtitle,subrip	yes	unknown
+tt1517268	2	matroska,webm	h264	High	1920x1080	SDR	ac3,truehd	hdmv_pgs_subtitle	yes	unknown
+tt0903747:1:1	1	matroska,webm	hevc	Main	3840x2160	SDR	eac3	subrip	yes	text
+tt0903747:1:1	2	matroska,webm	h264	High	1920x1080	SDR	ac3,dts	hdmv_pgs_subtitle	yes	unknown
+tt0944947:1:1	1	matroska,webm	hevc	Main 10	3840x2160	DV	ac3,dts,truehd	hdmv_pgs_subtitle	yes	unknown
+tt0944947:1:1	2	matroska,webm	h264	High	1920x1080	SDR	dts	hdmv_pgs_subtitle,subrip	no	unknown
+tt11280740:1:1	1	matroska,webm	hevc	Main 10	3840x1606	DV	dts,eac3	subrip	yes	text
+tt11280740:1:1	2	matroska,webm	hevc	Main 10	1920x802	SDR	eac3	subrip	yes	text
+tt4574334:1:1	1	matroska,webm	hevc	Main 10	3840x2160	DV	ac3,dts,eac3	hdmv_pgs_subtitle,subrip	yes	unknown
+tt4574334:1:1	2	matroska,webm	h264	High	1920x1080	SDR	ac3,truehd	subrip	yes	text
+tt7366338:1:1	1	matroska,webm	hevc	Main 10	3840x2160	DV	dts	hdmv_pgs_subtitle	no	unknown
+tt7366338:1:1	2	matroska,webm	h264	High	1920x1080	SDR	dts	hdmv_pgs_subtitle	no	unknown
+tt2442560:1:1	1	matroska,webm	h264	High	1920x1080	SDR	dts	hdmv_pgs_subtitle	no	unknown
+tt14452776:1:1	1	matroska,webm	hevc	Main 10	3840x2160	SDR	aac,eac3	subrip	yes	text
+tt14452776:1:1	2	matroska,webm	h264	High	1920x1080	SDR	eac3	subrip	yes	text
+tt1190634:1:1	1	matroska,webm	hevc	Main 10	3840x2160	HDR10	eac3	subrip	yes	text
+tt1190634:1:1	2	matroska,webm	h264	High	1920x1080	SDR	ac3,dts	hdmv_pgs_subtitle,subrip	yes	unknown
