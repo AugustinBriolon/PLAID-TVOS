@@ -9,6 +9,7 @@ struct MobilePlayerView: View {
     @State private var controller: PlayerController?
     @State private var externalDisplay = ExternalDisplay.shared
     @State private var nowPlaying: NowPlaying?
+    @State private var pictureInPicture: PictureInPicture?
     @State private var showsCast = false
     @State private var showsTracks = false
     /// The system AirPlay menu is open: the controls must stay, or its button leaves and the menu closes with it.
@@ -105,6 +106,7 @@ struct MobilePlayerView: View {
             self.controller = controller
             externalDisplay.video = controller.engine.videoView
             if nowPlaying == nil { nowPlaying = NowPlaying(controller: controller) }
+            if pictureInPicture == nil { pictureInPicture = PictureInPicture(engine: controller.engine) }
             controller.load(session)
             externalDisplay.refreshSoundRoute()
             sendPicture(to: externalDisplay.soundName)
@@ -120,6 +122,7 @@ struct MobilePlayerView: View {
         // iOS runs the lock screen's clock from the rate: a refresh on each change and every 5 s keeps it right.
         .onChange(of: controller?.engine.phase) { nowPlaying?.update() }
         .onChange(of: airPlayOpen) { _, open in if !open { interact() } }
+        .onChange(of: controller?.engine.isInPictureInPicture) { _, inside in if inside != true { pictureInPicture?.engineLeft() } }
         .onChange(of: externalDisplay.soundName) { _, name in sendPicture(to: name) }
         .onChange(of: Int((controller?.engine.currentTime ?? 0) / 5)) { nowPlaying?.update() }
         // A Chromecast reads the film from this iPhone: locked, the phone stops serving it and the TV stalls
@@ -129,6 +132,7 @@ struct MobilePlayerView: View {
             UIApplication.shared.isIdleTimerDisabled = false
             nowPlaying?.end()
             nowPlaying = nil
+            pictureInPicture?.engineLeft()
             externalDisplay.video = nil
             controller?.close()
         }
@@ -170,6 +174,12 @@ struct MobilePlayerView: View {
             MobileVideoSurface(video: controller.engine.videoView, isOnTV: externalDisplay.isActive)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
+            // Apple's player, while the film is in it for Picture in Picture: the window takes this layer's picture.
+            if controller.engine.isInPictureInPicture, let pictureInPicture {
+                MobileVideoSurface(video: pictureInPicture.view, isOnTV: false)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
             let airPlayScreen = controller.engine.isOnAirPlayVideo ? externalDisplay.soundName : nil
             if let notice = controller.engine.castNotice, !controller.engine.isCasting {
                 Label(notice, systemImage: "exclamationmark.tv")
@@ -286,6 +296,17 @@ struct MobilePlayerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Lire sur")
             .accessibilityValue(controller.engine.isCasting ? "Lecture sur \(controller.engine.castName ?? "un autre appareil")" : "")
+
+            if let pictureInPicture, controller.engine.offersPictureInPicture(isSupported: PictureInPicture.isSupported) {
+                Button { pictureInPicture.start() } label: {
+                    Image(systemName: "pip.enter")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Image dans l’image")
+            }
 
             AirPlayButton(isOpen: $airPlayOpen)
                 .frame(width: 44, height: 44)

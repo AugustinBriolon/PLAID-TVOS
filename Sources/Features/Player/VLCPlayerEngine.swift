@@ -49,6 +49,11 @@ final class VLCPlayerEngine: NSObject {
     @ObservationIgnored private var lastTimeSample: Double?
     @ObservationIgnored private var didNotifyPlaying = false
     @ObservationIgnored private var resumeRequested = true
+    /// The film comes back from Picture in Picture closed by the viewer: it waits, paused, where it was.
+    @ObservationIgnored private var pausesOnceOpened = false
+    /// The tracks the viewer had before libVLC opened this film again, chosen back once it plays.
+    @ObservationIgnored private var keptTracks: KeptTracks?
+    private struct KeptTracks { var audio: Int32; var subtitle: Int32; var added: URL? }
     @ObservationIgnored var onTracksKnown: (() -> Void)?
     @ObservationIgnored private var tracksKnownTask: Task<Void, Never>?
     @ObservationIgnored private var probe = PlaybackProbe()
@@ -223,7 +228,9 @@ final class VLCPlayerEngine: NSObject {
         #endif
     }
     /// The picture is elsewhere, with its own clock: no picture or no local clock is not a broken source.
-    var playsElsewhere: Bool { isCasting || isOnAirPlayVideo }
+    var playsElsewhere: Bool { isCasting || isOnAirPlayVideo || isInPictureInPicture }
+    /// The film plays in Apple's player for Picture in Picture (ADR 0094, iPhone only); libVLC is stopped meanwhile.
+    private(set) var isInPictureInPicture = false
     /// The picture is off on purpose (another screen, or the app in the background): no picture is not a broken source.
     var expectsPicture: Bool {
         !playsElsewhere && hiddenVideoTrack == nil && Date().timeIntervalSince(pictureBackAt) > 6
@@ -559,11 +566,57 @@ final class VLCPlayerEngine: NSObject {
         CastDiagnostics.fourCC((track[VLCMediaTracksInformationCodec] as? NSNumber)?.uint32Value ?? 0)
     }
 
+    /// Picture in Picture can take the film: see `PictureInPictureEligibility`.
+    func offersPictureInPicture(isSupported: Bool) -> Bool {
+        let subtitle = selectedSubtitleID >= 0 && addedSubtitle == nil
+            ? trackInformation.first {
+                $0[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeText
+                    && ($0[VLCMediaTracksInformationId] as? NSNumber)?.int32Value == selectedSubtitleID
+            }.map(Self.codec(of:))
+            : nil
+        let film = PictureInPictureEligibility.Film(media: castMedia, duration: duration, subtitleCodec: subtitle)
+        return !pictureInPictureFailed && PictureInPictureEligibility.isOffered(film, playsElsewhere: playsElsewhere, isSupported: isSupported)
+    }
+    /// Apple's player refused this film: Picture in Picture is not offered again for it.
+    @ObservationIgnored private var pictureInPictureFailed = false
+
+    /// The player Picture in Picture draws, once the film went to it.
+    var pictureInPicturePlayer: AVPlayer? {
+        isInPictureInPicture ? (remote as? AirPlayVideoPlayback)?.player : nil
+    }
+
+    /// Hands the film to Apple's player through the phone's HLS conversion, at the same second, sound and subtitles.
+    /// Nothing is reported: unlike a cast, no diagnostic session starts.
+    func beginPictureInPicture() {
+        guard remote == nil, !isCasting, let url = currentURL else { return }
+        let wasPaused = phase == .paused
+        let resume = currentTime
+        let audio = remoteAudioTrack
+        player.stop()
+        let playback = AirPlayVideoPlayback(source: url, onThisDevice: true)
+        playback.subtitle = airPlaySubtitle
+        playback.onChange = { [weak self] in self?.remoteChanged() }
+        remote = playback
+        isInPictureInPicture = true
+        phase = .opening
+        if wasPaused { playback.pause() }
+        playback.start(at: resume, audioTrack: audio)
+    }
+
+    /// Back to libVLC where Apple's player is; paused when the viewer closed the window rather than came back.
+    func endPictureInPicture(keepsPlaying: Bool) {
+        guard isInPictureInPicture, let url = currentURL else { return }
+        let resume = remote?.filmTime ?? currentTime
+        endRemoteVideo("picture in picture ended")
+        pausesOnceOpened = !keepsPlaying
+        reopen(url, at: resume)
+    }
+
     private func leaveAirPlayVideo(_ reason: String) {
         guard remote != nil, let url = currentURL else { return }
         let resume = currentTime
         endRemoteVideo(reason)
-        open(url, startAt: resume, options: currentOptions)
+        reopen(url, at: resume)
     }
 
     /// `reason` goes to the diagnostic the session sends as it ends.
@@ -573,6 +626,11 @@ final class VLCPlayerEngine: NSObject {
         self.remote = nil
         isOnAirPlayVideo = false
         lastRemoteState = nil
+        // Picture in Picture is not a cast: no diagnostic was started, none is sent.
+        if isInPictureInPicture {
+            isInPictureInPicture = false
+            return
+        }
         endCastSession(reason)
     }
 
@@ -586,7 +644,7 @@ final class VLCPlayerEngine: NSObject {
                 learnReceiver(of: cast)
                 learnCastOutcome(played: true)
             }
-            if remote is AirPlayVideoPlayback, remote.state == .playing { learnAirPlayOutcome(played: true) }
+            if remote is AirPlayVideoPlayback, remote.state == .playing, !isInPictureInPicture { learnAirPlayOutcome(played: true) }
             #if DEBUG
             Self.debugMark(line)
             #endif
@@ -602,6 +660,11 @@ final class VLCPlayerEngine: NSObject {
         case .failed:
             let reason = remote.failure?.summary ?? "failed"
             if let cast = remote as? ChromecastPlayback { return castStreamFailed(cast, reason: reason) }
+            if isInPictureInPicture {
+                // Apple's player could not take this film: it goes on in the app, and the button goes away.
+                pictureInPictureFailed = true
+                return endPictureInPicture(keepsPlaying: true)
+            }
             switch remote.failure {
             case .playerRefused, .pictureNotTaken: learnAirPlayOutcome(played: false)
             default: break
@@ -638,8 +701,10 @@ final class VLCPlayerEngine: NSObject {
             // Another film, or this one again: libVLC opens it first, then it goes back to the AirPlay screen.
             endRemoteVideo("another film opened")
         }
+        if url != currentURL { pictureInPictureFailed = false }
         #endif
         didNotifyPlaying = false
+        keptTracks = nil
         currentOptions = options
         currentURL = url
         let media = VLCMedia(url: url)
@@ -849,6 +914,21 @@ final class VLCPlayerEngine: NSObject {
         }
     }
 
+    /// The same film again in libVLC, back from Apple's player, with the sound and subtitles the viewer had.
+    private func reopen(_ url: URL, at seconds: Double) {
+        let kept = KeptTracks(audio: selectedAudioID, subtitle: selectedSubtitleID, added: addedSubtitle)
+        open(url, startAt: seconds, options: currentOptions)
+        keptTracks = kept
+    }
+
+    private func restoreKeptTracks() {
+        guard let kept = keptTracks else { return }
+        keptTracks = nil
+        if kept.audio != selectedAudioID, audioTracks.contains(where: { $0.id == kept.audio }) { selectAudio(kept.audio) }
+        if let added = kept.added { return addSubtitle(added) }
+        if kept.subtitle != selectedSubtitleID { selectSubtitle(kept.subtitle) }
+    }
+
     private func refreshTracks() {
         // @Observable notifies on every assignment, even of an equal value: only publish real changes.
         let metadata = Self.trackMetadataMap(from: player.media?.tracksInformation)
@@ -912,6 +992,10 @@ final class VLCPlayerEngine: NSObject {
         case .playing:
             phase = .playing
             markPlaying()
+            if pausesOnceOpened {
+                pausesOnceOpened = false
+                pause()
+            }
         case .paused:
             // A stale "paused" after the viewer asked to resume must not flip the button back.
             if !resumeRequested { phase = .paused }
@@ -983,6 +1067,7 @@ final class VLCPlayerEngine: NSObject {
         refreshTracks()
         guard !didNotifyPlaying else { return }
         didNotifyPlaying = true
+        restoreKeptTracks()
         // Also here: libVLC may report neither `.esAdded` nor `.playing` (seen: only `.buffering`), and the chapters
         // then stayed empty, so the credits card always fell back to its guess (ADR 0064).
         if chapters.isEmpty { readChapters() }

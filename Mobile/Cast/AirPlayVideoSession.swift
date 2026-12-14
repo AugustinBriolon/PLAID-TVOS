@@ -29,8 +29,9 @@ final class AirPlayVideoSession {
     /// - Parameter onUserAgent: each new user agent asking the stream: the TV's player says what it is.
     /// - Parameter subtitles: one subtitle track announced with the film; only a planned film carries it, since its
     ///   lines are on the film's clock.
+    /// - Parameter host: where the player reaches the stream; nil is the phone's Wi-Fi address, for a TV.
     static func start(source: URL, at seconds: Double, audioTrack: Int32? = nil, audioChannels: Int = 6, plan: HLSPlan? = nil,
-                      subtitles: AirPlaySubtitles? = nil,
+                      subtitles: AirPlaySubtitles? = nil, host: String? = nil,
                       onUserAgent: (@Sendable (String) -> Void)? = nil) async throws -> AirPlayVideoSession {
         let store = try AirPlayVideoStore(plan: plan)
         let root = "/\(UUID().uuidString)/"
@@ -41,11 +42,11 @@ final class AirPlayVideoSession {
         server.onUserAgent = onUserAgent
         let port = try await server.start()
         // The TV can never reach the phone's own loopback: without a Wi-Fi address, say so instead of sending it.
-        var wifi = Self.wifiAddress()
+        var wifi = host ?? Self.wifiAddress()
         #if DEBUG
         // `PLAID_DEBUG_AIRPLAY_VIDEO_HOST=127.0.0.1`: a simulator's own player, which the Mac's firewall keeps off the
         // Wi-Fi address.
-        if let host = ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_HOST"] { wifi = host }
+        if host == nil, let debugHost = ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_HOST"] { wifi = debugHost }
         #endif
         guard let host = wifi else {
             server.stop()
