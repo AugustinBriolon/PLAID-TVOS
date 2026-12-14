@@ -126,9 +126,11 @@ final class VLCFrameSink: @unchecked Sendable {
     }
 
     /// libVLC has filled the picture. It calls this before `display`, so the picture must outlive it.
-    private static let unlock: Unlock = { _, picture, _ in
+    private static let unlock: Unlock = { opaque, picture, _ in
         guard let picture else { return }
-        CVPixelBufferUnlockBaseAddress(Unmanaged<Frame>.fromOpaque(picture).takeUnretainedValue().buffer, [])
+        let buffer = Unmanaged<Frame>.fromOpaque(picture).takeUnretainedValue().buffer
+        sink(opaque)?.blackenPadding(of: buffer)
+        CVPixelBufferUnlockBaseAddress(buffer, [])
     }
 
     private static let display: Display = { opaque, picture in
@@ -168,6 +170,21 @@ final class VLCFrameSink: @unchecked Sendable {
               size(handle, 0, &width, &height) == 0 else { return nil }
         return FramePixelFormat.crop(visibleWidth: Int(width), visibleHeight: Int(height),
                                      codedWidth: codedWidth, codedHeight: codedHeight)
+    }
+
+    /// libVLC copies the decoder's empty rows under the film, and an iPhone's layer shows them whatever the clean
+    /// aperture says: at zero they are a green line, so they are made black once libVLC has filled the picture.
+    /// shortcut: rows only; padding columns (a width that is no multiple of 16) stay, fill them if such a film shows up.
+    private func blackenPadding(of buffer: CVPixelBuffer) {
+        guard let crop, format != .bgra else { return }
+        let deep = format == .p010
+        for (plane, firstRow, black) in [(0, crop.height, deep ? [0, 0x10, 0, 0x10] : [16, 16, 16, 16]),
+                                         (1, (crop.height + 1) / 2, deep ? [0, 0x80, 0, 0x80] : [128, 128, 128, 128])] as [(Int, Int, [UInt8])] {
+            let rows = CVPixelBufferGetHeightOfPlane(buffer, plane) - firstRow
+            let pitch = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane)
+            guard rows > 0, let base = CVPixelBufferGetBaseAddressOfPlane(buffer, plane) else { continue }
+            memset_pattern4(base + firstRow * pitch, black, rows * pitch)
+        }
     }
 
     /// Says which part of the picture is film and how its numbers are to be read. Untagged, the system shows the
