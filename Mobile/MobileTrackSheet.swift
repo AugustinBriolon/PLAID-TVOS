@@ -12,6 +12,8 @@ struct MobileTrackSheet: View {
     /// Seconds the subtitles are shifted by, and one step of it: -1 earlier, +1 later. Nil hides the control.
     var subtitleDelay: Double = 0
     var moveSubtitleDelay: ((Int) -> Void)?
+    /// Why subtitles cannot be chosen now (a Chromecast shows none); replaces their list.
+    var subtitlesNotice: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -24,7 +26,9 @@ struct MobileTrackSheet: View {
                     }
                 }
                 let subtitleChoices = subtitles.filter { $0.id >= 0 }
-                if !subtitleChoices.isEmpty {
+                if !subtitleChoices.isEmpty, let subtitlesNotice {
+                    Section("Sous-titres") { Text(subtitlesNotice).foregroundStyle(Theme.Palette.textSecondary) }
+                } else if !subtitleChoices.isEmpty {
                     Section("Sous-titres") {
                         // VLC lists "Disable" as id -1: first, as « Désactivés » like on Apple TV.
                         row("Désactivés", flag: nil, isSelected: selectedSubtitle < 0) { chooseSubtitle(-1) }
@@ -142,7 +146,10 @@ extension View {
             Color.black.ignoresSafeArea().sheet(isPresented: .constant(true)) {
                 MobileTrackSheet(audio: fixture.audio, subtitles: fixture.subtitles, selectedAudio: 1,
                                  selectedSubtitle: fixture.subtitles.count > 3 ? 3 : -1,
-                                 chooseAudio: { _ in }, chooseSubtitle: { _ in })
+                                 chooseAudio: { _ in }, chooseSubtitle: { _ in },
+                                 // `PLAID_DEBUG_TRACK_SHEET_CAST=1`: the sheet as during a Chromecast cast.
+                                 subtitlesNotice: ProcessInfo.processInfo.environment["PLAID_DEBUG_TRACK_SHEET_CAST"] == nil
+                                     ? nil : CastCompatibility.subtitlesNotCastNotice)
                     .presentationDetents([.large])
             }
         } else {

@@ -128,6 +128,16 @@ public enum CastPayload {
         public var duration: Double?
         public var streamType: String?
         public var supportedMediaCommands: Int
+        /// The subtitle tracks the TV found in the stream and the ones it shows: the receiver lists an HLS stream's
+        /// tracks itself, under its own ids, and drops any a sender names (ADR 0060). Empty when the status leaves
+        /// the media out, as later ones do.
+        public var textTrackIDs: [Int] = []
+        public var activeTrackIDs: [Int] = []
+
+        /// The subtitle track to turn on: the TV's first one, unless one is already shown.
+        public var subtitleTrackToTurnOn: Int? {
+            textTrackIDs.contains(where: activeTrackIDs.contains) ? nil : textTrackIDs.first
+        }
 
         /// The TV lets its own remote and Google Home move in the film (bit 1 of the commands).
         public var canSeek: Bool { supportedMediaCommands & 2 != 0 }
@@ -138,10 +148,18 @@ public enum CastPayload {
         guard let status = (payload["status"] as? [[String: Any]])?.first,
               let session = status["mediaSessionId"] as? Int, let state = status["playerState"] as? String else { return nil }
         let media = status["media"] as? [String: Any]
+        let tracks = media?["tracks"] as? [[String: Any]] ?? []
         return MediaStatus(mediaSessionID: session, playerState: state, idleReason: status["idleReason"] as? String,
                            currentTime: (status["currentTime"] as? NSNumber)?.doubleValue ?? 0,
                            duration: (media?["duration"] as? NSNumber)?.doubleValue, streamType: media?["streamType"] as? String,
-                           supportedMediaCommands: status["supportedMediaCommands"] as? Int ?? 0)
+                           supportedMediaCommands: status["supportedMediaCommands"] as? Int ?? 0,
+                           textTrackIDs: tracks.filter { $0["type"] as? String == "TEXT" }.compactMap { $0["trackId"] as? Int },
+                           activeTrackIDs: status["activeTrackIds"] as? [Int] ?? [])
+    }
+
+    /// Shows these tracks of the loaded film; none turns subtitles off.
+    public static func editTracks(active: [Int]) -> [String: Any] {
+        ["type": "EDIT_TRACKS_INFO", "activeTrackIds": active]
     }
 
     /// The media receiver once it runs on the TV, from a `RECEIVER_STATUS`: where to address it (`transportId`) and

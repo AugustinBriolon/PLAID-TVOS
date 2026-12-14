@@ -52,6 +52,26 @@ struct CastProtocolTests {
         #expect(!live.canSeek)
     }
 
+    @Test func theTVsOwnSubtitleTrackIsTurnedOnOnce() throws {
+        let text = #"{"type":"MEDIA_STATUS","status":[{"mediaSessionId":1,"playerState":"PLAYING","currentTime":3,"supportedMediaCommands":274447,"media":{"streamType":"BUFFERED","tracks":[{"trackId":1,"type":"VIDEO"},{"trackId":2,"type":"AUDIO"},{"trackId":3,"type":"TEXT","subtype":"SUBTITLES","language":"fr"}]}}]}"#
+        let payload = try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        var status = try #require(CastPayload.mediaStatus(payload))
+        #expect(status.textTrackIDs == [3])
+        #expect(status.subtitleTrackToTurnOn == 3)
+        status.activeTrackIDs = [1, 2, 3]
+        #expect(status.subtitleTrackToTurnOn == nil)
+        // A later status without the media lists no track: nothing to turn on.
+        status.textTrackIDs = []
+        status.activeTrackIDs = []
+        #expect(status.subtitleTrackToTurnOn == nil)
+    }
+
+    @Test func editingTheTracksNamesOnlyTheOnesShown() {
+        let edit = CastPayload.editTracks(active: [3])
+        #expect(edit["type"] as? String == "EDIT_TRACKS_INFO")
+        #expect(edit["activeTrackIds"] as? [Int] == [3])
+    }
+
     @Test func theMediaReceiverIsFoundAmongTheTVsApps() {
         let running: [String: Any] = ["status": ["applications": [["appId": "E8C28D3C", "transportId": "a"],
                                                                      ["appId": "CC1AD845", "transportId": "web-9", "sessionId": "s-1"]]]]

@@ -28,8 +28,17 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     private var connection: NWConnection?
     private var received = Data()
     private var session: AirPlayVideoSession?
-    private var plan: HLSPlan?
+    /// The film's index, read once: its keyframes for the whole-film playlist, and where its subtitle lines are.
+    private var index: MatroskaIndex?
     private var hasLookedForPlan = false
+    /// The subtitles the TV shows, as chosen in the player; a change takes effect at the next `start`.
+    var subtitle: AirPlaySubtitleChoice?
+    /// The subtitle track made for `subtitle`, kept across the restarts a sound change asks for.
+    private var subtitles: (choice: AirPlaySubtitleChoice, track: AirPlaySubtitles?)?
+    /// This stream announces a subtitle track, which the TV shows only once told (`EDIT_TRACKS_INFO`).
+    private var announcesSubtitles = false
+    private var subtitlesTurnedOn = false
+    private var notedNoSubtitleTrack = false
     /// The media receiver's address once it runs on the TV.
     private var transport: String?
     private var receiverSession: String?
@@ -51,6 +60,8 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     private static let connectDelay: TimeInterval = 10
     /// An error this soon after the film started playing is the stream's, not the TV leaving.
     private static let rightAfterStart: TimeInterval = 5
+    /// How long after its LOAD the TV gets to list the stream's subtitle track.
+    private static let subtitleTrackDelay: TimeInterval = 15
     /// - Parameter endpoint: the TV's Cast service on the Wi-Fi.
     init(source: URL, endpoint: NWEndpoint, title: String?, artwork: URL?, surroundSound: Bool) {
         self.surroundSound = surroundSound
@@ -82,12 +93,15 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         set(.starting)
         Task {
             do {
-                if !hasLookedForPlan { (plan, hasLookedForPlan) = (await MatroskaIndexLoader.plan(for: source), true) }
+                if !hasLookedForPlan { (index, hasLookedForPlan) = (await MatroskaIndexLoader.index(for: source), true) }
                 guard mine == attempt else { return }
                 // Without the file's keyframe list the playlist grows as the film is converted: live again.
-                guard let plan else { return fail(.conversion("no keyframe index, no whole-film playlist")) }
+                guard let plan = index?.plan else { return fail(.conversion("no keyframe index, no whole-film playlist")) }
+                let track = await subtitleTrack()
+                guard mine == attempt else { return }
                 let started = try await AirPlayVideoSession.start(source: source, at: seconds, audioTrack: audioTrack,
-                                                                  audioChannels: surroundSound ? 6 : 2, plan: plan) { [weak self] agent in
+                                                                  audioChannels: surroundSound ? 6 : 2, plan: plan,
+                                                                  subtitles: track) { [weak self] agent in
                     Task { @MainActor in
                         guard let self, self.receiverAgent == nil else { return }
                         self.receiverAgent = agent
@@ -95,12 +109,21 @@ final class ChromecastPlayback: RemoteVideoPlayback {
                 }
                 guard mine == attempt else { return started.stop() }
                 session = started
+                (announcesSubtitles, subtitlesTurnedOn, notedNoSubtitleTrack) = (track != nil, false, false)
                 pendingLoad = seconds
                 connection == nil ? connect() : loadIfReady()
             } catch {
                 if mine == attempt { fail(.conversion(String(describing: error))) }
             }
         }
+    }
+
+    private func subtitleTrack() async -> AirPlaySubtitles? {
+        guard let subtitle, let index else { return nil }
+        if let subtitles, subtitles.choice == subtitle { return subtitles.track }
+        let track = await AirPlaySubtitles.make(subtitle, source: source, index: index)
+        subtitles = (subtitle, track)
+        return track
     }
 
     func play() {
@@ -207,6 +230,12 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         if let loadedAt, !hasPlayed, Date().timeIntervalSince(loadedAt) > Self.loadDelay {
             return fail(.pictureNotTaken(afterSeconds: Int(Self.loadDelay)))
         }
+        // From this stream's LOAD: a sound change loads the film again, after it had played.
+        if announcesSubtitles, !subtitlesTurnedOn, !notedNoSubtitleTrack, hasPlayed, let loadedAt,
+           Date().timeIntervalSince(loadedAt) > Self.subtitleTrackDelay {
+            notedNoSubtitleTrack = true
+            note("the TV listed no subtitle track: none shown")
+        }
         onChange?()
     }
 
@@ -269,6 +298,11 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     private func mediaChanged(to new: CastPayload.MediaStatus) {
         status = new
         statusAt = Date()
+        if announcesSubtitles, !subtitlesTurnedOn, let track = new.subtitleTrackToTurnOn {
+            subtitlesTurnedOn = true
+            note("subtitles on: the TV's track \(track)")
+            sendMedia(CastPayload.editTracks(active: [track]))
+        }
         if summary != lastNoted {
             lastNoted = summary
             note("MEDIA_STATUS \(summary)")

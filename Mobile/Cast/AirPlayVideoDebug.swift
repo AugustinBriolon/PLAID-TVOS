@@ -116,7 +116,7 @@ enum AirPlayVideoDebug {
         finder.start()
         let clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             MainActor.assumeIsolated {
-                log("player \(engine.phase) time \(Int(engine.currentTime))/\(Int(engine.duration)) cast \(engine.castName ?? "-") remote \(engine.isOnRemoteVideo)")
+                log("player \(engine.phase) time \(Int(engine.currentTime))/\(Int(engine.duration)) cast \(engine.castName ?? "-") remote \(engine.isOnRemoteVideo) audio \(engine.selectedAudioID) subtitle \(engine.selectedSubtitleID)")
             }
         }
         defer { clock.invalidate() }
@@ -126,8 +126,23 @@ enum AirPlayVideoDebug {
             device = finder.devices.first { $0.name.hasPrefix(name) }
         }
         guard let device else { return log("player no device named \(name) among \(finder.devices.map(\.name))") }
+        // `PLAID_DEBUG_PLAYER_CAST_TRACKS=1`: during the cast, the other sound track, then the first subtitle track;
+        // `=audio`: the sound track only.
+        let tracksAsked = ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAYER_CAST_TRACKS"]
+        let allTrackSteps: [(String, Double, () -> Void)] = tracksAsked == nil ? [] : [
+            ("AUDIO other", 14, {
+                log("player sound tracks \(engine.audioTracks.map { "\($0.id) « \($0.name) »" })")
+                if let other = engine.audioTracks.first(where: { $0.id >= 0 && $0.id != engine.selectedAudioID }) { engine.selectAudio(other.id) }
+            }),
+            ("SUBTITLE first", 14, {
+                log("player subtitle tracks \(engine.subtitleTracks.map { "\($0.id) « \($0.name) »" })")
+                if let first = engine.subtitleTracks.first(where: { $0.id >= 0 }) { engine.selectSubtitle(first.id) }
+            }),
+        ]
+        let trackSteps = tracksAsked == "audio" ? Array(allTrackSteps.prefix(1)) : allTrackSteps
         let steps: [(String, Double, () -> Void)] = [
             ("CAST to \(device.name)", 4, { engine.cast(to: device) }),
+        ] + trackSteps + [
             ("PAUSE", 25, { engine.pause() }),
             ("PLAY", 6, { engine.play() }),
             ("SEEK 40", 8, { engine.seek(to: 40) }),

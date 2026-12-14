@@ -233,6 +233,14 @@ final class VLCPlayerEngine: NSObject {
     @ObservationIgnored private let castKeepAlive = CastKeepAlive()
     #endif
     var isCasting: Bool { castName != nil }
+    /// A cast that cannot show subtitles: libVLC's own (the whole-film stream carries them).
+    var castLacksSubtitles: Bool {
+        #if os(iOS)
+        isCasting && !(remote is ChromecastPlayback)
+        #else
+        false
+        #endif
+    }
     /// The film plays on an AirPlay screen as video, converted on the phone (`AirPlayVideoPlayback`, iPhone only).
     private(set) var isOnAirPlayVideo = false
     /// libVLC was stopped and a TV plays the phone's HLS stream (AirPlay video or a Chromecast): the TV has the clock
@@ -343,6 +351,10 @@ final class VLCPlayerEngine: NSObject {
     /// False when the TV's address is unknown: the cast then goes through libVLC.
     /// - Parameter surround: nil sends the sound the device is known to decode (5.1 or stereo AAC).
     private func beginCastStream(of url: URL, at seconds: Double, surround: Bool? = nil) -> Bool {
+        #if DEBUG
+        // `PLAID_DEBUG_CAST_LIBVLC=1`: libVLC's own cast, as on a TV that refuses the whole-film stream.
+        if ProcessInfo.processInfo.environment["PLAID_DEBUG_CAST_LIBVLC"] != nil { return false }
+        #endif
         guard let service = castRenderer.flatMap(ChromecastFinder.shared.service(for:)) else {
             CastDiagnostics.shared.note("no single Cast announcement has this name: libVLC casts, timeline shown as live")
             return false
@@ -353,6 +365,7 @@ final class VLCPlayerEngine: NSObject {
         CastDiagnostics.shared.note("Cast stream sound: \(surround ? "5.1" : "stereo") AAC")
         let playback = ChromecastPlayback(source: url, endpoint: service.endpoint, title: mediaTitle, artwork: mediaArtworkURL,
                                           surroundSound: surround)
+        playback.subtitle = airPlaySubtitle
         playback.onChange = { [weak self] in self?.remoteChanged() }
         remote = playback
         phase = .opening
@@ -865,6 +878,15 @@ final class VLCPlayerEngine: NSObject {
             airPlay.subtitle = airPlaySubtitle
             return airPlay.start(at: currentTime, audioTrack: remoteAudioTrack)
         }
+        // A Chromecast's whole-film stream carries it the same way.
+        if let chromecast = remote as? ChromecastPlayback {
+            selectedSubtitleID = id
+            chromecast.subtitle = airPlaySubtitle
+            return chromecast.start(at: currentTime, audioTrack: remoteAudioTrack)
+        }
+        // libVLC's own cast carries no subtitle track: choosing one only made it load the film again and fail on the
+        // track (`errors with codec subt`, a tester's report).
+        if isCasting, id >= 0 { return }
         #endif
         player.currentVideoSubTitleIndex = id
         selectedSubtitleID = id
