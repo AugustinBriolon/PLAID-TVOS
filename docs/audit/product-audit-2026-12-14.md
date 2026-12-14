@@ -69,7 +69,7 @@ reshapes the bet; it does not move the date.
 |---|---|---|---|---|
 | N1 | Degraded home is a fixable bug, not the network | Log the underlying error domain/code behind `url:-1`; reproduce on a fresh install on cellular and on a corporate-like proxy; fix | `home_failed` installs ≤ 5 % of new installs for 2 weeks | `events` query A2 |
 | N2 | A stranger reaches a first play without the web portal | iPhone already adds extensions (ADR 0027 amendment, 2026-11-29). Done 2026-12-14 (ADR 0092): the « no extension » title page offers « Créer un compte » / « Ajouter une extension » (TV: pairing or QR to the portal) and reports `no_ext:detail` once per install. Plaid still provides no source: the threshold likely needs the own-media bet | First play ≥ 40 % of anonymous iPhone installs within 24 h; read `no_ext:detail` installs as the denominator | query A1 |
-| N3 | We can see where users come from | App Store Analytics ongoing request created 2026-12-14 (`35a40b55-f7c3-48de-97a1-43cf5b8d28d9`, first data in 1–2 days); UTM / campaign links from plaidtv.com | Impressions → page view → download known per week | ASC analytics |
+| N3 | We can see where users come from | App Store Analytics ongoing request created 2026-12-14 (`35a40b55-f7c3-48de-97a1-43cf5b8d28d9`); weekly funnel by `cd backend && node scripts/store-funnel.ts` (ADR 0093, no data yet on 2026-12-14); site links carry `ct=`, campaigns count once the provider token `pt` is added and the site redeployed | Impressions → page view → download known per week | ASC analytics |
 | N4 | Feature freeze on depth | No new screen until N1 and N2 pass; bug fixes and measurement only | — | git log |
 
 ### Next (Jan → Feb 2027) — prove someone keeps it and pays
