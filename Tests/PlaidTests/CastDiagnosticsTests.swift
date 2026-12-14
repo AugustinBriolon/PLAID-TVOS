@@ -206,4 +206,22 @@ struct CastDiagnosticsTests {
         #expect(log.text.contains("during the cast"))
         #expect(!log.text.contains("before the cast") && !log.text.contains("after the cast"))
     }
+
+    @Test func aLateBeatSaysTheProcessWasFrozen() {
+        let log = diagnostics()
+        log.beginSession()
+        let start = Date().addingTimeInterval(1)
+        log.beat(at: start)
+        log.beat(at: start.addingTimeInterval(1))
+        #expect(!log.text.contains("frozen"))
+        log.beat(at: start.addingTimeInterval(25))
+        #expect(log.endSession().contains { $0.hasSuffix("### process frozen 24 s") })
+    }
+
+    @Test func beatsOutsideACastSayNothing() {
+        let log = diagnostics()
+        log.beat(at: Date())
+        log.beat(at: Date().addingTimeInterval(60))
+        #expect(log.text.isEmpty)
+    }
 }

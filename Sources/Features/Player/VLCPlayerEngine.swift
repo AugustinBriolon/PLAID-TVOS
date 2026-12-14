@@ -19,6 +19,7 @@ final class VLCPlayerEngine: NSObject {
         didSet {
             #if os(iOS)
             if let diagnosedDevice, phase != oldValue { CastDiagnostics.shared.note("phase \(phase) on \(diagnosedDevice)") }
+            castKeepAlive.set(active: isCasting && phase != .idle)
             #endif
         }
     }
@@ -214,6 +215,8 @@ final class VLCPlayerEngine: NSObject {
     #if os(iOS)
     /// The device itself: two TVs of the same model share a name.
     @ObservationIgnored private(set) var castRenderer: VLCRendererItem?
+    /// On from a cast's first phase to the player's stop, so that a locked phone keeps serving the film.
+    @ObservationIgnored private let castKeepAlive = CastKeepAlive()
     #endif
     var isCasting: Bool { castName != nil }
     /// The film plays on an AirPlay screen as video, converted on the phone (`AirPlayVideoPlayback`, iPhone only).

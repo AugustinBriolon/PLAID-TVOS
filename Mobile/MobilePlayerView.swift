@@ -125,8 +125,8 @@ struct MobilePlayerView: View {
         .onChange(of: controller?.engine.isInPictureInPicture) { _, inside in if inside != true { pictureInPicture?.engineLeft() } }
         .onChange(of: externalDisplay.soundName) { _, name in sendPicture(to: name) }
         .onChange(of: Int((controller?.engine.currentTime ?? 0) / 5)) { nowPlaying?.update() }
-        // A Chromecast reads the film from this iPhone: locked, the phone stops serving it and the TV stalls
-        // (a tester's TV lost the film 90 s after the phone went to sleep). Same for a film watched here.
+        // No sleep in front of a film watched here. A Chromecast reads the film from this iPhone: a phone locked
+        // by hand keeps serving it through `CastKeepAlive`.
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false

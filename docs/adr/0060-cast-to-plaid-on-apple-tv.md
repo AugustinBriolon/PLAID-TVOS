@@ -270,11 +270,31 @@ Accepted.
   - Only for films with a plan (the lines are on the film's clock); the subtitle delay setting does not apply on the TV.
   - Not checked yet: the Samsung 2023 web player and an Apple TV, and a real debrid film (count and speed of the
     ranged reads).
+- A locked phone keeps the cast (amended 2026-12-14). A tester locked the phone by hand during a libVLC cast to a
+  Philips 49PUS8503/12: the report shows `phone locked`, then the link to the TV dead 24 s later (reports 50 and 51).
+  Keeping the screen awake does not cover a lock by hand.
+  - During a Chromecast cast the phone now plays a silent loop on its own output (`CastKeepAlive`, `SilentSound`),
+    from the cast's first phase to the player's stop: with the `audio` background mode already declared, iOS keeps
+    the process running, so the conversion and the local server go on. The report says `keep-alive sound on`.
+  - The video track is no longer turned off after 180 s in the background while casting (`NowPlaying`): during a
+    libVLC cast that track is the TV's picture.
+  - The report proves it or not by itself: a clock beats every second during a cast, off the main thread, and a beat
+    more than 5 s late is written as `process frozen N s` (`CastDiagnostics.beat`). A cast that survives a lock shows
+    lines after `phone locked` and no such line.
+  - Rejected: a background task (about 30 s, then the same freeze); pausing the TV at the lock and starting again at
+    the return (no review risk, but the film still stops).
+  - App Review 2.5.4: the `audio` mode keeps a film playing, on a TV instead of the phone's speaker; the lock screen
+    names it and holds its controls. Written in the review notes. The risk is a reviewer reading silent sound as a
+    way to stay awake: if refused, fall back to the rejected pause-and-return.
+  - Cost: the phone converts the film with its screen off, for as long as the cast lasts. If headphones are
+    connected, the silent loop goes to them.
+  - Checked: unit tests, and `scripts/cast-sim/check.sh android-tv` (seven checks pass, the line is in the report).
+    Not checked: a real iPhone locked during a cast (the simulator never freezes an app), and the battery cost.
 
 ## Consequences
 
-- Apple TV: only while Plaid is open there. Chromecast: the phone does the conversion, so it must stay awake, in
-  Plaid and on the same Wi-Fi; a heavy 4K file may stutter on an older phone.
+- Apple TV: only while Plaid is open there. Chromecast: the phone does the conversion, on the same Wi-Fi, and keeps
+  doing it locked or behind another app (amendment of 2026-12-14); a heavy 4K file may stutter on an older phone.
 - An open Apple TV makes one small request every 5 seconds (about 720 an hour), well within the Workers free plan
   for a household.
 - The request carries the source URL, which may embed the account's debrid key: it stays in the account's own

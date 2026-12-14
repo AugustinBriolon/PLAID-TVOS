@@ -7,7 +7,7 @@ import Foundation
 public final class CastDiagnostics: @unchecked Sendable {
     public static let shared = CastDiagnostics(
         file: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("plaid-cast-diagnostic.txt"))
+            .appendingPathComponent("plaid-cast-diagnostic.txt"), beats: true)
 
     /// libVLC levels: 0 error, 1 warning, 2 info, 3 debug.
     public static let warningLevel = 1
@@ -24,6 +24,9 @@ public final class CastDiagnostics: @unchecked Sendable {
     private static let repeatsListed = 8
     /// libVLC's requests to the film's own server, of which a film makes hundreds: the first ones show the link works.
     public static let sourceRequestsKept = 12
+    /// A process iOS froze writes nothing, so a report cannot tell it from a quiet cast: beats a second apart that
+    /// come this late say it was frozen.
+    public static let freezeGap: TimeInterval = 5
 
     public let file: URL
     private let capacity: Int
@@ -31,6 +34,9 @@ public final class CastDiagnostics: @unchecked Sendable {
     private var lines: [String] = []
     /// The current cast's lines, sent to the server when it ends (`endSession`); nil while nothing is cast.
     private var session: Session?
+    private let beats: Bool
+    private var beatTimer: DispatchSourceTimer?
+    private var lastBeat: Date?
 
     private struct Session {
         var head: [String] = []
@@ -40,9 +46,11 @@ public final class CastDiagnostics: @unchecked Sendable {
         var sourceRequests = 0
     }
 
-    public init(file: URL, capacity: Int = 1500) {
+    /// `beats`: a clock of its own during each cast (`beat`); tests give the beats themselves.
+    public init(file: URL, capacity: Int = 1500, beats: Bool = false) {
         self.file = file
         self.capacity = capacity
+        self.beats = beats
     }
 
     public static func keeps(module: String, level: Int) -> Bool {
@@ -102,7 +110,27 @@ public final class CastDiagnostics: @unchecked Sendable {
 
     /// Starts collecting a new cast's lines; the export file keeps every cast.
     public func beginSession() {
-        lock.withLock { session = Session() }
+        lock.withLock {
+            session = Session()
+            lastBeat = Date()
+            guard beats, beatTimer == nil else { return }
+            // Off the main thread: a busy player is not a frozen process.
+            let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+            timer.schedule(deadline: .now() + 1, repeating: 1)
+            timer.setEventHandler { [weak self] in self?.beat() }
+            timer.resume()
+            beatTimer = timer
+        }
+    }
+
+    /// One beat of the cast's clock: a beat that comes `freezeGap` after the last one is noted.
+    public func beat(at now: Date = Date()) {
+        let gap: TimeInterval? = lock.withLock {
+            guard session != nil else { return nil }
+            defer { lastBeat = now }
+            return lastBeat.map(now.timeIntervalSince).flatMap { $0 > Self.freezeGap ? $0 : nil }
+        }
+        if let gap { note("process frozen \(Int(gap)) s") }
     }
 
     /// The finished cast's lines, emptied so that a cast is sent once: its first lines, how many were left out, its
@@ -110,6 +138,8 @@ public final class CastDiagnostics: @unchecked Sendable {
     public func endSession() -> [String] {
         lock.withLock {
             defer { session = nil }
+            beatTimer?.cancel()
+            beatTimer = nil
             guard let session else { return [] }
             let repeated = session.seen.filter { $0.value > Self.repeatsKept }.sorted { $0.value > $1.value }
                 .prefix(Self.repeatsListed).map { "### repeated \($0.value) times: \($0.key)" }

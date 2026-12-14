@@ -79,10 +79,13 @@ final class NowPlaying {
 
     private var videoOff: Task<Void, Never>?
 
-    /// The video on the AirPlay screen keeps playing in the background whatever the time.
+    /// The video on the AirPlay screen keeps playing in the background whatever the time, and so does a Chromecast's:
+    /// its picture is libVLC's video track.
     private func backgroundChanged(_ inBackground: Bool) {
         videoOff?.cancel()
-        guard inBackground, !ExternalDisplay.shared.isActive else { return controller.engine.setVideoHidden(false) }
+        guard inBackground, !ExternalDisplay.shared.isActive, !controller.engine.isCasting else {
+            return controller.engine.setVideoHidden(false)
+        }
         videoOff = Task { [weak self] in
             try? await Task.sleep(for: Self.backgroundVideoGrace)
             guard !Task.isCancelled else { return }

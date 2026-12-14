@@ -48,6 +48,19 @@ Why: 2.3.1, a visible change described for the reviewer (ADR 0080). Nothing new 
 > (Apple TV). To try it with the demo account, mark a film « Déjà vu » (Apple TV: long press on its poster; iPhone:
 > the « … » menu of its page) and go back to the home screen.
 
+## Chromecast keeps playing when the iPhone locks (iPhone/iPad)
+
+Why: 2.5.4, the `audio` background mode, already declared, now also keeps a film going to a Chromecast (ADR 0060,
+amendment of 2026-12-14); 2.3.1, a behaviour a reviewer cannot see is written here. Nothing new leaves the device.
+
+> When a film is sent to a Chromecast (« Lire sur… »), the iPhone converts it and serves it to the TV over the local
+> network. The app keeps doing so while the iPhone is locked or another app is in front, using the audio background
+> mode: the film's sound plays on the TV, and the lock screen shows the film with its play, pause and skip controls.
+> It stops when the film is brought back to the phone or the player is closed.
+
+Before pasting: on a real iPhone, cast a film to a Chromecast, lock the phone for five minutes, and check that the
+TV keeps playing and that the report has no `process frozen` line.
+
 ## Picture in Picture (iPhone/iPad)
 
 Why: 2.3.1, a new visible feature described for the reviewer; 2.5.4, it uses the `audio` background mode already
