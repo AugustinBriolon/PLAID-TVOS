@@ -290,6 +290,32 @@ Accepted.
     connected, the silent loop goes to them.
   - Checked: unit tests, and `scripts/cast-sim/check.sh android-tv` (seven checks pass, the line is in the report).
     Not checked: a real iPhone locked during a cast (the simulator never freezes an app), and the battery cost.
+- Subtitles on a Chromecast (amended 2026-12-14, owner's go past the feature freeze, ADR 0095). Measured first in the
+  simulator with a film of two sound tracks (440 Hz and 880 Hz) and one SRT track, on what the TV is served: a sound
+  change worked on both paths (440 Hz then 880 Hz), but neither path carried a subtitle track, and choosing one
+  still reloaded the stream (libVLC then logged `errors with codec subt`, as in a tester's report).
+  - The whole-film stream now announces the chosen track the way AirPlay video does: the master playlist and the
+    WebVTT minutes read from the film's index (`AirPlaySubtitles`, passed by `ChromecastPlayback.subtitle`).
+  - Google's receiver lists an HLS stream's subtitle tracks itself, under its own ids, and drops tracks a sender
+    names in its LOAD (one project's measurement, conspect-studio/conspect#466; Google documents the track API, not
+    this). So the phone reads the TV's `media.tracks` in its MEDIA_STATUS and turns the first TEXT one on with
+    `EDIT_TRACKS_INFO` (`CastPayload.subtitleTrackToTurnOn`). A TV that lists none within 15 s of the LOAD leaves a
+    line in the report.
+  - Choosing another track or none sends the stream again from the same second, as a sound change does.
+  - libVLC's cast (a TV that refuses the whole-film stream, such as the tester's Philips) still carries none:
+    burning lines in needs an encoder the phone lacks. A choice there no longer touches the stream, and the panel
+    says « Cette TV ne reçoit pas les sous-titres : elle lit le film en mode compatible. »
+  - Text tracks only (SRT, ASS/SSA without styling); picture subtitles (PGS, VobSub) are not sent, and the report
+    says so.
+  - Checked in the simulator, whose receiver (`scripts/cast-sim`, Shaka as Google's) now lists the stream's text
+    tracks under offset ids, obeys `EDIT_TRACKS_INFO` and logs the line on screen: « LIGNE 15 » at 28.1 s for a line
+    timed 28–29 s, the right lines after a jump to 40 s, through pause and resume; eight checks pass.
+  - Not checked: a real Chromecast's receiver (the ids and timing of its track list), styling, and long films
+    (a minute of lines is read when the TV gets there).
+  - Found on the way, not fixed: on libVLC's cast a sound change could end the cast or make the TV fail on resume
+    (three runs of four in the simulator), with no subtitle step at all. A run without any track change passed.
+  - Debug switches: `PLAID_DEBUG_PLAYER_CAST_TRACKS` (`=audio` for the sound only), `PLAID_DEBUG_CAST_LIBVLC`,
+    `PLAID_DEBUG_TRACK_SHEET_CAST`.
 
 ## Consequences
 

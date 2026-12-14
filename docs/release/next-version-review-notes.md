@@ -61,6 +61,14 @@ amendment of 2026-12-14); 2.3.1, a behaviour a reviewer cannot see is written he
 Before pasting: on a real iPhone, cast a film to a Chromecast, lock the phone for five minutes, and check that the
 TV keeps playing and that the report has no `process frozen` line.
 
+## Subtitles on a Chromecast (iPhone/iPad)
+
+Why: 2.3.1, a visible change described for the reviewer (ADR 0060). Nothing new leaves the device: the subtitle
+lines go from the phone to the TV on the local network, as the film already does.
+
+> When a film is sent to a Chromecast (« Lire sur… »), the subtitles chosen in the player now show on the TV. On a TV
+> that plays the film in compatible mode, the « Audio et sous-titres » panel says that this TV does not receive them.
+
 ## Picture in Picture (iPhone/iPad)
 
 Why: 2.3.1, a new visible feature described for the reviewer; 2.5.4, it uses the `audio` background mode already
