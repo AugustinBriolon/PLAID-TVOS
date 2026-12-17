@@ -1,10 +1,17 @@
 import Foundation
 
+/// Reads the display order an encoder writes in each picture.
+public protocol PictureOrder {
+    /// The picture order count of one sample (length-prefixed NAL units) and whether the count restarts there (an IDR
+    /// picture), or nil when it holds no picture slice.
+    mutating func order(of sample: Data) -> (Int, isIDR: Bool)?
+}
+
 /// The display order an H.264 encoder writes in each picture (its picture order count), which tells when a
 /// reordered frame is shown. libVLC loses it for films with reordered B-frames: it shows some frames two or three
 /// frames late and others at the same time as their neighbour, which a TV played with the sound well ahead.
 /// Only the common case is read: picture order count type 0, frame (not field) coding, one SPS and one PPS.
-public struct H264PictureOrder {
+public struct H264PictureOrder: PictureOrder {
     private let lengthSize: Int
     private let log2MaxFrameNum: Int
     private let log2MaxOrderLSB: Int
@@ -44,8 +51,6 @@ public struct H264PictureOrder {
         (log2MaxFrameNum, log2MaxOrderLSB, separateColourPlane) = (frameNum + 4, orderLSB + 4, separate)
     }
 
-    /// The picture order count of one sample (length-prefixed NAL units) and whether it is an IDR picture, or nil
-    /// when it holds no picture slice.
     public mutating func order(of sample: Data) -> (Int, isIDR: Bool)? {
         let bytes = [UInt8](sample)
         var offset = 0

@@ -303,6 +303,29 @@ struct AirPlayVideoPackagingTests {
         #expect(MP4.timing(read[2].data)! == (1000, 40))
     }
 
+    @Test func aFilmWithBothTimesIsPlacedByWhenItsKeyframeShows() throws {
+        // As libVLC writes an MP4 film: its own clock, the keyframe decoded 80 ms before it shows at 604 s.
+        var reader = FragmentedMP4Reader(anchor: .init(time: 604), frameDuration: 0.04)
+        let stream = MP4.header
+            + MP4.fragment(at: 603_900, keyframe: true, duration: 40, compositionOffset: 80)
+            + MP4.fragment(at: 603_940, duration: 40, compositionOffset: 120)
+            + MP4.fragment(track: 2, at: 604_000)
+        let read = fragments(try reader.append(stream))
+        let shown = read.prefix(2).compactMap { MP4.timing($0.data) }.map { Int64($0.0) + Int64($0.1) }
+        #expect(shown == [604_000, 604_080])
+        #expect(read[2].data.range(of: MP4.bytes(UInt64(604_000))) != nil, "the sound was right already")
+    }
+
+    @Test func theSoundOfAClockCountedFromTheSeekDoesNotFollowAMistimedKeyframe() throws {
+        // As libVLC writes an HEVC film from Matroska: counted from the keyframe at 594 s, the next one 0.2 s early.
+        var reader = FragmentedMP4Reader(anchor: .init(time: 604, startedAt: 594))
+        let stream = MP4.header + MP4.fragment(at: 0, keyframe: true) + MP4.fragment(at: 40)
+            + MP4.fragment(at: 9_800, keyframe: true) + MP4.fragment(track: 2, at: 10_020)
+        let read = fragments(try reader.append(stream))
+        #expect(read.compactMap(\.videoTime) == [604])
+        #expect(read[1].data.range(of: MP4.bytes(UInt64(604_020))) != nil)
+    }
+
     @Test func theSoundGetsBackWhatLibVLCTookOffForTheOutputLatency() throws {
         // libVLC wrote the sound a second early while the phone's sound went to an AirPlay TV.
         var reader = FragmentedMP4Reader(anchor: .init(time: 604), soundDelay: 1)
