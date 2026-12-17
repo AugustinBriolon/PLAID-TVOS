@@ -348,6 +348,18 @@ Accepted.
     what the TV refused: it now refuses it.
   - Not checked: a real iPhone, a Chromecast dongle, lips against sound by eye on the TV, a pause of many minutes (the
     receiver closes by itself at some point), and a source whose server asks for headers (its index is read without).
+- First tests from a real iPhone (amended 2026-12-17, reports 57 to 59): pauses, timeline and HEVC played; three faults.
+  - An HEVC film with subtitles got `LOAD_FAILED`, and the same film without them played. The master playlist named no
+    codecs, so the receiver assumed H.264. Measured on the Philips: same HEVC stream and subtitles, without `CODECS`
+    refused, with `CODECS="hvc1.2.4.L120.90,mp4a.40.2"` played. The master now names them from the stream's header
+    (`MP4Codecs`).
+  - The conversion that makes the first segment on its own never stopped: it converted and downloaded the whole film
+    into nothing. The report showed three memory warnings. Measured in the simulator on a 15-minute film cast from
+    10 min: the download now stops during a 70 s pause (205 MB, then flat), and the app stays near 190 MB.
+  - A film cast while paused showed 0:00 on the phone until it played (the receiver says 0 s before), and the play
+    button flickered back for an instant on resume (the receiver says BUFFERING first). Both fixed; checked on the TV.
+  - An extension's subtitle file gave one line: its blank lines held spaces, or there were none. Lines are now read
+    row by row, and a file that is not UTF-8 is read as Windows-1252, not ASCII.
 
 ## Consequences
 
