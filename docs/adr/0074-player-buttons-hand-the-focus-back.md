@@ -4,7 +4,8 @@ Date: 2026-12-06
 
 ## Status
 
-Accepted. Amends [ADR 0064](0064-credits-choices-and-safe-autoplay.md) (fixed « Recommencer » and « Épisode suivant »
+Accepted. The controls staying up while a button has the focus is replaced by
+[ADR 0099](0099-resume-lands-on-the-title-and-never-loses-it.md). Amends [ADR 0064](0064-credits-choices-and-safe-autoplay.md) (fixed « Recommencer » and « Épisode suivant »
 buttons on the Apple TV).
 
 ## Context

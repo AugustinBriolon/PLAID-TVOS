@@ -47,6 +47,8 @@ Apple TV 1.4 (server rows: at the next Worker deploy); the published versions st
 | HEVC on an Apple TV HD | No hardware decoder: unwatchable | Technical (ADR 0007) | Tried last, then the generic message | Left out of « Lecture »; with nothing else, « Aucune source lisible sur cet appareil »; still listed in the source picker | Test | Done |
 | Torrent-only answers | Never playable | Technical | « Aucune source lisible sur cet appareil » | Same (this is the true cause here) | Test | Accept |
 | A source picked by hand, or received from « Lire sur… », fails | No other source to fall back on | Ours | Generic message | Real cause | Code | Accept |
+| Resuming a series after its last played episode was finished | « Lecture » goes on with the first episode out and not seen yet | Ours (ADR 0099) | Started S1:É1 again | Names and plays the next episode | Test | Done |
+| Next episode not out yet | The series leaves « Reprendre la lecture » | Ours (ADR 0099) | Same | Same; its page plays the new episode once it is out | Test (rule) | Accept |
 | Credits detection | Chapters when the file has them; otherwise the next episode only starts at the end | Technical (ADR 0064) | Card 60 s before the end cut the episode | Fixed | Replayed | Done |
 | Playback failures in the admin | One number | Ours | No cause | Count per cause (`notice`, `link:403`, `ext_down`, `offline`, `cut`, `format`…) | Test | Done (ADR 0065) |
 

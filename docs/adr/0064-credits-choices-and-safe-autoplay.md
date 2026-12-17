@@ -4,7 +4,8 @@ Date: 2026-11-27
 
 ## Status
 
-Accepted. Amends ADR 0054 (when the card shows, how it fills, how the Apple TV reaches it).
+Accepted. The controls staying up while a button has the focus is replaced by
+[ADR 0099](0099-resume-lands-on-the-title-and-never-loses-it.md). Amends ADR 0054 (when the card shows, how it fills, how the Apple TV reaches it).
 
 ## Context
 
