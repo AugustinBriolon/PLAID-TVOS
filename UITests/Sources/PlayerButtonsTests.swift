@@ -32,6 +32,27 @@ final class PlayerButtonsTests: XCTestCase {
         report("down-lands-on-next-episode", passed, of: 8)
     }
 
+    /// Nothing pressed for 5 s hides the controls, a button focused or not; moving between buttons keeps them.
+    func testControlsHideWithTheFocusOnAButton() {
+        launch()
+        sleep(Self.hidden)
+        var passed = 0
+        for _ in 0..<4 {
+            remote.press(.down)
+            guard waitForFocus({ $0.hasPrefix("Épisode suivant") }) else { log("idle", "no buttons: \(focusedLabel())"); continue }
+            sleep(3)
+            remote.press(.left)
+            sleep(3)
+            // 6 s after « down », 3 s after the last move: still there.
+            guard app.buttons["Recommencer"].exists else { log("idle", "hidden while moving"); continue }
+            let back = waitForFocus({ $0 == "Pause" }, timeout: 6)
+            if back, !app.buttons["Recommencer"].exists { passed += 1 } else { log("idle", "focus on \(focusedLabel())") }
+            // Once the controls have slid away: until then, down goes back to the button they left with.
+            sleep(2)
+        }
+        report("controls-hide-from-a-button", passed, of: 4)
+    }
+
     /// A scrub then a swipe down (the reflex « go to the buttons ») still reaches the buttons.
     func testDownRightAfterAScrubReachesTheButtons() {
         launch()

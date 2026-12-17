@@ -16,11 +16,11 @@ struct PlayerView: View {
     @State private var panel: TrackColumn?
     @FocusState private var focus: PlayerFocus?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(AuthService.self) private var auth
 
     private static let controlsBandHeight: CGFloat = 170
-    /// Strict: while the track panel or a button has focus the player must neither hide the controls
-    /// nor react to remote touches.
+    /// Strict: while the track panel or a button has focus the player must not react to remote touches.
     private var surfaceFocused: Bool { focus == .surface }
     private var isOverlayVisible: Bool { controlsVisible || scrubber.isActive }
     init(session: PlaybackSession, playback: PlaybackCoordinator) {
@@ -189,9 +189,9 @@ struct PlayerView: View {
         .onChange(of: engine.playedSeconds >= 20) { _, stable in
             if stable { thumbnails.startPrefetch(duration: engine.duration, around: engine.currentTime) }
         }
-        // Moving between track rows is an interaction: keep the options visible while browsing.
+        // Moving between track rows or buttons is an interaction: the idle delay starts again.
         .onChange(of: focus) { _, newFocus in
-            if panel != nil, newFocus != .surface { lastInteraction = Date() }
+            if newFocus != nil, newFocus != .surface { lastInteraction = Date() }
             // Showing the controls from a click on the picture left the focus on nothing (measured): the next swipe
             // then went nowhere and read as a remote that ignored a press.
             if newFocus == nil, panel == nil, !controller.isAdvancing { moveFocus(to: .surface) }
@@ -201,20 +201,19 @@ struct PlayerView: View {
         }
         .onPlayPauseCommand(perform: primaryAction)
         .onExitCommand(perform: handleExit)
-        .task(id: lastInteraction) {
+        // Also when playback starts or resumes: a source slower to open than the delay left the controls up for good.
+        .task(id: IdleTrigger(lastInteraction: lastInteraction, isPlaying: engine.phase == .playing)) {
             // A newer interaction cancels this task: it must not hide anything then.
             // A track list takes longer to read than the transport bar: it closed under the viewer after five seconds.
             do { try await Task.sleep(for: .seconds(panel == nil ? 5 : 15)) } catch { return }
             guard engine.phase == .playing, !scrubber.isActive else { return }
-            // Options and transport share the same idle timeout; a click beside the panel also peels it. A button keeps
-            // the controls up (the viewer may be reading them): the buttons that act hand the focus back instead.
-            if panel != nil || surfaceFocused {
-                panel = nil
-                controlsVisible = false
-                moveFocus(to: .surface)
-            } else if isOnCreditsChoice || focus == .undoRestart {
-                controlsVisible = false
-            }
+            // VoiceOver reads a button longer than the delay: the controls wait for the viewer.
+            if voiceOverEnabled, !surfaceFocused { return }
+            controlsVisible = false
+            // These stand over the picture without the controls: they keep the focus.
+            guard !isOnCreditsChoice, focus != .undoRestart else { return }
+            panel = nil
+            moveFocus(to: .surface)
         }
     }
 
@@ -553,6 +552,12 @@ struct PlayerView: View {
         let (hours, minutes, secs) = (total / 3600, total % 3600 / 60, total % 60)
         return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, secs) : String(format: "%d:%02d", minutes, secs)
     }
+}
+
+/// What starts the idle delay of the controls again.
+private struct IdleTrigger: Equatable {
+    let lastInteraction: Date
+    let isPlaying: Bool
 }
 
 /// Progress track with a scrub head; while scrubbing, a frame preview and timestamp float above the head.
