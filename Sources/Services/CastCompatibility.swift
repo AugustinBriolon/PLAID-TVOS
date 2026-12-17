@@ -146,23 +146,9 @@ public enum CastVerdict: Equatable, Sendable {
 public struct CastDeviceProfile: Codable, Equatable, Sendable {
     public var sure: CastCapability
     public var best: CastCapability
-    /// The device decodes 5.1 AAC; else the phone sends the sound as stereo AAC. A Chromecast up to the 3rd
-    /// generation and the Ultra decode stereo AAC only (Plex and Jellyfin cap AAC at 2 channels for them): a tester's
-    /// Chromecast stopped on an error half a second after it started playing a 5.1 stream (2026-12-07).
-    public var surroundSound: Bool
 
-    public init(sure: CastCapability, best: CastCapability, surroundSound: Bool = true) {
-        (self.sure, self.best, self.surroundSound) = (sure, best, surroundSound)
-    }
-
-    private enum CodingKeys: String, CodingKey { case sure, best, surroundSound }
-
-    /// Profiles kept before `surroundSound` existed read as stereo: the safe sound for any device.
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        sure = try container.decode(CastCapability.self, forKey: .sure)
-        best = try container.decode(CastCapability.self, forKey: .best)
-        surroundSound = try container.decodeIfPresent(Bool.self, forKey: .surroundSound) ?? false
+    public init(sure: CastCapability, best: CastCapability) {
+        (self.sure, self.best) = (sure, best)
     }
 
     private static let fullHD = CastCapability(codecs: [.h264], maxHeight: 1080)
@@ -176,8 +162,9 @@ public struct CastDeviceProfile: Codable, Equatable, Sendable {
     /// with Cast built in announces its own model number: assumed to be like a Google TV, until a cast says.
     public static func forModel(_ model: String?) -> CastDeviceProfile {
         switch model?.trimmingCharacters(in: .whitespaces).lowercased() {
-        case "chromecast ultra":
-            return .init(sure: uhd, best: uhd, surroundSound: false)
+        // TPM171E: a 2017 Philips Android TV, measured 2026-12-17: 4K HEVC Main 10 plays.
+        case "chromecast ultra", "tpm171e":
+            return .init(sure: uhd, best: uhd)
         case "google tv streamer":
             var streamer = uhd
             streamer.codecs.insert(.av1)
@@ -187,29 +174,23 @@ public struct CastDeviceProfile: Codable, Equatable, Sendable {
             return .init(sure: hd, best: hd)
         case "google nest hub", "google nest hub max":
             let hub = CastCapability(codecs: [.h264, .vp9], maxHeight: 720)
-            return .init(sure: hub, best: hub, surroundSound: false)
-        case "chromecast":
-            // A 3rd generation (stereo AAC only) or a Chromecast with Google TV: stereo until the device says which.
-            return .init(sure: fullHD, best: uhd, surroundSound: false)
+            return .init(sure: hub, best: hub)
         default:
             return .init(sure: fullHD, best: uhd)
         }
     }
 
     /// What the receiver's own user agent tells, for the one model name two devices share (« Chromecast »): the
-    /// Cast OS of a 1st to 3rd generation (`X11; Linux armv7l … CrKey`, the tester's, 2026-12-07) plays 1080p H.264
-    /// with stereo sound; a Chromecast with Google TV runs Android. Other models already say what they are.
+    /// Cast OS of a 1st to 3rd generation (`X11; Linux armv7l … CrKey`, the tester's, 2026-12-07) plays 1080p H.264; a Chromecast with Google TV runs Android. Other models already say what they are.
     public mutating func learn(userAgent: String, model: String?) {
         guard model?.trimmingCharacters(in: .whitespaces).lowercased() == "chromecast" else { return }
-        // Widening only from the model's guess: what later casts taught (a refused format, stereo after an error) stays.
+        // Widening only from the model's guess: what later casts taught (a refused format) stays.
         if userAgent.contains("Android"), self == .forModel(model) {
             sure = Self.uhd
             best = Self.uhd
-            surroundSound = true
         } else if userAgent.contains("CrKey"), userAgent.contains("X11") {
             sure = Self.fullHD
             best = Self.fullHD
-            surroundSound = false
         }
     }
 

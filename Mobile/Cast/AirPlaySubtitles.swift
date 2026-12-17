@@ -32,7 +32,7 @@ final class AirPlaySubtitles: @unchecked Sendable {
     private static let parallelReads = 6
 
     /// Nil when the choice is neither a text track the film indexes nor a readable extension file.
-    static func make(_ choice: AirPlaySubtitleChoice, source: URL, index: MatroskaIndex) async -> AirPlaySubtitles? {
+    static func make(_ choice: AirPlaySubtitleChoice, source: URL, index: FilmIndex) async -> AirPlaySubtitles? {
         if let track = index.head.subtitleTracks.first(where: { $0.index == Int(choice.track) }), track.isReadableText {
             let cues = Matroska.subtitleCues(cues: index.cues, head: index.head, track: track.number)
             if !cues.isEmpty {

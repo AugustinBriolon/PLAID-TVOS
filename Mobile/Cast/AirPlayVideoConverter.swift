@@ -133,7 +133,8 @@ final class AirPlayVideoConverter: @unchecked Sendable {
     private func keep(_ piece: FragmentedMP4Reader.Piece, in segmenter: inout HLSSegmenter) -> HLSSegmenter.Segment? {
         switch piece {
         case .header(let header):
-            try? store.writeHeader(header)
+            // The running conversion writes the same one: two writers could hand the TV half a header.
+            if run != AirPlayVideoStore.firstSegmentRun { try? store.writeHeader(header) }
             return nil
         case .fragment(let fragment):
             return segmenter.add(fragment)

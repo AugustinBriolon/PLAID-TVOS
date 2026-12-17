@@ -116,6 +116,28 @@ struct CastDeviceMemoryTests {
     }
 }
 
+struct CastLessonsFromSurroundSoundTests {
+    /// Kept by build 1.5: the Philips refused the 5.1 sound, and the phone blamed HEVC for it.
+    private let kept = #"[{"id":"tv","name":"49PUS8503/12","model":"TPM171E","profile":{"surroundSound":true,"sure":{"codecs":["h264"],"maxHeight":1080},"best":{"codecs":["h264"],"maxHeight":2160}}},"#
+        + #"{"id":"airplay:x","name":"Salon","profile":{"surroundSound":true,"sure":{"codecs":["h264","hevc"],"maxHeight":2160},"best":{"codecs":["h264","hevc"],"maxHeight":2160}}}]"#
+
+    @Test func aChromecastForgetsThemAndAnAirPlayScreenKeepsItsOwn() throws {
+        let defaults = try #require(UserDefaults(suiteName: "cast-lessons-\(UUID())"))
+        defaults.set(Data(kept.utf8), forKey: "castDevices")
+        let memory = CastDeviceMemory(defaults: defaults)
+        let film = CastMedia(codec: .hevc, height: 2160)
+        #expect(memory.devices.map(\.name) == ["49PUS8503/12", "Salon"], "the devices themselves stay")
+        #expect(memory.profile(id: "tv", model: "TPM171E").verdict(film) == .plays)
+        #expect(memory.profile(id: "airplay:x", model: nil, fallback: .airPlay).verdict(film) == .plays)
+
+        memory.learn(id: "tv", name: "49PUS8503/12", model: "TPM171E", media: CastMedia(codec: .av1, height: 2160), played: true)
+        let reopened = CastDeviceMemory(defaults: defaults)
+        #expect(reopened.profile(id: "tv", model: "TPM171E").verdict(CastMedia(codec: .av1, height: 2160)) == .plays, "new lessons stay")
+        #expect(reopened.devices.count == 2)
+        #expect(defaults.data(forKey: "castDevices") == Data(kept.utf8), "copied, never moved")
+    }
+}
+
 struct CompatibleSourceTests {
     @Test func theBestRankedSourceTheDeviceSurelyPlaysIsOffered() {
         let streams = [
@@ -135,27 +157,18 @@ struct CompatibleSourceTests {
 
     private let castOSAgent = "Mozilla/5.0 (X11; Linux armv7l) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.225 Safari/537.36 CrKey/1.56.500000"
 
-    @Test func aClassicChromecastGetsStereoSoundAndAGoogleTVOr5point1() {
-        #expect(!CastDeviceProfile.forModel("Chromecast").surroundSound)
-        #expect(!CastDeviceProfile.forModel("Chromecast Ultra").surroundSound)
-        #expect(CastDeviceProfile.forModel("Google TV Streamer").surroundSound)
-        #expect(CastDeviceProfile.forModel("49PUS8503/12").surroundSound)
-    }
-
     @Test func theCastOSUserAgentSaysAChromecastIsAThirdGeneration() {
         var profile = CastDeviceProfile.forModel("Chromecast")
         #expect(profile.verdict(CastMedia(codec: .hevc, height: 2160)) == .mayPlay)
         profile.learn(userAgent: castOSAgent, model: "Chromecast")
         #expect(profile.verdict(CastMedia(codec: .hevc, height: 2160)) == .cannot)
         #expect(profile.verdict(CastMedia(codec: .h264, height: 1080)) == .plays)
-        #expect(!profile.surroundSound)
     }
 
     @Test func anAndroidUserAgentSaysAChromecastIsAGoogleTV() {
         var profile = CastDeviceProfile.forModel("Chromecast")
         profile.learn(userAgent: "Mozilla/5.0 (Linux; Android 12; Chromecast) CrKey/1.56.500000 DeviceType/AndroidTV", model: "Chromecast")
         #expect(profile.verdict(CastMedia(codec: .hevc, height: 2160)) == .plays)
-        #expect(profile.surroundSound)
     }
 
     @Test func otherModelsIgnoreTheUserAgent() {
@@ -164,28 +177,14 @@ struct CompatibleSourceTests {
         #expect(profile == .forModel("Chromecast Ultra"))
     }
 
-    @Test func aProfileKeptBeforeSurroundSoundExistedReadsAsStereo() throws {
-        let old = #"{"sure":{"codecs":["h264"],"maxHeight":1080},"best":{"codecs":["h264","hevc"],"maxHeight":2160}}"#
-        let profile = try JSONDecoder().decode(CastDeviceProfile.self, from: Data(old.utf8))
-        #expect(!profile.surroundSound)
-        #expect(profile.verdict(CastMedia(codec: .hevc, height: 2160)) == .mayPlay)
-    }
-
     @Test func theUserAgentNeverUndoesWhatACastTaught() {
         var profile = CastDeviceProfile.forModel("Chromecast")
         let android = "Mozilla/5.0 (Linux; Android 12; Chromecast) CrKey/1.56.500000 DeviceType/AndroidTV"
         profile.learn(userAgent: android, model: "Chromecast")
-        profile.surroundSound = false
+        profile.learn(refused: CastMedia(codec: .av1, height: 2160))
+        let taught = profile
         profile.learn(userAgent: android, model: "Chromecast")
-        #expect(!profile.surroundSound)
-    }
-
-    @Test func aDeviceKeptBeforeSurroundSoundExistedGetsItsModelsSound() throws {
-        let old = #"[{"id":"tv","name":"Salon","model":"49PUS8503/12","profile":{"sure":{"codecs":["h264"],"maxHeight":1080},"best":{"codecs":["h264"],"maxHeight":2160}}},"#
-            + #"{"id":"cc","name":"Sarah","model":"Chromecast","profile":{"sure":{"codecs":["h264"],"maxHeight":1080},"best":{"codecs":["h264"],"maxHeight":2160}}}]"#
-        let devices = try JSONDecoder().decode([CastDeviceMemory.Device].self, from: Data(old.utf8))
-        #expect(devices[0].profile.surroundSound)
-        #expect(!devices[1].profile.surroundSound)
+        #expect(profile == taught)
     }
 
     @Test func anAirPlayScreenSurelyPlays1080pH264AndMayPlay4KHEVC() {
@@ -209,7 +208,5 @@ struct CompatibleSourceTests {
         #expect(memory.profile(id: "airplay:x", model: nil, fallback: .airPlay) == .airPlay)
         memory.learn(id: "airplay:x", name: "Salon", model: nil, media: CastMedia(codec: .hevc, height: 2160), played: false, fallback: .airPlay)
         #expect(memory.profile(id: "airplay:x", model: nil, fallback: .airPlay).verdict(CastMedia(codec: .hevc, height: 2160)) == .cannot)
-        memory.update(id: "cc", name: "Sarah", model: "Chromecast") { $0.surroundSound = true }
-        #expect(memory.profile(id: "cc", model: "Chromecast").surroundSound)
     }
 }

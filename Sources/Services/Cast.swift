@@ -38,6 +38,9 @@ public struct CastTarget: Identifiable, Equatable, Sendable {
     public let model: String?
     /// Plaid is open on it right now: a request starts playing within seconds. Otherwise it waits for Plaid to open.
     public let isOpen: Bool
+    /// The model even when the screen is named after it, to recognise it on the Wi-Fi.
+    let hardware: String
+    private let askedAtMs: Double
 
     /// Screens of the account, other than this one, whose Plaid has asked for « Lire sur… » requests at least once:
     /// only builds that can receive ask. The Worker records the ask at most once a minute, the TV asks every 10 s
@@ -46,8 +49,18 @@ public struct CastTarget: Identifiable, Equatable, Sendable {
         devices.compactMap { device in
             guard !device.isCurrent, let seenMs = device.castSeenAtMs else { return nil }
             return CastTarget(id: device.id, name: device.name, model: device.model == device.name ? nil : device.model,
-                              isOpen: now.timeIntervalSince1970 - seenMs / 1000 < 90)
+                              isOpen: now.timeIntervalSince1970 - seenMs / 1000 < 90, hardware: device.model ?? device.name,
+                              askedAtMs: seenMs)
         }.sorted { ($0.isOpen ? 0 : 1, $0.name) < ($1.isOpen ? 0 : 1, $1.name) }
+    }
+
+    /// The screens that can be the Apple TVs on this Wi-Fi: for each model, as many as were found there, the ones
+    /// that asked last. An account also keeps the Apple TVs of another home and earlier installs of the same one.
+    public static func inReach(_ targets: [CastTarget], nearbyModels: [String]) -> [CastTarget] {
+        let kept = Dictionary(grouping: targets, by: \.hardware).flatMap { model, screens in
+            screens.sorted { $0.askedAtMs > $1.askedAtMs }.prefix(nearbyModels.count { $0 == model })
+        }.map(\.id)
+        return targets.filter { kept.contains($0.id) }
     }
 }
 

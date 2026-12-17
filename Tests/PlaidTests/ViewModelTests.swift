@@ -555,6 +555,20 @@ struct CastTests {
         #expect(targets.map(\.model) == ["Apple TV 4K (3rd generation)", "Apple TV HD"])
     }
 
+    @Test func onlyAsManyScreensOfAModelAsThisWiFiHasAreInReachTheLatestFirst() {
+        let now = Date()
+        let gen3 = "Apple TV 4K (3e génération)"
+        let targets = CastTarget.targets(from: [
+            device("old install", "Ancienne", model: gen3, castAgo: 86_400, now: now),
+            device("here", "Chambre", model: gen3, castAgo: 3600, now: now),
+            device("named after its model", gen3, model: gen3, castAgo: 90_000, now: now),
+            device("other home", "Campagne", model: "Apple TV HD", castAgo: 10, now: now),
+        ], now: now)
+        #expect(CastTarget.inReach(targets, nearbyModels: [gen3]).map(\.id) == ["here"])
+        #expect(CastTarget.inReach(targets, nearbyModels: [gen3, gen3, gen3]).count == 3)
+        #expect(CastTarget.inReach(targets, nearbyModels: []).isEmpty)
+    }
+
     @Test func aHandOverStartsAFewSecondsBackAndRoundTrips() throws {
         let request = CastRequest(item: MediaItem(id: "tmdb:1", name: "F", type: .movie), video: nil,
                                   stream: StreamItem(name: "Ext", url: "https://x/y.mkv"), position: 3,

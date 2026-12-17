@@ -35,8 +35,9 @@ const PROFILES = {
   'chromecast-ultra': { model: 'Chromecast Ultra', video: { h264: 1080, vp8: 2160, hevc: 2160, vp9: 2160 }, audio: [...COMMON_AUDIO, 'ac-3', 'ec-3'] },
   // Chromecast with Google TV announces itself as « Chromecast » too: the model alone does not tell it from a 3rd gen.
   'google-tv': { model: 'Chromecast', video: { h264: 2160, hevc: 2160, vp9: 2160 }, audio: [...COMMON_AUDIO, 'ac-3', 'ec-3'] },
-  // Assumed: a recent Android TV (the tester's Philips) decodes what a Google TV does.
-  'android-tv': { model: '49PUS8503/12', video: { h264: 2160, hevc: 2160, vp9: 2160 }, audio: [...COMMON_AUDIO, 'ac-3', 'ec-3'] },
+  // Measured on the real one (Philips 49PUS8503/12, 2026-12-17): 4K HEVC plays, but only with stereo AAC; 5.1 AAC, AC-3
+  // and E-AC-3 end on an error. This profile used to take them all, so the simulator passed what the TV refused.
+  'android-tv': { model: 'TPM171E', video: { h264: 2160, hevc: 2160, vp9: 2160 }, audio: COMMON_AUDIO, maxAudioChannels: 2 },
 };
 
 const args = {};

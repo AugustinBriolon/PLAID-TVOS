@@ -38,7 +38,7 @@ final class AirPlayVideoPlayback: RemoteVideoPlayback {
     var subtitle: AirPlaySubtitleChoice?
     /// The film's index, read once: how to cut it ahead on its keyframes and where its subtitle lines are; nil for a
     /// file that does not list them.
-    private var index: MatroskaIndex?
+    private var index: FilmIndex?
     private var hasLookedForPlan = false
     /// The subtitle track made for `subtitle`, kept across the restarts a jump or a sound change asks for.
     private var subtitles: (choice: AirPlaySubtitleChoice, track: AirPlaySubtitles?)?

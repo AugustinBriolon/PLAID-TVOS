@@ -12,13 +12,13 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     /// The receiver played or paused this film at least once: a failure after that is the TV leaving, not a film it
     /// cannot play.
     private(set) var hasPlayed = false
-    /// The TV's player stopped on an error within a few seconds of starting: the stream, not the TV leaving
-    /// (a tester's Chromecast, 0.3 s after PLAYING with 5.1 sound, 2026-12-07).
+    /// The TV's player stopped on an error within a few seconds of starting: the stream, not the TV leaving.
     private(set) var stoppedRightAfterStart = false
     /// The user agent the TV's player asks the stream with: it tells a Chromecast's generation.
     private(set) var receiverAgent: String?
-    /// 5.1 AAC; false sends stereo, for a device that decodes stereo AAC only.
-    let surroundSound: Bool
+    /// Stereo AAC, the one sound every Cast device takes: a real Philips (TPM171E, 2026-12-17) plays this stream in
+    /// stereo and stops on an error with 5.1 AAC, AC-3 or E-AC-3, the rest being the same.
+    private static let audioChannels = 2
     private var playingSince: Date?
 
     private let source: URL
@@ -29,7 +29,7 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     private var received = Data()
     private var session: AirPlayVideoSession?
     /// The film's index, read once: its keyframes for the whole-film playlist, and where its subtitle lines are.
-    private var index: MatroskaIndex?
+    private var index: FilmIndex?
     private var hasLookedForPlan = false
     /// The subtitles the TV shows, as chosen in the player; a change takes effect at the next `start`.
     var subtitle: AirPlaySubtitleChoice?
@@ -63,8 +63,7 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     /// How long after its LOAD the TV gets to list the stream's subtitle track.
     private static let subtitleTrackDelay: TimeInterval = 15
     /// - Parameter endpoint: the TV's Cast service on the Wi-Fi.
-    init(source: URL, endpoint: NWEndpoint, title: String?, artwork: URL?, surroundSound: Bool) {
-        self.surroundSound = surroundSound
+    init(source: URL, endpoint: NWEndpoint, title: String?, artwork: URL?) {
         self.source = source
         self.endpoint = endpoint
         self.title = title
@@ -91,6 +90,8 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         session?.stop()
         session = nil
         set(.starting)
+        // While the film is prepared: the TV takes 7 to 13 s to open its media receiver (0.1 s when already open).
+        if connection == nil { connect() }
         Task {
             do {
                 if !hasLookedForPlan { (index, hasLookedForPlan) = (await MatroskaIndexLoader.index(for: source), true) }
@@ -100,8 +101,8 @@ final class ChromecastPlayback: RemoteVideoPlayback {
                 let track = await subtitleTrack()
                 guard mine == attempt else { return }
                 let started = try await AirPlayVideoSession.start(source: source, at: seconds, audioTrack: audioTrack,
-                                                                  audioChannels: surroundSound ? 6 : 2, plan: plan,
-                                                                  subtitles: track) { [weak self] agent in
+                                                                  audioChannels: Self.audioChannels, plan: plan,
+                                                                  subtitles: track, servesFirstSegment: true) { [weak self] agent in
                     Task { @MainActor in
                         guard let self, self.receiverAgent == nil else { return }
                         self.receiverAgent = agent
@@ -111,7 +112,7 @@ final class ChromecastPlayback: RemoteVideoPlayback {
                 session = started
                 (announcesSubtitles, subtitlesTurnedOn, notedNoSubtitleTrack) = (track != nil, false, false)
                 pendingLoad = seconds
-                connection == nil ? connect() : loadIfReady()
+                loadIfReady()
             } catch {
                 if mine == attempt { fail(.conversion(String(describing: error))) }
             }
@@ -147,8 +148,8 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         stop(closingReceiver: true)
     }
 
-    /// - Parameter closingReceiver: false when libVLC takes the TV over next: closing the receiver app under it
-    ///   would end its cast.
+    /// - Parameter closingReceiver: false when another film, or libVLC, takes the TV over next: the receiver app
+    ///   stays open, so the next film starts at once.
     func stop(closingReceiver: Bool) {
         attempt += 1
         timer?.invalidate()
@@ -157,6 +158,8 @@ final class ChromecastPlayback: RemoteVideoPlayback {
             var stop: [String: Any] = ["type": "STOP"]
             if let receiverSession { stop["sessionId"] = receiverSession }
             send(stop, to: CastMessage.platform, namespace: CastMessage.receiver)
+        } else {
+            sendMedia(["type": "STOP"])
         }
         // Lets the last message leave before the socket closes.
         let closing = connection
@@ -316,7 +319,7 @@ final class ChromecastPlayback: RemoteVideoPlayback {
             set(.ended)
         case "IDLE" where new.idleReason == "ERROR":
             // Before it ever played, the TV's player could not read the stream; right after it started, it could not
-            // decode it (its sound, as a rule); later, it lost it.
+            // decode it; later, it lost it.
             if let playingSince, Date().timeIntervalSince(playingSince) < Self.rightAfterStart {
                 stoppedRightAfterStart = true
                 let after = String(format: "%.1f", Date().timeIntervalSince(playingSince))

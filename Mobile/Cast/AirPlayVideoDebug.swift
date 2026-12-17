@@ -40,7 +40,7 @@ enum AirPlayVideoDebug {
                 }
                 // `PLAID_DEBUG_PLAYER_CAST=Salon`: the whole player path (scripts/cast-sim/check.sh).
                 if let name = ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAYER_CAST"] {
-                    return await runPlayerCast(of: source, to: name)
+                    return await runPlayerCast(of: source, to: name, at: start)
                 }
                 // `PLAID_DEBUG_CAST_HOST=192.168.1.20`: sends the film to that Chromecast as a whole-film stream
                 // (`ChromecastPlayback`), jumps to 120 s, pauses, resumes and stops, printing what the TV answers.
@@ -107,11 +107,11 @@ enum AirPlayVideoDebug {
 
     /// Plays the film in the player's own engine, sends it to the Chromecast of that name as « Lire sur » does, then
     /// pauses, resumes, jumps and brings it back to the phone, printing what the engine shows and the cast report.
-    private static func runPlayerCast(of source: URL, to name: String) async {
+    private static func runPlayerCast(of source: URL, to name: String, at start: Double) async {
         let engine = VLCPlayerEngine()
         self.engine = engine
         engine.mediaTitle = "Plaid cast check"
-        engine.open(source, startAt: 0)
+        engine.open(source, startAt: start)
         let finder = ChromecastFinder.shared
         finder.start()
         let clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
@@ -140,12 +140,22 @@ enum AirPlayVideoDebug {
             }),
         ]
         let trackSteps = tracksAsked == "audio" ? Array(allTrackSteps.prefix(1)) : allTrackSteps
+        // `PLAID_DEBUG_PLAYER_CAST_PAUSE=90`: how long the pause lasts. `PLAID_DEBUG_PLAYER_CAST_NEXT=other.mkv`: a film in
+        // Documents opened on the TV after the jump, as the next episode is.
+        let pause = Double(ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAYER_CAST_PAUSE"] ?? "") ?? 6
+        let nextSteps: [(String, Double, () -> Void)] = ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAYER_CAST_NEXT"].map { next in
+            [("NEXT film", 14, {
+                engine.stop(keepsTV: true)
+                engine.open(source.deletingLastPathComponent().appendingPathComponent(next), startAt: 0)
+            })]
+        } ?? []
         let steps: [(String, Double, () -> Void)] = [
             ("CAST to \(device.name)", 4, { engine.cast(to: device) }),
         ] + trackSteps + [
             ("PAUSE", 25, { engine.pause() }),
-            ("PLAY", 6, { engine.play() }),
+            ("PLAY", pause, { engine.play() }),
             ("SEEK 40", 8, { engine.seek(to: 40) }),
+        ] + nextSteps + [
             ("BACK to the phone", 14, { engine.cast(to: nil) }),
             ("STOP", 5, { engine.stop() }),
         ]
@@ -160,7 +170,7 @@ enum AirPlayVideoDebug {
     }
 
     private static func runCast(of source: URL, to endpoint: NWEndpoint, at start: Double) async {
-        let cast = ChromecastPlayback(source: source, endpoint: endpoint, title: "Plaid debug cast", artwork: nil, surroundSound: true)
+        let cast = ChromecastPlayback(source: source, endpoint: endpoint, title: "Plaid debug cast", artwork: nil)
         self.cast = cast
         cast.onChange = { [weak cast] in
             guard let cast else { return }

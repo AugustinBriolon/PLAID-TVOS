@@ -57,6 +57,8 @@ final class VLCPlayerEngine: NSObject {
     @ObservationIgnored private let player: VLCMediaPlayer
     @ObservationIgnored private var lastTimeSample: Double?
     @ObservationIgnored private var didNotifyPlaying = false
+    /// Every track was announced and the default ones chosen (`onTracksKnown`).
+    @ObservationIgnored private var tracksAreKnown = false
     @ObservationIgnored private var resumeRequested = true
     /// The tracks the viewer had before libVLC opened this film again, chosen back once it plays.
     @ObservationIgnored private var keptTracks: KeptTracks?
@@ -229,6 +231,8 @@ final class VLCPlayerEngine: NSObject {
     #if os(iOS)
     /// The device itself: two TVs of the same model share a name.
     @ObservationIgnored private(set) var castRenderer: VLCRendererItem?
+    /// libVLC itself casts: not the whole-film stream, nor the film still opening here before it goes to the TV.
+    private var castsWithLibVLC = false
     /// On from a cast's first phase to the player's stop, so that a locked phone keeps serving the film.
     @ObservationIgnored private let castKeepAlive = CastKeepAlive()
     #endif
@@ -236,7 +240,7 @@ final class VLCPlayerEngine: NSObject {
     /// A cast that cannot show subtitles: libVLC's own (the whole-film stream carries them).
     var castLacksSubtitles: Bool {
         #if os(iOS)
-        isCasting && !(remote is ChromecastPlayback)
+        castsWithLibVLC
         #else
         false
         #endif
@@ -321,22 +325,29 @@ final class VLCPlayerEngine: NSObject {
             player.setRendererItem(nil)
             return open(url, startAt: resume, options: currentOptions)
         }
+        send(url, to: renderer, at: resume)
+    }
+
+    /// The film to that device: the whole-film stream for a TV, libVLC's own cast for a speaker or a film that cannot
+    /// go that way.
+    private func send(_ url: URL, to renderer: VLCRendererItem, at resume: Double) {
         let video = renderer.flags & Int32(VLCRendererPlay.playsVideo.rawValue) != 0
-        beginDiagnostic(device: "Cast « \(renderer.name) »")
+        if diagnosedDevice == nil { beginDiagnostic(device: "Cast « \(renderer.name) »") }
         CastDiagnostics.shared.note("cast to « \(renderer.name) » (\(renderer.type), video \(video)) at \(Int(resume)) s: \(url)")
         if video, duration > 0, beginCastStream(of: url, at: resume) { return }
         guard video, duration == 0 else { return castWithLibVLC(url, at: resume) }
-        // Picked while the film still opens: its length comes from libVLC within a few seconds, and without it the
-        // TV gets a live stream it cannot seek in (the simulator's 3rd generation, 2026-12-08).
+        // Picked while the film still opens, or a next episode: its length comes from libVLC within a few seconds, and
+        // without it the TV gets a live stream it cannot seek in (the simulator's 3rd generation, 2026-12-08).
         player.setRendererItem(nil)
-        open(url, startAt: resume, options: currentOptions)
+        openInLibVLC(url, startAt: resume, options: currentOptions)
         Task { [weak self] in
             for _ in 0..<Self.lengthWaitSteps {
                 try? await Task.sleep(for: .milliseconds(250))
-                guard let self, self.castRenderer === renderer, self.remote == nil else { return }
-                if self.duration > 0 { break }
+                guard let self, self.castRenderer === renderer, self.remote == nil, self.currentURL == url else { return }
+                // The viewer's usual tracks too: chosen after the stream left, they would make it start again.
+                if self.duration > 0, self.tracksAreKnown || self.didNotifyPlaying { break }
             }
-            guard let self, self.castRenderer === renderer, self.remote == nil else { return }
+            guard let self, self.castRenderer === renderer, self.remote == nil, self.currentURL == url else { return }
             let at = self.currentTime > 0 ? self.currentTime : resume
             self.player.stop()
             if self.duration > 0, self.beginCastStream(of: url, at: at) { return }
@@ -349,8 +360,7 @@ final class VLCPlayerEngine: NSObject {
     private static let lengthWaitSteps = 32
 
     /// False when the TV's address is unknown: the cast then goes through libVLC.
-    /// - Parameter surround: nil sends the sound the device is known to decode (5.1 or stereo AAC).
-    private func beginCastStream(of url: URL, at seconds: Double, surround: Bool? = nil) -> Bool {
+    private func beginCastStream(of url: URL, at seconds: Double) -> Bool {
         #if DEBUG
         // `PLAID_DEBUG_CAST_LIBVLC=1`: libVLC's own cast, as on a TV that refuses the whole-film stream.
         if ProcessInfo.processInfo.environment["PLAID_DEBUG_CAST_LIBVLC"] != nil { return false }
@@ -361,10 +371,7 @@ final class VLCPlayerEngine: NSObject {
         }
         let wasPaused = phase == .paused
         player.setRendererItem(nil)
-        let surround = surround ?? CastDeviceMemory.shared.profile(id: service.id, model: service.model).surroundSound
-        CastDiagnostics.shared.note("Cast stream sound: \(surround ? "5.1" : "stereo") AAC")
-        let playback = ChromecastPlayback(source: url, endpoint: service.endpoint, title: mediaTitle, artwork: mediaArtworkURL,
-                                          surroundSound: surround)
+        let playback = ChromecastPlayback(source: url, endpoint: service.endpoint, title: mediaTitle, artwork: mediaArtworkURL)
         playback.subtitle = airPlaySubtitle
         playback.onChange = { [weak self] in self?.remoteChanged() }
         remote = playback
@@ -375,10 +382,11 @@ final class VLCPlayerEngine: NSObject {
     }
 
     private func castWithLibVLC(_ url: URL, at seconds: Double) {
+        defer { castsWithLibVLC = true }
         player.setRendererItem(castRenderer)
         attachCastLogger()
         // Same headers as the phone: a source that needs them refuses the cast without.
-        open(url, startAt: seconds, options: currentOptions)
+        openInLibVLC(url, startAt: seconds, options: currentOptions)
     }
 
     /// A sound change during libVLC's cast. Switching the track under the running stream broke it: the TV failed on the
@@ -401,25 +409,17 @@ final class VLCPlayerEngine: NSObject {
         let resume = currentTime
         learnReceiver(of: cast)
         if case .refusedByTV = cast.failure { learnCastOutcome(played: false) }
-        // Stopped on an error as soon as it started: a device that decodes stereo AAC only, sent 5.1. Once more in
-        // stereo, at the same second, in the same report; the device keeps stereo from now on.
-        if cast.stoppedRightAfterStart, cast.surroundSound {
-            CastDiagnostics.shared.note("\(reason): once more with stereo sound")
-            learnCastDevice { $0.surroundSound = false }
-            cast.stop(closingReceiver: false)
-            remote = nil
-            lastRemoteState = nil
-            if beginCastStream(of: url, at: resume, surround: false) { return }
-        }
-        // Stereo stopped the same way: the sound was not the cause; the report must say so, not hide it.
-        if cast.stoppedRightAfterStart, !cast.surroundSound {
-            CastDiagnostics.shared.note("\(reason) with stereo sound too: not the sound (timestamps or picture)")
-        }
         guard !cast.hasPlayed || cast.stoppedRightAfterStart else {
+            // Paused on the TV, it comes back paused: a TV closes a film left paused for long, and the phone must not
+            // start playing by itself then.
+            let (staysPaused, length) = (phase == .paused, duration)
             endRemoteVideo(reason)
             castRenderer = nil
             castName = nil
-            return open(url, startAt: resume, options: currentOptions)
+            openInLibVLC(url, startAt: resume, options: currentOptions, paused: staysPaused)
+            // libVLC only tells both once it plays.
+            if staysPaused { (duration, phase) = (length, .paused) }
+            return
         }
         // libVLC would convert any other picture with an encoder the phone lacks: the TV would play the sound alone.
         if let video = videoFormat, !CastCompatibility.libVLCCastKeepsPicture(videoCodec: video.codec) {
@@ -593,7 +593,7 @@ final class VLCPlayerEngine: NSObject {
     }
 
     /// The AirPlay screen the sound goes to, as « Lire sur » and the source list know it: by its route's id.
-    static func airPlayDeviceID(_ uid: String) -> String { "airplay:\(uid)" }
+    static func airPlayDeviceID(_ uid: String) -> String { CastDeviceMemory.airPlayPrefix + uid }
 
     /// What the AirPlay screen turned out to play. Only failures the picture explains count: a conversion that
     /// failed says nothing about the TV.
@@ -719,21 +719,36 @@ final class VLCPlayerEngine: NSObject {
     /// `options`: per-media libVLC options the source needs, such as the headers its server asks for.
     func open(_ url: URL, startAt seconds: Double?, options: [String] = []) {
         #if os(iOS)
-        if let cast = remote as? ChromecastPlayback {
-            // The next film has no length yet for a whole-film stream: libVLC casts it. The receiver app stays, for
-            // libVLC to take over.
-            CastDiagnostics.shared.note("another film opened: libVLC casts it")
-            cast.stop(closingReceiver: false)
-            remote = nil
-            lastRemoteState = nil
-            player.setRendererItem(castRenderer)
-            attachCastLogger()
-        } else {
-            // Another film, or this one again: libVLC opens it first, then it goes back to the AirPlay screen.
-            endRemoteVideo("another film opened")
+        if let castRenderer {
+            // The next episode goes to the same TV, the same way: libVLC's cast would show it as live.
+            leaveCastStream()
+            (currentURL, currentOptions, duration) = (url, options, 0)
+            return send(url, to: castRenderer, at: seconds ?? 0)
         }
+        // Another film, or this one again: libVLC opens it first, then it goes back to the AirPlay screen.
+        endRemoteVideo("another film opened")
         #endif
+        openInLibVLC(url, startAt: seconds, options: options)
+    }
+
+    #if os(iOS)
+    /// Ends the film on the Chromecast but keeps its receiver app open: the next one starts at once instead of after
+    /// the 7 to 13 s a TV takes to open it.
+    private func leaveCastStream() {
+        guard let cast = remote as? ChromecastPlayback else { return }
+        CastDiagnostics.shared.note("another film opened")
+        cast.stop(closingReceiver: false)
+        remote = nil
+        lastRemoteState = nil
+    }
+    #endif
+
+    private func openInLibVLC(_ url: URL, startAt seconds: Double?, options: [String], paused: Bool = false) {
         didNotifyPlaying = false
+        tracksAreKnown = false
+        #if os(iOS)
+        castsWithLibVLC = false
+        #endif
         keptTracks = nil
         #if os(iOS)
         readHDRTransfer(of: url)
@@ -753,6 +768,7 @@ final class VLCPlayerEngine: NSObject {
         #endif
         probe.opened(at: Date())
         if let seconds, seconds > 0 { media.addOption(":start-time=\(Int(seconds))") }
+        if paused { media.addOption(":start-paused") }
         currentTime = seconds ?? 0
         duration = 0
         playedSeconds = 0
@@ -768,11 +784,13 @@ final class VLCPlayerEngine: NSObject {
         player.play()
     }
 
-    func stop() {
+    /// - Parameter keepsTV: another episode follows on the same Chromecast, whose receiver app then stays open.
+    func stop(keepsTV: Bool = false) {
         player.stop()
         #if os(iOS)
+        if keepsTV { leaveCastStream() }
         endRemoteVideo("player closed")
-        if isCasting { endCastSession("player closed") }
+        if isCasting { endCastSession(keepsTV ? "next episode" : "player closed") }
         #endif
         phase = .idle
     }
@@ -866,7 +884,7 @@ final class VLCPlayerEngine: NSObject {
         #if os(iOS)
         // The conversion carries one sound track: another one means converting again from here.
         if let remote { return remote.start(at: currentTime, audioTrack: remoteAudioTrack) }
-        if isCasting, let url = currentURL { return castAgainWithLibVLC(url, audioTrack: id) }
+        if castsWithLibVLC, let url = currentURL { return castAgainWithLibVLC(url, audioTrack: id) }
         #endif
         player.currentAudioTrackIndex = id
         if resyncsAfterTrackChange { resyncAtCurrentPosition() }
@@ -900,7 +918,7 @@ final class VLCPlayerEngine: NSObject {
         }
         // libVLC's own cast carries no subtitle track: choosing one only made it load the film again and fail on the
         // track (`errors with codec subt`, a tester's report).
-        if isCasting, id >= 0 { return }
+        if castsWithLibVLC, id >= 0 { return }
         #endif
         player.currentVideoSubTitleIndex = id
         selectedSubtitleID = id
@@ -1053,6 +1071,7 @@ final class VLCPlayerEngine: NSObject {
                 guard !Task.isCancelled else { return }
                 readChapters()
                 onTracksKnown?()
+                tracksAreKnown = true
             }
         case .stopped:
             break

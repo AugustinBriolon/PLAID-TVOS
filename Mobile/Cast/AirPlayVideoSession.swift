@@ -15,6 +15,7 @@ final class AirPlayVideoSession {
     private let store: AirPlayVideoStore
     private let server: LocalMediaServer
     private var converter: AirPlayVideoConverter?
+    private var firstSegmentConverter: AirPlayVideoConverter?
     private var onFirstSegment: (@Sendable () -> Void)?
 
     struct ConversionTimedOut: Error {}
@@ -29,8 +30,9 @@ final class AirPlayVideoSession {
     /// - Parameter onUserAgent: each new user agent asking the stream: the TV's player says what it is.
     /// - Parameter subtitles: one subtitle track announced with the film; only a planned film carries it, since its
     ///   lines are on the film's clock.
+    /// - Parameter servesFirstSegment: also makes the film's first segment, for a player that reads it wherever it starts.
     static func start(source: URL, at seconds: Double, audioTrack: Int32? = nil, audioChannels: Int = 6, plan: HLSPlan? = nil,
-                      subtitles: AirPlaySubtitles? = nil,
+                      subtitles: AirPlaySubtitles? = nil, servesFirstSegment: Bool = false,
                       onUserAgent: (@Sendable (String) -> Void)? = nil) async throws -> AirPlayVideoSession {
         let store = try AirPlayVideoStore(plan: plan)
         let root = "/\(UUID().uuidString)/"
@@ -58,6 +60,7 @@ final class AirPlayVideoSession {
         session.onFirstSegment = { isReady.yield() }
         do {
             try session.convert(from: seconds)
+            if servesFirstSegment, let plan, plan.index(at: seconds) > 0 { try session.convertFirstSegment() }
             try await withThrowingTaskGroup(of: Void.self) { group in
                 group.addTask { for await _ in ready { return } }
                 group.addTask {
@@ -89,6 +92,7 @@ final class AirPlayVideoSession {
     func stop() {
         store.cancel()
         converter?.stop()
+        firstSegmentConverter?.stop()
         server.stop()
         // The reading threads end once libVLC has closed their pipes; the files can go a little later.
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5) { [store] in store.remove() }
@@ -100,6 +104,15 @@ final class AirPlayVideoSession {
         self.converter = converter
         try converter.start(.init(source: source, audioTrack: audioTrack, startTime: seconds, audioChannels: audioChannels)) { [weak self] in
             Task { @MainActor in self?.onFirstSegment?() }
+        }
+    }
+
+    private func convertFirstSegment() throws {
+        store.expectFirstSegment()
+        let converter = AirPlayVideoConverter(store: store, run: AirPlayVideoStore.firstSegmentRun)
+        firstSegmentConverter = converter
+        try converter.start(.init(source: source, audioTrack: audioTrack, firstSegment: 0, audioChannels: audioChannels)) { [weak converter] in
+            Task { @MainActor in converter?.stop() }
         }
     }
 

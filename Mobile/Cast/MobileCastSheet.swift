@@ -1,14 +1,15 @@
 import MobileVLCKit
 import SwiftUI
 
-/// « Lire sur » (ADR 0060): this iPhone, the account's Apple TVs running Plaid, Chromecast TVs, and Cast speakers that
+/// « Lire sur » (ADR 0060): this iPhone, the account's Apple TVs on this Wi-Fi, Chromecast TVs, and Cast speakers that
 /// only take the sound. Devices only: AirPlay keeps its own system button in the player.
 struct MobileCastSheet: View {
     let controller: PlayerController
     @Environment(AuthService.self) private var auth
     @Environment(\.dismiss) private var dismiss
     @State private var chromecasts = ChromecastFinder.shared
-    @State private var plaidScreens: [CastTarget] = []
+    @State private var appleTVs = AppleTVFinder.shared
+    @State private var accountScreens: [CastTarget] = []
     @State private var sending: CastTarget.ID?
     /// One short line under the screen it concerns: « Ouvrez Plaid », « N'a pas répondu »…
     @State private var notes: [CastTarget.ID: String] = [:]
@@ -67,7 +68,8 @@ struct MobileCastSheet: View {
             }
             .task {
                 chromecasts.start()
-                plaidScreens = await auth.castTargets()
+                appleTVs.start()
+                accountScreens = await auth.castTargets()
             }
             .task {
                 // Discovery never says it is done: a few seconds is when the devices on the Wi-Fi have answered.
@@ -88,6 +90,7 @@ struct MobileCastSheet: View {
         .presentationDragIndicator(.visible)
     }
 
+    private var plaidScreens: [CastTarget] { CastTarget.inReach(accountScreens, nearbyModels: appleTVs.models) }
     /// Cast devices that show the picture; the others (a hi-fi receiver) only play the sound.
     private var televisions: [VLCRendererItem] { chromecasts.devices.filter(Self.showsPicture) }
     private var speakers: [VLCRendererItem] { chromecasts.devices.filter { !Self.showsPicture($0) } }

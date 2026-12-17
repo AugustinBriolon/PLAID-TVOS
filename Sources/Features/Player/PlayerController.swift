@@ -240,7 +240,7 @@ final class PlayerController {
         saveProgress(force: true)
         // At once: the credits playing on while the next sources load read as a tap that did nothing.
         isAdvancing = true
-        engine.stop()
+        engine.stop(keepsTV: true)
         Task { await playback.playNextEpisode() }
     }
 

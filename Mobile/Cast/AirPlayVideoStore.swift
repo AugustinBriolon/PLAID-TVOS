@@ -31,12 +31,16 @@ final class AirPlayVideoStore: @unchecked Sendable {
     private var nextToConvert: Int?
     private var newestRequested = 0
     private var startPosition: Double?
+    /// The first segment is being made on its own (`serveFirstSegment`): a request for it waits.
+    private var isMakingFirstSegment = false
 
     private static let directoryPrefix = "airplay-"
     /// How long a request waits for a segment (a restart on a slow link takes a while) before the TV gets a 404.
     private static let segmentWait: TimeInterval = 25
     /// A segment this close after the one being made is worth waiting for; further away, converting again is faster.
     private static let nearAhead = 3
+    /// The conversion that makes the first segment alone, beside the running one (those count from 1).
+    static let firstSegmentRun = -1
 
     /// One film is sent at a time: whatever an earlier session left (the app was killed while sending) goes first.
     init(plan: HLSPlan?) throws {
@@ -61,6 +65,7 @@ final class AirPlayVideoStore: @unchecked Sendable {
 
     /// False when `run` was replaced by a newer conversion, or the session is over: its segment is dropped.
     func add(_ segment: HLSSegmenter.Segment, run: Int) -> Bool {
+        guard run != Self.firstSegmentRun else { return addFirstSegment(segment) }
         guard state.withLock({ run == self.run && !isCancelled }) else { return false }
         guard (try? segment.data.write(to: file(HLSPlaylist.segmentName(segment.index)))) != nil else { return false }
         state.withLock {
@@ -72,8 +77,23 @@ final class AirPlayVideoStore: @unchecked Sendable {
         return true
     }
 
+    /// False: one segment is all that conversion is for.
+    private func addFirstSegment(_ segment: HLSSegmenter.Segment) -> Bool {
+        guard segment.index == 0, (try? segment.data.write(to: file(HLSPlaylist.segmentName(0)), options: .atomic)) != nil else { return false }
+        state.withLock {
+            isMakingFirstSegment = false
+            ready.insert(0)
+            state.broadcast()
+        }
+        return false
+    }
+
     func finish(run: Int) {
         state.withLock {
+            if run == Self.firstSegmentRun {
+                isMakingFirstSegment = false
+                state.broadcast()
+            }
             guard run == self.run else { return }
             window.finish()
             nextToConvert = nil
@@ -84,6 +104,7 @@ final class AirPlayVideoStore: @unchecked Sendable {
     /// Blocks a conversion while enough is ready ahead of the TV. False once it was replaced or the session is over.
     func waitForRoomAhead(run: Int) -> Bool {
         state.withLock {
+            if run == Self.firstSegmentRun { return !isCancelled }
             while run == self.run, !isCancelled, !hasRoomAhead { state.wait() }
             return run == self.run && !isCancelled
         }
@@ -103,6 +124,13 @@ final class AirPlayVideoStore: @unchecked Sendable {
             return beginRun(at: segment)
         }
         onRestart?(segment, restart)
+    }
+
+    /// The first segment is coming from a conversion of its own: a Chromecast reads it before any other, wherever the
+    /// film starts, to learn the stream's clock. Converting there on demand threw away what was ready at the start
+    /// position (1 to 4 s lost, measured in testers' reports).
+    func expectFirstSegment() {
+        state.withLock { isMakingFirstSegment = true }
     }
 
     func cancel() {
@@ -149,8 +177,9 @@ final class AirPlayVideoStore: @unchecked Sendable {
     /// Makes sure segment `index` of the plan is on disk, restarting the conversion there if it is not coming.
     private func plannedSegment(_ index: Int) -> Bool {
         let restart: Int? = state.withLock {
+            if index == 0, isMakingFirstSegment || ready.contains(0) { return nil }
             newestRequested = index
-            removeSegments(ready.filter { $0 < index - limits.behind || $0 > index + limits.ahead + Self.nearAhead })
+            removeSegments(ready.filter { $0 != 0 && ($0 < index - limits.behind || $0 > index + limits.ahead + Self.nearAhead) })
             state.broadcast()
             if ready.contains(index) { return nil }
             if let nextToConvert, index >= nextToConvert, index <= nextToConvert + Self.nearAhead { return nil }
@@ -161,7 +190,9 @@ final class AirPlayVideoStore: @unchecked Sendable {
             CastDiagnostics.shared.note("stream: segment \(index) is not coming, conversion \(restart) starts there")
             onRestart?(index, restart)
         }
-        let came = wait(until: { ready.contains(index) })
+        // A first segment whose own conversion failed: a 404 at once, and the TV's next try converts it as any other.
+        let came = wait(until: { ready.contains(index) || (index == 0 && nextToConvert != 0 && !isMakingFirstSegment) })
+            && state.withLock { ready.contains(index) }
         if !came { Self.debugLog("segment \(index) never came: 404") }
         return came
     }

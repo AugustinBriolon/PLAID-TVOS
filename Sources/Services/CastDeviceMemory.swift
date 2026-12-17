@@ -15,25 +15,14 @@ public final class CastDeviceMemory: @unchecked Sendable {
         public init(id: String, name: String, model: String?, profile: CastDeviceProfile) {
             (self.id, self.name, self.model, self.profile) = (id, name, model, profile)
         }
-
-        private enum CodingKeys: String, CodingKey { case id, name, model, profile }
-        private enum ProfileKeys: String, CodingKey { case surroundSound }
-
-        /// A device kept before `surroundSound` existed gets its model's sound: a TV that played 5.1 keeps 5.1,
-        /// a « Chromecast » gets stereo.
-        public init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            id = try container.decode(String.self, forKey: .id)
-            name = try container.decode(String.self, forKey: .name)
-            model = try container.decodeIfPresent(String.self, forKey: .model)
-            profile = try container.decode(CastDeviceProfile.self, forKey: .profile)
-            if !(try container.nestedContainer(keyedBy: ProfileKeys.self, forKey: .profile).contains(.surroundSound)) {
-                profile.surroundSound = CastDeviceProfile.forModel(model).surroundSound
-            }
-        }
     }
 
-    private static let key = "castDevices"
+    /// What an AirPlay screen's id starts with; the others are Chromecasts.
+    public static let airPlayPrefix = "airplay:"
+
+    private static let key = "castDevices.stereo"
+    /// Where devices were kept while Chromecasts got 5.1 sound, which made them refuse films they can show.
+    private static let surroundKey = "castDevices"
     private let defaults: UserDefaults
     private let lock = NSLock()
 
@@ -58,7 +47,7 @@ public final class CastDeviceMemory: @unchecked Sendable {
         }
     }
 
-    /// Changes what is known of a device (its user agent, the sound it refused); the device moves to the front.
+    /// Changes what is known of a device (its user agent); the device moves to the front.
     public func update(id: String, name: String, model: String?, fallback: CastDeviceProfile? = nil,
                        _ change: (inout CastDeviceProfile) -> Void) {
         lock.withLock {
@@ -75,6 +64,13 @@ public final class CastDeviceMemory: @unchecked Sendable {
     private static let limit = 12
 
     private var stored: [Device] {
-        defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([Device].self, from: $0) } ?? []
+        read(Self.key) ?? (read(Self.surroundKey) ?? []).map { device in
+            guard !device.id.hasPrefix(Self.airPlayPrefix) else { return device }
+            return Device(id: device.id, name: device.name, model: device.model, profile: .forModel(device.model))
+        }
+    }
+
+    private func read(_ key: String) -> [Device]? {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([Device].self, from: $0) }
     }
 }

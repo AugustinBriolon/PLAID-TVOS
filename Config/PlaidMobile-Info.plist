@@ -25,6 +25,7 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_googlecast._tcp</string>
+		<string>_airplay._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Plaid lit le QR code affiché sur votre Apple TV pour la connecter à votre compte.</string>
