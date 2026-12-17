@@ -80,6 +80,10 @@ public enum HLSSubtitles {
 
     public static func segmentName(_ index: Int) -> String { "subtitles\(index).vtt" }
 
+    /// Fewer lines than this is not a film's subtitles: a track whose index lists one line (a muxer that indexes the
+    /// picture only), or a one-line file, showed nothing on the TV (2026-12-17).
+    public static let fewestLines = 3
+
     /// The index in a segment file's name; nil for any other name.
     public static func segmentIndex(_ name: String) -> Int? {
         guard name.hasPrefix("subtitles"), name.hasSuffix(".vtt") else { return nil }

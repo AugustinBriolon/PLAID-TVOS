@@ -89,7 +89,7 @@ struct MobilePlayerView: View {
                                  chooseAudio: controller.chooseAudio, chooseSubtitle: controller.chooseSubtitle,
                                  subtitleDelay: controller.engine.subtitleDelay,
                                  moveSubtitleDelay: controller.moveSubtitleDelay,
-                                 subtitlesNotice: controller.engine.castLacksSubtitles ? CastCompatibility.subtitlesNotCastNotice : nil)
+                                 subtitlesNotice: controller.engine.castLacksSubtitles ? CastCompatibility.subtitlesNotCastNotice : controller.engine.castSubtitlesNotice)
             }
         }
         .sheet(item: $airPlayQuestion) { question in

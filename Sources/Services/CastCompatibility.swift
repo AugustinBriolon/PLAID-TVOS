@@ -50,6 +50,9 @@ public enum CastCompatibility {
     /// What the track panel says in place of the subtitle list during libVLC's cast, the one a TV gets when it
     /// refuses the whole-film stream: it carries no subtitle track.
     public static let subtitlesNotCastNotice = "Cette TV ne reçoit pas les sous-titres : elle lit le film en mode compatible."
+
+    /// When the chosen subtitles cannot be read for the TV: the film goes on as it was.
+    public static let subtitlesUnreadableNotice = "Ces sous-titres ne peuvent pas aller sur la TV. Choisissez-en d'autres."
 }
 
 // MARK: - What a TV can show, before the film is sent (ADR 0060)

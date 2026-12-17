@@ -33,6 +33,8 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     private var hasLookedForPlan = false
     /// The subtitles the TV shows, as chosen in the player; a change takes effect at the next `start`.
     var subtitle: AirPlaySubtitleChoice?
+    /// Set when the chosen subtitles cannot be read for the TV; the player's track panel says so.
+    private(set) var subtitleNotice: String?
     /// The subtitle track made for `subtitle`, kept across the restarts a sound change asks for.
     private var subtitles: (choice: AirPlaySubtitleChoice, track: AirPlaySubtitles?)?
     /// This stream announces a subtitle track, which the TV shows only once told (`EDIT_TRACKS_INFO`).
@@ -47,6 +49,10 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     /// Where to load the stream once both it and the receiver are ready.
     private var pendingLoad: Double?
     private var loadedAt: Date?
+    /// The LOAD's request: an error answering it means the TV refuses the stream; one answering a PLAY or a PAUSE does not.
+    private var loadRequestID = 0
+    /// When the viewer last played or paused: a status the TV sent before it still says the old state.
+    private var commandAt = Date.distantPast
     /// The TV played since this stream's LOAD. A film loaded paused reports 0 s until it plays: the phone showed 0:00.
     private var playedSinceLoad = false
     private var heldPosition = 0.0
@@ -64,6 +70,8 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     private static let rightAfterStart: TimeInterval = 5
     /// How long after its LOAD the TV gets to list the stream's subtitle track.
     private static let subtitleTrackDelay: TimeInterval = 15
+    /// How long after a tap the TV's statuses may still say the state before it.
+    private static let commandSettling: TimeInterval = 2
     /// - Parameter endpoint: the TV's Cast service on the Wi-Fi.
     init(source: URL, endpoint: NWEndpoint, title: String?, artwork: URL?) {
         self.source = source
@@ -126,19 +134,37 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         if let subtitles, subtitles.choice == subtitle { return subtitles.track }
         let track = await AirPlaySubtitles.make(subtitle, source: source, index: index)
         subtitles = (subtitle, track)
+        subtitleNotice = track == nil ? CastCompatibility.subtitlesUnreadableNotice : nil
         return track
+    }
+
+    /// Another subtitle choice. The stream goes again from here only when it changes what the TV shows: subtitles it
+    /// cannot read leave the film as it is, and the panel says so (each choice used to reload the film on the TV).
+    func change(subtitle choice: AirPlaySubtitleChoice?, at seconds: Double, audioTrack: Int32?) {
+        subtitle = choice
+        subtitleNotice = nil
+        guard choice != nil, hasLookedForPlan else { return start(at: seconds, audioTrack: audioTrack) }
+        Task {
+            let track = await subtitleTrack()
+            guard subtitle == choice else { return }
+            guard track == nil else { return start(at: seconds, audioTrack: audioTrack) }
+            CastDiagnostics.shared.note("Cast HLS: subtitles chosen that cannot go to the TV: the stream is not reloaded")
+            onChange?()
+        }
     }
 
     /// The state follows the tap at once: the TV says BUFFERING first, and the phone's button went back to « play »
     /// for an instant.
     func play() {
         wantsToPlay = true
+        commandAt = Date()
         sendMedia(["type": "PLAY"])
         if state == .paused { set(.playing) }
     }
 
     func pause() {
         wantsToPlay = false
+        commandAt = Date()
         sendMedia(["type": "PAUSE"])
         if state == .playing { set(.paused) }
     }
@@ -270,7 +296,13 @@ final class ChromecastPlayback: RemoteVideoPlayback {
             if status.idleReason == "ERROR" { note("error status: \(message.payload.prefix(400))") }
             mediaChanged(to: status)
         case (CastMessage.media, "LOAD_FAILED"), (CastMessage.media, "INVALID_REQUEST"), (CastMessage.media, "ERROR"):
-            // Real receivers also answer these to a LOAD they cannot take: waiting for the 30 s deadline hid why.
+            // Real receivers also answer these to a LOAD they cannot take: waiting for the 30 s deadline hid why. An
+            // answer to a PAUSE or a PLAY is not the stream failing: an APP_ERROR to a pause ended a working cast
+            // (2026-12-17). Request 0 is the TV's own player.
+            let request = payload["requestId"] as? Int ?? 0
+            guard type == "LOAD_FAILED" || !hasPlayed || request == 0 || request == loadRequestID else {
+                return note("ignored: \(message.payload.prefix(160))")
+            }
             fail(.refusedByTV(String(message.payload.prefix(160))))
         case (CastMessage.media, "LOAD_CANCELLED"):
             fail(.receiver("\(type) \(String(message.payload.prefix(160)))"))
@@ -300,6 +332,7 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         playedSinceLoad = false
         loadedAt = Date()
         requestID += 1
+        loadRequestID = requestID
         note("LOAD \(session.playlist) at \(Int(seconds)) s")
         let payload = CastPayload.load(playlist: session.playlist, title: title, artwork: artwork, at: seconds,
                                        autoplay: wantsToPlay, requestID: requestID)
@@ -322,6 +355,11 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         case "PLAYING", "PAUSED":
             hasPlayed = true
             if new.playerState == "PLAYING" { playedSinceLoad = true }
+            // Sent before the viewer's last tap: the button flipped back and forth, and the viewer tapped again.
+            if Date().timeIntervalSince(commandAt) < Self.commandSettling, (new.playerState == "PLAYING") != wantsToPlay {
+                onChange?()
+                return
+            }
             if new.playerState == "PLAYING", playingSince == nil { playingSince = Date() }
             set(new.playerState == "PLAYING" ? .playing : .paused)
         case "IDLE" where new.idleReason == "FINISHED":

@@ -228,6 +228,8 @@ final class VLCPlayerEngine: NSObject {
     private(set) var castName: String?
     /// Why the film came back from a TV, for the viewer; nil when nothing needs saying.
     private(set) var castNotice: String?
+    /// What the track panel says of the subtitles during a cast, when they do not reach the TV.
+    private(set) var castSubtitlesNotice: String?
     #if os(iOS)
     /// The device itself: two TVs of the same model share a name.
     @ObservationIgnored private(set) var castRenderer: VLCRendererItem?
@@ -667,11 +669,14 @@ final class VLCPlayerEngine: NSObject {
         self.remote = nil
         isOnAirPlayVideo = false
         lastRemoteState = nil
+        castSubtitlesNotice = nil
         endCastSession(reason)
     }
 
     private func remoteChanged() {
-        guard let remote else { return }
+        guard let remote else { return castSubtitlesNotice = nil }
+        let notice = castsWithLibVLC ? CastCompatibility.subtitlesNotCastNotice : (remote as? ChromecastPlayback)?.subtitleNotice
+        if notice != castSubtitlesNotice { castSubtitlesNotice = notice }
         if remote.state != lastRemoteState {
             lastRemoteState = remote.state
             let line = "\(remote is ChromecastPlayback ? "Cast stream" : "AirPlay video") \(remote.state) film time \(Int(remote.filmTime)) \(remote.summary)"
@@ -913,8 +918,7 @@ final class VLCPlayerEngine: NSObject {
         // A Chromecast's whole-film stream carries it the same way.
         if let chromecast = remote as? ChromecastPlayback {
             selectedSubtitleID = id
-            chromecast.subtitle = airPlaySubtitle
-            return chromecast.start(at: currentTime, audioTrack: remoteAudioTrack)
+            return chromecast.change(subtitle: airPlaySubtitle, at: currentTime, audioTrack: remoteAudioTrack)
         }
         // libVLC's own cast carries no subtitle track: choosing one only made it load the film again and fail on the
         // track (`errors with codec subt`, a tester's report).

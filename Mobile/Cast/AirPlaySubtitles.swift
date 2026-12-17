@@ -35,25 +35,27 @@ final class AirPlaySubtitles: @unchecked Sendable {
     static func make(_ choice: AirPlaySubtitleChoice, source: URL, index: FilmIndex) async -> AirPlaySubtitles? {
         if let track = index.head.subtitleTracks.first(where: { $0.index == Int(choice.track) }), track.isReadableText {
             let cues = Matroska.subtitleCues(cues: index.cues, head: index.head, track: track.number)
-            if !cues.isEmpty {
+            if cues.count >= HLSSubtitles.fewestLines {
                 CastDiagnostics.shared.note("subtitles: track \(choice.track) (\(track.codec)), \(cues.count) lines indexed")
                 return AirPlaySubtitles(name: track.name ?? track.language ?? "Sous-titres", language: track.language,
                                         origin: .film(source, track: track, head: index.head, cues: cues), duration: index.duration)
             }
-            CastDiagnostics.shared.note("subtitles: track \(choice.track) (\(track.codec)) has no indexed line")
+            CastDiagnostics.shared.note("subtitles: track \(choice.track) (\(track.codec)) indexes \(cues.count) lines: not sent")
         }
         guard let file = choice.file else {
             let codec = index.head.subtitleTracks.first { $0.index == Int(choice.track) }?.codec ?? "not in the film"
             CastDiagnostics.shared.note("subtitles: track \(choice.track) (\(codec)) cannot go to the TV")
             return nil
         }
-        guard let (data, _) = try? await URLSession.shared.data(from: file) else {
+        guard let (data, response) = try? await URLSession.shared.data(from: file) else {
             CastDiagnostics.shared.note("subtitles: the extension's file could not be fetched")
             return nil
         }
         let lines = WebVTT.lines(ofFile: String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) ?? String(decoding: data, as: UTF8.self))
-        CastDiagnostics.shared.note("subtitles: extension file, \(lines.count) lines")
-        return lines.isEmpty ? nil : AirPlaySubtitles(name: "Sous-titres", language: nil, origin: .lines(lines), duration: index.duration)
+        // What the file held, to tell a placeholder from a file this cannot read: its size, type and first line.
+        CastDiagnostics.shared.note("subtitles: extension file, \(lines.count) lines, \(data.count) bytes, "
+            + "\((response as? HTTPURLResponse)?.mimeType ?? "?"), first: \(lines.first.map { String($0.text.prefix(60)) } ?? "-")")
+        return lines.count < HLSSubtitles.fewestLines ? nil : AirPlaySubtitles(name: "Sous-titres", language: nil, origin: .lines(lines), duration: index.duration)
     }
 
     private init(name: String, language: String?, origin: Origin, duration: Double) {
