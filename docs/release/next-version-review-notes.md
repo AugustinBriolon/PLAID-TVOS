@@ -69,6 +69,13 @@ lines go from the phone to the TV on the local network, as the film already does
 > When a film is sent to a Chromecast (« Lire sur… »), the subtitles chosen in the player now show on the TV. On a TV
 > that plays the film in compatible mode, the « Audio et sous-titres » panel says that this TV does not receive them.
 
+## « Lire sur… » lists the Apple TVs on this Wi-Fi (iPhone/iPad)
+
+Why: 5.1.1, the app now also looks for `_airplay._tcp` on the local network, under the permission and purpose string
+it already has (ADR 0060, amendment of 2026-12-17). What it finds stays on the device.
+
+> « Lire sur… » now lists only the Apple TVs of the account that are on the same Wi-Fi as the iPhone.
+
 ## Picture in Picture (iPhone/iPad)
 
 Why: 2.3.1, a new visible feature described for the reviewer; 2.5.4, it uses the `audio` background mode already

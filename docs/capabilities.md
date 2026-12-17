@@ -69,7 +69,7 @@ Apple TV 1.4 (server rows: at the next Worker deploy); the published versions st
 | « Lire sur… » to an Apple TV whose app is closed | The request waits 2 min | Ours (ADR 0060) | « Ouvrez Plaid sur … » | Replayed earlier | Accept |
 | « Lire sur… » picked up, then the TV fails to play | The phone has already closed its player | Ours | Error on the TV only | Code | Open |
 | Chromecast not found, or local network refused | Discovery never ends | Third party / permission | After 8 s: what to check (same Wi-Fi, local network access) | Seen on the simulator | Done |
-| Chromecast playback | The phone converts: it must stay awake, in Plaid, on the same Wi-Fi | Technical (ADR 0060) | Stated in the sheet and on the support page | Device | Done |
+| Chromecast playback | The phone converts, on the same Wi-Fi; the sound is always stereo | Technical (ADR 0060) | Stated in the sheet and on the support page | Device | Done |
 | Download of a link that answers an error page | Refused: failed download with its reason | Ours (bug fixed) | « La source a refusé le téléchargement (code …) » | Test (rule) | Done |
 | Downloads | Only for allowlisted extensions (today: the demo one) | Ours (ADR 0037) | Button hidden otherwise | Code | Accept; the copy promises more (below) |
 | Sync push with profiles over the plan's limit | Left out; the answer says how many | Ours | Settings: « N profil(s) restent sur cet appareil… » | Test | Done for profiles; rows with a bad id are still dropped silently |

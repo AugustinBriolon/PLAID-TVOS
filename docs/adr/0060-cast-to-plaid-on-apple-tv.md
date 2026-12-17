@@ -320,6 +320,34 @@ Accepted.
     hears the new track. The simulator no longer crashes when a STOP comes while it reads the film's status.
   - Debug switches: `PLAID_DEBUG_PLAYER_CAST_TRACKS` (`=audio` for the sound only), `PLAID_DEBUG_CAST_LIBVLC`,
     `PLAID_DEBUG_TRACK_SHEET_CAST`.
+- A Chromecast always gets stereo AAC (amended 2026-12-17, the owner's casts to a Philips 49PUS8503/12, reports 52 to
+  55: live timeline, a pause that ended the cast, nearly every source « ne lit pas »). One cause for the three: the
+  whole-film stream had failed on that TV every time (`detailedErrorCode 100` or `LOAD_FAILED`), libVLC's live cast
+  took over, and the phone blamed HEVC for the refusal.
+  - Measured on that TV (receiver CrKey 1.56, Chrome 92), same silent film, one change at a time: stereo AAC plays;
+    5.1 AAC, AC-3 and E-AC-3 in fMP4 fail. With stereo, H.264 and HEVC Main 10 play, up to 4K.
+  - `surroundSound` and the retry in stereo are gone: no Cast device was ever seen playing the 5.1 stream. The cost
+    is surround sound on a device that might take it.
+  - What phones learned while sending 5.1 is wrong: Chromecasts start again from their model (`castDevices.stereo`;
+    the old list is copied, not deleted). AirPlay screens keep theirs. TPM171E is known to play 4K HEVC.
+  - Start: the TV takes 7 to 13 s to open its media receiver, 0.1 s when it is open. The phone now connects at the
+    tap, while the film is prepared, and the next episode keeps the receiver open and goes as a whole film too.
+  - That receiver reads segment 0 before any other, wherever the film starts (EXT-X-START and dates change nothing).
+    Converting there on demand threw away what was ready at the start position: it now has a conversion of its own.
+  - MP4 films have a plan too (`MP4Index`, from the `moov` box): they ended on « no keyframe index ».
+  - Picture times, for AirPlay video as well. From Matroska, libVLC shows each HEVC keyframe 0.2 s early: the display
+    order is now read from the pictures (`HEVCPictureOrder`), as for H.264. An MP4 film's own times are kept. Served
+    picture against source, ten films (x264, x265, VideoToolbox; open and closed groups; MKV and MP4): within 1 ms
+    mid-film, one frame at the very start; it was 0.13 to 0.5 s off in HEVC. Sound: at most 0.07 s late.
+  - A TV that goes away during a pause gives the film back paused, at the same second.
+  - « Lire sur » lists an account's Apple TVs only when one of that model is on this Wi-Fi (its `_airplay._tcp`
+    announcement), as many as were found, the latest used first. An Apple TV with AirPlay turned off is not listed.
+  - Checked on the real Philips with the app's own player (in the simulator, through a relay on the Mac): start at
+    10 min, 90 s pause, jump, next film, MP4 HEVC with 5.1 sound, subtitles turned on by the receiver. Tap to picture:
+    11 to 19 s with the receiver closed, 3 s with it open. The simulator's `android-tv` profile took 5.1 and passed
+    what the TV refused: it now refuses it.
+  - Not checked: a real iPhone, a Chromecast dongle, lips against sound by eye on the TV, a pause of many minutes (the
+    receiver closes by itself at some point), and a source whose server asks for headers (its index is read without).
 
 ## Consequences
 
