@@ -360,6 +360,20 @@ Accepted.
     button flickered back for an instant on resume (the receiver says BUFFERING first). Both fixed; checked on the TV.
   - An extension's subtitle file gave one line: its blank lines held spaces, or there were none. Lines are now read
     row by row, and a file that is not UTF-8 is read as Windows-1252, not ASCII.
+- Second round on the real iPhone (reports 60 and 61): no crash on the phone (no crash log that day); the cast was
+  lost, and chosen subtitles showed nothing.
+  - The TV answered a pause with `APP_ERROR`, the stream still playing, and the phone took it for a refused stream:
+    the film came back to the phone. Only an error answering the LOAD, or the TV's own player (request 0), or one
+    before the film played, ends the cast now; others are noted.
+  - Statuses the TV sent before a tap flipped the play button back and forth, and the viewer tapped a dozen times in
+    two seconds. For 2 s after a tap, a status that contradicts it no longer changes the button.
+  - A subtitle track whose index lists one line (a muxer that indexes the picture only) and a one-line extension file
+    reached the TV empty, and each choice reloaded the film. Fewer than 3 lines is not sent; the film is not reloaded,
+    and the track panel says « Ces sous-titres ne peuvent pas aller sur la TV ». The report now gives the extension
+    file's size, type and first line. Lines in a file's blocks were not the cause: a real OpenSubtitles file reads
+    1 445 lines. Not fixed: an embedded track the index does not list cannot go to the TV.
+  - Checked on the Philips: a two-line track chosen during a cast leaves the film playing, with no new LOAD. Checked
+    with a simulated receiver: an `APP_ERROR` answering a pause keeps the cast. Not seen on screen: the panel notice.
 
 ## Consequences
 
