@@ -147,7 +147,7 @@ public struct FragmentedMP4Reader {
     }
 
     /// The payload of the picture's decoder configuration box.
-    private static func configuration(_ type: String, in moov: Data) -> Data? {
+    static func configuration(_ type: String, in moov: Data) -> Data? {
         guard let start = moov.range(of: Data(type.utf8)), let size = moov.uint32(at: start.lowerBound - moov.startIndex - 4) else { return nil }
         return Data(moov[start.upperBound..<min(start.lowerBound + Int(size) - 4, moov.endIndex)])
     }

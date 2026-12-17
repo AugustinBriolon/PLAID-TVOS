@@ -51,7 +51,7 @@ final class AirPlaySubtitles: @unchecked Sendable {
             CastDiagnostics.shared.note("subtitles: the extension's file could not be fetched")
             return nil
         }
-        let lines = WebVTT.lines(ofFile: String(data: data, encoding: .utf8) ?? String(decoding: data, as: Unicode.ASCII.self))
+        let lines = WebVTT.lines(ofFile: String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) ?? String(decoding: data, as: UTF8.self))
         CastDiagnostics.shared.note("subtitles: extension file, \(lines.count) lines")
         return lines.isEmpty ? nil : AirPlaySubtitles(name: "Sous-titres", language: nil, origin: .lines(lines), duration: index.duration)
     }
@@ -62,10 +62,10 @@ final class AirPlaySubtitles: @unchecked Sendable {
 
     /// What to send for one of the subtitle track's file names; nil for any other name. Called on a server thread,
     /// which waits while a minute of lines is read.
-    func answer(for name: String, videoPlaylist: String) -> AirPlayVideoStore.Answer? {
+    func answer(for name: String, videoPlaylist: String, codecs: String?) -> AirPlayVideoStore.Answer? {
         switch name {
         case HLSSubtitles.masterName:
-            let master = HLSSubtitles.master(videoPlaylist: videoPlaylist, name: self.name, language: language)
+            let master = HLSSubtitles.master(videoPlaylist: videoPlaylist, name: self.name, language: language, codecs: codecs)
             return .text(Data(master.utf8), contentType: "application/vnd.apple.mpegurl")
         case HLSSubtitles.playlistName:
             return .text(Data(HLSSubtitles.playlist(duration: duration).utf8), contentType: "application/vnd.apple.mpegurl")

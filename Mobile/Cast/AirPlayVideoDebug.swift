@@ -149,7 +149,11 @@ enum AirPlayVideoDebug {
                 engine.open(source.deletingLastPathComponent().appendingPathComponent(next), startAt: 0)
             })]
         } ?? []
-        let steps: [(String, Double, () -> Void)] = [
+        // `PLAID_DEBUG_PLAYER_CAST_PAUSED=1`: the film is paused on the phone when it goes to the TV.
+        let pausedFirst: [(String, Double, () -> Void)] = ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAYER_CAST_PAUSED"] == nil ? [] : [
+            ("PAUSE before casting", 4, { engine.pause() }),
+        ]
+        let steps: [(String, Double, () -> Void)] = pausedFirst + [
             ("CAST to \(device.name)", 4, { engine.cast(to: device) }),
         ] + trackSteps + [
             ("PAUSE", 25, { engine.pause() }),

@@ -42,15 +42,23 @@ public enum WebVTT {
 
     /// The lines of an SRT or WebVTT file, as extensions serve them.
     public static func lines(ofFile text: String) -> [SubtitleLine] {
+        // Row by row, not block by block: files whose blank lines hold spaces, or that have none between lines, read
+        // as one block, and an extension's file gave a single line (2026-12-17).
+        let rows = text.replacing("\r\n", with: "\n").replacing("\r", with: "\n").split(separator: "\n", omittingEmptySubsequences: false)
+        let timings = rows.map { $0.firstMatch(of: /((?:\d+:)?\d+:\d+[.,]\d+)\s*-->\s*((?:\d+:)?\d+:\d+[.,]\d+)/) }
         var lines: [SubtitleLine] = []
-        let blocks = text.replacing("\r\n", with: "\n").replacing("\r", with: "\n").split(separator: /\n{2,}/)
-        for block in blocks {
-            let rows = block.split(separator: "\n", omittingEmptySubsequences: false)
-            guard let timing = rows.firstIndex(where: { $0.contains("-->") }),
-                  let match = rows[timing].firstMatch(of: /((?:\d+:)?\d+:\d+[.,]\d+)\s*-->\s*((?:\d+:)?\d+:\d+[.,]\d+)/),
-                  let start = seconds(match.output.1), let end = seconds(match.output.2) else { continue }
-            let body = rows[(timing + 1)...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !body.isEmpty { lines.append(SubtitleLine(start: start, end: end, text: body)) }
+        for (index, timing) in timings.enumerated() {
+            guard let timing, let start = seconds(timing.output.1), let end = seconds(timing.output.2) else { continue }
+            var body: [Substring] = []
+            var next = index + 1
+            while next < rows.count, timings[next] == nil, !rows[next].allSatisfy(\.isWhitespace) {
+                body.append(rows[next])
+                next += 1
+            }
+            // The next line's number, with no blank line before it.
+            if next < rows.count, timings[next] != nil, let last = body.last, Int(last.trimmingCharacters(in: .whitespaces)) != nil { body.removeLast() }
+            let text = body.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { lines.append(SubtitleLine(start: start, end: end, text: text)) }
         }
         return lines
     }
@@ -83,7 +91,8 @@ public enum HLSSubtitles {
     }
 
     /// - Parameter language: as the file or the extension gives it (`fre`, `en`); left out when unknown.
-    public static func master(videoPlaylist: String, name: String, language: String?) -> String {
+    /// - Parameter codecs: the film's (`MP4Codecs`); a Chromecast refuses an HEVC film whose master playlist omits them.
+    public static func master(videoPlaylist: String, name: String, language: String?, codecs: String? = nil) -> String {
         let label = name.replacing("\"", with: "'")
         let language = language.map { ",LANGUAGE=\"\($0.replacing("\"", with: ""))\"" } ?? ""
         return [
@@ -91,7 +100,7 @@ public enum HLSSubtitles {
             "#EXT-X-VERSION:7",
             "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subtitles\",NAME=\"\(label)\"\(language),DEFAULT=YES,AUTOSELECT=YES,FORCED=NO,URI=\"\(playlistName)\"",
             // The real bit rate is the film's, unknown before it is converted: one stream, so nothing is chosen on it.
-            "#EXT-X-STREAM-INF:BANDWIDTH=8000000,SUBTITLES=\"subtitles\"",
+            "#EXT-X-STREAM-INF:BANDWIDTH=8000000\(codecs.map { ",CODECS=\"\($0)\"" } ?? ""),SUBTITLES=\"subtitles\"",
             videoPlaylist,
             "",
         ].joined(separator: "\n")

@@ -38,7 +38,7 @@ final class AirPlayVideoSession {
         let root = "/\(UUID().uuidString)/"
         let subtitles = plan == nil ? nil : subtitles
         let server = try LocalMediaServer(root: root) { [store] name in
-            subtitles?.answer(for: name, videoPlaylist: AirPlayVideoStore.playlistName) ?? store.answer(for: name)
+            subtitles?.answer(for: name, videoPlaylist: AirPlayVideoStore.playlistName, codecs: store.codecs) ?? store.answer(for: name)
         }
         server.onUserAgent = onUserAgent
         let port = try await server.start()

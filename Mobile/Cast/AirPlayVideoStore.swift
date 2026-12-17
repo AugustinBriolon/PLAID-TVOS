@@ -31,6 +31,9 @@ final class AirPlayVideoStore: @unchecked Sendable {
     private var nextToConvert: Int?
     private var newestRequested = 0
     private var startPosition: Double?
+    /// The stream's codecs, read from its header (`MP4Codecs`): a master playlist names them.
+    var codecs: String? { state.withLock { headerCodecs } }
+    private var headerCodecs: String?
     /// The first segment is being made on its own (`serveFirstSegment`): a request for it waits.
     private var isMakingFirstSegment = false
 
@@ -57,7 +60,9 @@ final class AirPlayVideoStore: @unchecked Sendable {
 
     func writeHeader(_ header: Data) throws {
         try header.write(to: file(HLSPlaylist.headerName))
+        let codecs = MP4Codecs.names(header: header)
         state.withLock {
+            headerCodecs = codecs
             hasHeader = true
             state.broadcast()
         }
@@ -77,7 +82,7 @@ final class AirPlayVideoStore: @unchecked Sendable {
         return true
     }
 
-    /// False: one segment is all that conversion is for.
+    /// True once: the conversion then gets its first-segment call, which stops it.
     private func addFirstSegment(_ segment: HLSSegmenter.Segment) -> Bool {
         guard segment.index == 0, (try? segment.data.write(to: file(HLSPlaylist.segmentName(0)), options: .atomic)) != nil else { return false }
         state.withLock {
@@ -85,7 +90,7 @@ final class AirPlayVideoStore: @unchecked Sendable {
             ready.insert(0)
             state.broadcast()
         }
-        return false
+        return true
     }
 
     func finish(run: Int) {
@@ -104,7 +109,9 @@ final class AirPlayVideoStore: @unchecked Sendable {
     /// Blocks a conversion while enough is ready ahead of the TV. False once it was replaced or the session is over.
     func waitForRoomAhead(run: Int) -> Bool {
         state.withLock {
-            if run == Self.firstSegmentRun { return !isCancelled }
+            // One segment is all that conversion is for: it went on converting the whole film into nothing, downloading it
+            // and filling the phone's memory (memory warnings in a cast report, 2026-12-17).
+            if run == Self.firstSegmentRun { return !isCancelled && !ready.contains(0) }
             while run == self.run, !isCancelled, !hasRoomAhead { state.wait() }
             return run == self.run && !isCancelled
         }

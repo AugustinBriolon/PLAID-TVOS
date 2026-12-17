@@ -77,6 +77,13 @@ struct AirPlaySubtitlesTests {
         #expect(WebVTT.lines(ofFile: "pas un sous-titre").isEmpty)
     }
 
+    @Test func aFileWithBlankLinesThatHoldSpacesOrNoneAtAllGivesEveryLine() {
+        let spaces = "1\n00:00:01,000 --> 00:00:02,000\nUn\n \n2\n00:00:03,000 --> 00:00:04,000\nDeux\n\t\n3\n00:00:05,000 --> 00:00:06,000\nTrois"
+        #expect(WebVTT.lines(ofFile: spaces).map(\.text) == ["Un", "Deux", "Trois"])
+        let packed = "1\n00:00:01,000 --> 00:00:02,000\nUn\nsuite\n2\n00:00:03,000 --> 00:00:04,000\nDeux"
+        #expect(WebVTT.lines(ofFile: packed).map(\.text) == ["Un\nsuite", "Deux"])
+    }
+
     @Test func theSubtitlePlaylistsCoverTheFilmInMinutes() {
         let playlist = HLSSubtitles.playlist(duration: 150)
         #expect(playlist.contains("#EXTINF:60.000,\nsubtitles0.vtt\n#EXTINF:60.000,\nsubtitles1.vtt\n#EXTINF:30.000,\nsubtitles2.vtt\n#EXT-X-ENDLIST"))
@@ -86,6 +93,8 @@ struct AirPlaySubtitlesTests {
         let master = HLSSubtitles.master(videoPlaylist: "index.m3u8", name: "Français \"forcé\"", language: "fre")
         #expect(master.contains("TYPE=SUBTITLES,GROUP-ID=\"subtitles\",NAME=\"Français 'forcé'\",LANGUAGE=\"fre\",DEFAULT=YES,AUTOSELECT=YES,FORCED=NO,URI=\"subtitles.m3u8\""))
         #expect(master.hasSuffix("SUBTITLES=\"subtitles\"\nindex.m3u8\n"))
+        let named = HLSSubtitles.master(videoPlaylist: "index.m3u8", name: "fr", language: nil, codecs: "hvc1.2.4.L120.90,mp4a.40.2")
+        #expect(named.contains("#EXT-X-STREAM-INF:BANDWIDTH=8000000,CODECS=\"hvc1.2.4.L120.90,mp4a.40.2\",SUBTITLES=\"subtitles\"\n"))
         let lines = [SubtitleLine(start: 58, end: 62, text: "à cheval"), SubtitleLine(start: 70, end: 72, text: "après")]
         #expect(HLSSubtitles.lines(lines, inSegment: 0).map(\.text) == ["à cheval"])
         #expect(HLSSubtitles.lines(lines, inSegment: 1).map(\.text) == ["à cheval", "après"], "a line on screen across two minutes is in both")

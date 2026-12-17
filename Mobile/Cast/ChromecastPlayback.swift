@@ -47,6 +47,8 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     /// Where to load the stream once both it and the receiver are ready.
     private var pendingLoad: Double?
     private var loadedAt: Date?
+    /// The TV played since this stream's LOAD. A film loaded paused reports 0 s until it plays: the phone showed 0:00.
+    private var playedSinceLoad = false
     private var heldPosition = 0.0
     private var wantsToPlay = true
     private var attempt = 0
@@ -71,7 +73,7 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     }
 
     var filmTime: Double {
-        guard let status, pendingLoad == nil else { return heldPosition }
+        guard let status, pendingLoad == nil, playedSinceLoad else { return heldPosition }
         return status.currentTime + (status.playerState == "PLAYING" ? Date().timeIntervalSince(statusAt) : 0)
     }
 
@@ -127,19 +129,24 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         return track
     }
 
+    /// The state follows the tap at once: the TV says BUFFERING first, and the phone's button went back to « play »
+    /// for an instant.
     func play() {
         wantsToPlay = true
         sendMedia(["type": "PLAY"])
+        if state == .paused { set(.playing) }
     }
 
     func pause() {
         wantsToPlay = false
         sendMedia(["type": "PAUSE"])
+        if state == .playing { set(.paused) }
     }
 
     func seek(to seconds: Double, audioTrack: Int32?) {
         // The playlist holds the whole film: the TV asks the phone for the part it jumps to.
         status?.currentTime = seconds
+        heldPosition = seconds
         statusAt = Date()
         sendMedia(["type": "SEEK", "currentTime": seconds])
     }
@@ -290,6 +297,7 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         guard let transport, let session, let seconds = pendingLoad else { return }
         pendingLoad = nil
         status = nil
+        playedSinceLoad = false
         loadedAt = Date()
         requestID += 1
         note("LOAD \(session.playlist) at \(Int(seconds)) s")
@@ -313,6 +321,7 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         switch new.playerState {
         case "PLAYING", "PAUSED":
             hasPlayed = true
+            if new.playerState == "PLAYING" { playedSinceLoad = true }
             if new.playerState == "PLAYING", playingSince == nil { playingSince = Date() }
             set(new.playerState == "PLAYING" ? .playing : .paused)
         case "IDLE" where new.idleReason == "FINISHED":
