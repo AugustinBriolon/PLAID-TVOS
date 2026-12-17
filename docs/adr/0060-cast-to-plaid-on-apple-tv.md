@@ -374,6 +374,27 @@ Accepted.
     1 445 lines. Not fixed: an embedded track the index does not list cannot go to the TV.
   - Checked on the Philips: a two-line track chosen during a cast leaves the film playing, with no new LOAD. Checked
     with a simulated receiver: an `APP_ERROR` answering a pause keeps the cast. Not seen on screen: the panel notice.
+- Subtitles from any track of a Matroska film (amended 2026-12-17, owner: make subtitles work whatever it costs). The
+  TV was never the limit: a Chromecast shows WebVTT, and the household's files are where subtitles were lost.
+  `stream-formats.tsv` (39 files): 17 carry only Blu-ray picture subtitles (PGS), 15 pictures and text, 7 text
+  only. Plaid sent text tracks whose every line the file's index lists, uncompressed; nothing else.
+  - Every other text track, and every PGS track, is now read from the film's bytes as the conversion downloads them:
+    the conversion's libVLC reads the film through a server on the phone (`SourceRelay`) that fetches each range
+    from the source and shows the bytes to a streaming Matroska reader (`MatroskaBlockReader`) on the way. Nothing
+    more is downloaded. Lines are known for the parts the conversion has passed; their WebVTT files last 10 s and a
+    request waits up to 20 s for its part.
+  - Compressed tracks (zlib, as mkvmerge writes them, and header stripping) are expanded (`MatroskaCompression`).
+    Encrypted tracks are not read.
+  - PGS pictures are decoded (`PGSPicture`: palette, objects, run lengths, dark letters on white) and read by Vision
+    on the phone (`VNRecognizeTextRequest`, accurate, the track's language first). Nothing leaves the phone.
+  - Checked: a real Blu-ray sample (ffmpeg's FATE `pgs_sub.sup`) decodes to the exact picture and Vision reads its
+    Japanese line; a French PGS track made with known lines (accents, apostrophes, punctuation) reads back exactly,
+    60 of 60 lines in the app, at the times the file gives (`ffprobe` agrees). A text track left out of the index
+    (the owner's 4K film, report 61) is served line for line. The reader finds 60 of 60 lines whatever the chunks,
+    and from the middle of a file. On the simulator, reading a picture takes about 0.45 s.
+  - Not checked: the real TV (switched off when the build was ready), a zlib track written by mkvmerge (the unit
+    test uses bytes from Python's zlib), VobSub (not read), and an MP4 film's own subtitle tracks (not read).
+  - Cost: Vision runs on the phone for each picture line, a line every few seconds.
 
 ## Consequences
 

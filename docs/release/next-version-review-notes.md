@@ -76,6 +76,16 @@ it already has (ADR 0060, amendment of 2026-12-17). What it finds stays on the d
 
 > « Lire sur… » now lists only the Apple TVs of the account that are on the same Wi-Fi as the iPhone.
 
+## Subtitles of any track on a Chromecast (iPhone/iPad)
+
+Why: 2.3.1, a visible change described for the reviewer (ADR 0060). Nothing new leaves the device: Blu-ray subtitle
+pictures are read as text on the iPhone with Apple's Vision framework, and the lines go to the TV on the local
+network as before.
+
+> When a film is sent to a Chromecast, the subtitles chosen in the player now reach the TV whatever their kind:
+> subtitle pictures from Blu-ray releases are read as text on the iPhone, with Apple's text recognition, before they
+> go to the TV.
+
 ## Picture in Picture (iPhone/iPad)
 
 Why: 2.3.1, a new visible feature described for the reviewer; 2.5.4, it uses the `audio` background mode already
