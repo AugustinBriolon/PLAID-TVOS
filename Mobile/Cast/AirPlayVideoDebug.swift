@@ -77,7 +77,16 @@ enum AirPlayVideoDebug {
                 self.session = session
                 log("ready in \(String(format: "%.1f", Date().timeIntervalSince(started))) s: \(session.playlist)")
                 // `PLAID_DEBUG_AIRPLAY_VIDEO_SERVE_ONLY=1`: no player here, the Mac alone asks for segments to measure them.
-                guard ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_SERVE_ONLY"] == nil else { return }
+                guard ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_VIDEO_SERVE_ONLY"] == nil else {
+                    // The notes the cast report would carry (subtitles read, relay), as they come.
+                    var printed = 0
+                    Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
+                        let notes = CastDiagnostics.shared.text.split(separator: "\n").filter { $0.contains("###") }
+                        for note in notes.dropFirst(printed) { log("NOTE \(note)") }
+                        printed = notes.count
+                    }
+                    return
+                }
                 let player = AVPlayer(url: session.playlist)
                 // As `AirPlayVideoPlayback` does: the stream's subtitle track is turned on, not left to caption settings.
                 if subtitles != nil, let item = player.currentItem,

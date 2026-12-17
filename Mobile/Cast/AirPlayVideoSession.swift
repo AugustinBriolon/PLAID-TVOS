@@ -15,6 +15,9 @@ final class AirPlayVideoSession {
     private let store: AirPlayVideoStore
     private let server: LocalMediaServer
     private var converter: AirPlayVideoConverter?
+    /// What the conversions read the film through when subtitles are read as it converts.
+    private var relay: SourceRelay?
+    private var tap: FilmSubtitleTap?
     private var firstSegmentConverter: AirPlayVideoConverter?
     private var onFirstSegment: (@Sendable () -> Void)?
 
@@ -54,8 +57,20 @@ final class AirPlayVideoSession {
             throw NoWiFiAddress()
         }
         let address = "http://\(host):\(port)\(root)\(subtitles == nil ? AirPlayVideoStore.playlistName : HLSSubtitles.masterName)"
-        let session = AirPlayVideoSession(playlist: URL(string: address)!, source: source, audioTrack: audioTrack,
+        var converted = source
+        var relay: SourceRelay?
+        if let tap = subtitles?.tap {
+            do {
+                let started = try SourceRelay(source: source, tap: tap)
+                try await started.start()
+                if let url = started.url { (converted, relay) = (url, started) }
+            } catch {
+                CastDiagnostics.shared.note("subtitles: the relay did not start (\(error)): none read")
+            }
+        }
+        let session = AirPlayVideoSession(playlist: URL(string: address)!, source: converted, audioTrack: audioTrack,
                                           audioChannels: audioChannels, store: store, server: server)
+        (session.relay, session.tap) = (relay, relay == nil ? nil : subtitles?.tap)
         let (ready, isReady) = AsyncStream.makeStream(of: Void.self)
         session.onFirstSegment = { isReady.yield() }
         do {
@@ -94,6 +109,9 @@ final class AirPlayVideoSession {
         converter?.stop()
         firstSegmentConverter?.stop()
         server.stop()
+        if let tap { CastDiagnostics.shared.note("subtitles read as the film converted: \(tap.summary)") }
+        // After libVLC's own stop, which waits for its reads to end.
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) { [relay] in relay?.stop() }
         // The reading threads end once libVLC has closed their pipes; the files can go a little later.
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5) { [store] in store.remove() }
     }

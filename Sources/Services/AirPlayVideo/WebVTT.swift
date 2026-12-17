@@ -90,8 +90,8 @@ public enum HLSSubtitles {
         return Int(name.dropFirst(9).dropLast(4))
     }
 
-    public static func segmentCount(duration: Double) -> Int {
-        max(Int((duration / segmentDuration).rounded(.up)), 1)
+    public static func segmentCount(duration: Double, segment: Double = segmentDuration) -> Int {
+        max(Int((duration / segment).rounded(.up)), 1)
     }
 
     /// - Parameter language: as the file or the extension gives it (`fre`, `en`); left out when unknown.
@@ -110,11 +110,13 @@ public enum HLSSubtitles {
         ].joined(separator: "\n")
     }
 
-    public static func playlist(duration: Double) -> String {
-        let count = segmentCount(duration: duration)
-        var lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:\(Int(segmentDuration))", "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-MEDIA-SEQUENCE:0"]
+    /// - Parameter segment: seconds of film per file; shorter for lines read as the film converts, which a request
+    ///   waits for.
+    public static func playlist(duration: Double, segment: Double = segmentDuration) -> String {
+        let count = segmentCount(duration: duration, segment: segment)
+        var lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:\(Int(segment.rounded(.up)))", "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-MEDIA-SEQUENCE:0"]
         for index in 0..<count {
-            let length = index + 1 < count ? segmentDuration : max(duration - Double(index) * segmentDuration, 0.001)
+            let length = index + 1 < count ? segment : max(duration - Double(index) * segment, 0.001)
             lines.append("#EXTINF:\(String(format: "%.3f", length)),")
             lines.append(segmentName(index))
         }
@@ -123,8 +125,8 @@ public enum HLSSubtitles {
     }
 
     /// The lines a segment's file holds: every one on screen during its minute, so one that spans two is in both.
-    public static func lines(_ lines: [SubtitleLine], inSegment index: Int) -> [SubtitleLine] {
-        let start = Double(index) * segmentDuration
-        return lines.filter { $0.start < start + segmentDuration && $0.end > start }
+    public static func lines(_ lines: [SubtitleLine], inSegment index: Int, segment: Double = segmentDuration) -> [SubtitleLine] {
+        let start = Double(index) * segment
+        return lines.filter { $0.start < start + segment && $0.end > start }
     }
 }

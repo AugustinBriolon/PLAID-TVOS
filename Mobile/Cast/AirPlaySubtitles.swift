@@ -17,7 +17,18 @@ final class AirPlaySubtitles: @unchecked Sendable {
     private enum Origin {
         case film(URL, track: MatroskaSubtitleTrack, head: MatroskaHead, cues: [MatroskaSubtitleCue])
         case lines([SubtitleLine])
+        /// Read from the film's bytes as the conversion downloads them (`SourceRelay`).
+        case tap(FilmSubtitleTap)
     }
+
+    /// The tap the conversion's downloads must go through, for lines read as the film converts.
+    var tap: FilmSubtitleTap? {
+        if case .tap(let tap) = origin { return tap }
+        return nil
+    }
+
+    /// Seconds of film per WebVTT file: ten for lines read as the film converts, since a request waits for them.
+    private var segment: Double { tap == nil ? HLSSubtitles.segmentDuration : 10 }
 
     private let origin: Origin
     private let duration: Double
@@ -33,14 +44,19 @@ final class AirPlaySubtitles: @unchecked Sendable {
 
     /// Nil when the choice is neither a text track the film indexes nor a readable extension file.
     static func make(_ choice: AirPlaySubtitleChoice, source: URL, index: FilmIndex) async -> AirPlaySubtitles? {
-        if let track = index.head.subtitleTracks.first(where: { $0.index == Int(choice.track) }), track.isReadableText {
+        if let track = index.head.subtitleTracks.first(where: { $0.index == Int(choice.track) }), track.isReadableText || track.isPicture {
             let cues = Matroska.subtitleCues(cues: index.cues, head: index.head, track: track.number)
-            if cues.count >= HLSSubtitles.fewestLines {
+            // Lines the index lists, stored as they are, are read one by one wherever the film is; any other track as
+            // the film converts: lines the index leaves out, compressed ones, and pictures read as text.
+            if track.isReadableText, track.compression == nil, cues.count >= HLSSubtitles.fewestLines {
                 CastDiagnostics.shared.note("subtitles: track \(choice.track) (\(track.codec)), \(cues.count) lines indexed")
                 return AirPlaySubtitles(name: track.name ?? track.language ?? "Sous-titres", language: track.language,
                                         origin: .film(source, track: track, head: index.head, cues: cues), duration: index.duration)
             }
-            CastDiagnostics.shared.note("subtitles: track \(choice.track) (\(track.codec)) indexes \(cues.count) lines: not sent")
+            CastDiagnostics.shared.note("subtitles: track \(choice.track) (\(track.codec)\(track.compression == nil ? "" : ", compressed")) "
+                + "indexes \(cues.count) lines: read as the film converts")
+            return AirPlaySubtitles(name: track.name ?? track.language ?? "Sous-titres", language: track.language,
+                                    origin: .tap(FilmSubtitleTap(track: track, head: index.head)), duration: index.duration)
         }
         guard let file = choice.file else {
             let codec = index.head.subtitleTracks.first { $0.index == Int(choice.track) }?.codec ?? "not in the film"
@@ -70,9 +86,14 @@ final class AirPlaySubtitles: @unchecked Sendable {
             let master = HLSSubtitles.master(videoPlaylist: videoPlaylist, name: self.name, language: language, codecs: codecs)
             return .text(Data(master.utf8), contentType: "application/vnd.apple.mpegurl")
         case HLSSubtitles.playlistName:
-            return .text(Data(HLSSubtitles.playlist(duration: duration).utf8), contentType: "application/vnd.apple.mpegurl")
+            return .text(Data(HLSSubtitles.playlist(duration: duration, segment: segment).utf8), contentType: "application/vnd.apple.mpegurl")
         default:
-            guard let index = HLSSubtitles.segmentIndex(name), index >= 0, index < HLSSubtitles.segmentCount(duration: duration) else { return nil }
+            guard let index = HLSSubtitles.segmentIndex(name), index >= 0,
+                  index < HLSSubtitles.segmentCount(duration: duration, segment: segment) else { return nil }
+            if let tap {
+                let start = Double(index) * segment
+                return .text(Data(WebVTT.file(tap.lines(in: start..<(start + segment))).utf8), contentType: "text/vtt")
+            }
             return .text(file(index), contentType: "text/vtt")
         }
     }
@@ -100,6 +121,8 @@ final class AirPlaySubtitles: @unchecked Sendable {
         switch origin {
         case .lines(let lines):
             return HLSSubtitles.lines(lines, inSegment: index)
+        case .tap(let tap):
+            return tap.lines(in: start..<(start + segment))
         case .film(let source, let track, let head, let cues):
             // A line that began up to a default length before this minute may still be on screen in it.
             let wanted = cues.indices.filter { cues[$0].time < start + HLSSubtitles.segmentDuration && cues[$0].time + (cues[$0].duration ?? 30) > start }
