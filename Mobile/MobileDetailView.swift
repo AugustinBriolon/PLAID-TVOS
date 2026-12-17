@@ -29,6 +29,8 @@ struct MobileDetailView: View {
     private var resume: PlaybackProgress? {
         library.resumeEntry(forTitle: model.summary.id, aliases: model.idAliases)
     }
+    /// The episode « Lecture » plays: the one to resume, else the one after the last seen. Nil: the first.
+    private var nextUp: VideoItem? { resume?.video ?? library.nextUp(in: model.episodes) }
     private var offline: DownloadRecord? {
         downloads.record(forVideoID: resume?.video?.id ?? summary.id)
             ?? downloads.record(forVideoID: summary.id)
@@ -77,9 +79,12 @@ struct MobileDetailView: View {
         .task(id: model.state == .loaded) { library.adoptRenamedEpisodes(model.detail?.videos ?? []) }
         .task {
             await model.loadIfNeeded(resumeSeason: resume?.video?.season)
+            // Opened under the player by « Reprendre la lecture »: the player asks the extensions first.
+            await playback.waitUntilIdle()
+            guard !Task.isCancelled else { return }
             await model.checkAvailability(
                 extensions: extensions.activeURLs,
-                targetVideoID: resume?.video?.id,
+                targetVideoID: nextUp?.id,
                 device: .current,
                 audioLanguage: AppPreferences.shared.preferredAudioLanguage
             )
@@ -275,11 +280,11 @@ struct MobileDetailView: View {
                 Button("Bande-annonce", systemImage: "play.rectangle") { openURL(trailerURL) }
             }
             Button(sourcesButtonTitle, systemImage: "list.bullet") {
-                openSources(video: resume?.video, title: summary.name)
+                openSources(video: nextUp, title: summary.name)
             }
             if summary.type == .movie, extensions.offersDownloads {
                 Button("Télécharger", systemImage: "arrow.down.circle") {
-                    openSources(video: resume?.video, title: summary.name)
+                    openSources(video: nextUp, title: summary.name)
                 }
             }
         }
@@ -328,9 +333,9 @@ struct MobileDetailView: View {
     private var primaryAction: some View {
         if model.availability.offersPlayback {
             Button {
-                settled.run { Task { await playback.play(item: summary, video: resume?.video, episodes: model.detail?.videos) } }
+                settled.run { Task { await playback.play(item: summary, video: nextUp, episodes: model.detail?.videos) } }
             } label: {
-                Label(resume?.resumeButtonTitle ?? "Lecture", systemImage: "play.fill").frame(maxWidth: .infinity)
+                Label(library.playButtonTitle(resume: resume, nextUp: nextUp), systemImage: "play.fill").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .tint(Theme.Palette.textPrimary)

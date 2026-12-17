@@ -318,10 +318,7 @@ public final class LibraryStore {
     public func continueWatching(type: MediaType? = nil) -> [PlaybackProgress] {
         // Read even when the answer is kept: this is what tells the views to follow the progress.
         let progress = progressByID
-        let all = resumable ?? Dictionary(grouping: progress.values, by: \.item.id)
-            .compactMap { $0.value.max { $0.updatedAt < $1.updatedAt } }
-            .filter { !$0.isFinished }
-            .sorted { $0.updatedAt > $1.updatedAt }
+        let all = resumable ?? progress.values.resumable
         resumable = all
         return type == nil ? all : all.filter { $0.item.type == type }
     }
@@ -454,14 +451,30 @@ public final class LibraryStore {
         return continueWatching().first { allIDs.contains($0.item.id) }
     }
 
+    /// The episode a series goes on with, read from its own episodes (whatever title id they were saved under): the last
+    /// one played when unfinished, else the first one out after it not seen yet (else simply the one after it).
+    /// Nil when nothing was played, or everything out has been: the caller starts from the first episode.
+    public func nextUp(in episodes: [VideoItem]) -> VideoItem? {
+        let regular = episodes.inWatchOrder.filter { $0.season != 0 }
+        let played = regular.enumerated().compactMap { index, episode in progressByID[episode.id].map { (index, $0) } }
+        guard let (index, last) = played.max(by: { $0.1.updatedAt < $1.1.updatedAt }) else { return nil }
+        guard last.isFinished else { return regular[index] }
+        let following = regular[(index + 1)...].filter { $0.hasAired() }
+        return following.first { !isWatched($0.id) } ?? following.first
+    }
+
     // MARK: Persistence
 
+    /// Beyond the cap the oldest finished titles go first: a film left halfway outlives a binge or an import.
     private func persistProgress() {
-        let kept = progressByID.values.sorted { $0.updatedAt > $1.updatedAt }.prefix(Self.maxProgressEntries)
-        if kept.count < progressByID.count {
+        if progressByID.count > Self.maxProgressEntries {
+            let inProgress = continueWatching()
+            let resumableIDs = Set(inProgress.map(\.id))
+            let others = progressByID.values.filter { !resumableIDs.contains($0.id) }.sorted { $0.updatedAt > $1.updatedAt }
+            let kept = (inProgress + others).prefix(Self.maxProgressEntries)
             progressByID = Dictionary(uniqueKeysWithValues: kept.map { ($0.id, $0) })
         }
-        persist(Array(kept), key: StorageKey.progress(profileID))
+        persist(Array(progressByID.values), key: StorageKey.progress(profileID))
     }
 
     private func persist<T: Encodable>(_ value: T, key: String) {

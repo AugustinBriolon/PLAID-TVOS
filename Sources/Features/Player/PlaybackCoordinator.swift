@@ -40,6 +40,11 @@ final class PlaybackCoordinator {
     @ObservationIgnored private var prefetched: (videoID: String, candidates: [StreamItem], at: Date)?
     @ObservationIgnored private var prefetchTask: Task<Void, Never>?
     @ObservationIgnored private var prefetchingVideoID: String?
+    @ObservationIgnored private var episodeListTask: Task<Void, Never>?
+    /// Where the source that just started was asked to resume, until its first saved position says where it did.
+    @ObservationIgnored private var askedResume: (position: Double, at: Date)?
+    /// The resume point of a source that started from the beginning instead: kept until the viewer is past it.
+    @ObservationIgnored private var heldResume: Double?
     /// Stream links can expire (debrid links last hours): an older lookup is done again.
     private static let prefetchLifetime: TimeInterval = 600
     var isResolving: Bool { resolvingItem != nil }
@@ -98,11 +103,14 @@ final class PlaybackCoordinator {
         var allEpisodes = episodes ?? []
         if item.type == .series, episodes == nil {
             allEpisodes = (try? await service.fetchDetails(type: .series, id: item.id).videos) ?? []
+            guard token == resolveToken else { return }
+            // An entry saved under the former numbering moves first (ADR 0048), or it would start from zero.
+            library.adoptRenamedEpisodes(allEpisodes)
         }
-        let target = video ?? (item.type == .series
-            ? library.resumeEntry(forTitle: item.id)?.video ?? allEpisodes.firstEpisode
-            : nil)
-        guard token == resolveToken else { return }
+        let target = item.type == .series
+            ? (video ?? library.resumeEntry(forTitle: item.id)?.video).map { allEpisodes.current($0) }
+                ?? library.nextUp(in: allEpisodes) ?? allEpisodes.firstEpisode
+            : video
         if item.type == .series, target == nil {
             return fail("Aucun épisode disponible pour cette série.")
         }
@@ -258,11 +266,50 @@ final class PlaybackCoordinator {
     /// Saves progress; once an episode is finished the next one is queued in "Reprendre la lecture".
     func recordProgress(position: Double, duration: Double) {
         // A bare link played for a test is not a title: it must not appear in "Reprendre la lecture".
-        guard let session, session.item.id != Self.testLinkItemID else { return }
+        guard let session, session.item.id != Self.testLinkItemID, !holdsResumePoint(at: position) else { return }
         library.updateProgress(item: session.item, video: session.video, position: position, duration: duration)
-        if library.isWatched(session.videoID), let next = session.nextEpisode {
+        guard session.video != nil, library.isWatched(session.videoID) else { return }
+        if session.episodes.isEmpty {
+            queueNextFromFreshList(session.item)
+        } else if let next = library.nextUp(in: session.episodes) {
             library.queueNextEpisode(item: session.item, next: next)
         }
+    }
+
+    /// A source without byte ranges ignores the resume position and plays from 0:00: its first second replaced a place
+    /// an hour into the film. « Recommencer » comes later than that and still counts.
+    private func holdsResumePoint(at position: Double) -> Bool {
+        if let asked = askedResume {
+            askedResume = nil
+            if Date().timeIntervalSince(asked.at) < 3, position < asked.position - LibraryStore.minimumResumeSeconds {
+                heldResume = asked.position
+            }
+        }
+        guard let held = heldResume, position < held else {
+            heldResume = nil
+            return false
+        }
+        return true
+    }
+
+    /// The episode list did not load when the player opened: asked again at the end of the episode, or the series would
+    /// leave « Reprendre la lecture » with episodes left to watch.
+    private func queueNextFromFreshList(_ item: MediaItem) {
+        guard episodeListTask == nil else { return }
+        let profileID = library.profileID
+        episodeListTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.episodeListTask = nil }
+            guard let episodes = try? await self.service.fetchDetails(type: .series, id: item.id).videos,
+                  self.library.profileID == profileID, let next = self.library.nextUp(in: episodes) else { return }
+            self.library.queueNextEpisode(item: item, next: next)
+        }
+    }
+
+    /// Returns once nothing plays nor is being looked up: a title page under the player asks the extensions then, not
+    /// at the same time as the player.
+    func waitUntilIdle() async {
+        while session != nil || isResolving, !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) }
     }
 
     /// The source that really started (a fallback may have replaced the first one).
@@ -271,6 +318,8 @@ final class PlaybackCoordinator {
         reportCast(started: true)
         guard let session, session.item.id != Self.testLinkItemID else { return }
         playingBingeGroup = stream.behaviorHints?.bingeGroup
+        heldResume = nil
+        askedResume = library.resumePosition(for: session.videoID).map { ($0, Date()) }
         remember(session) { choice in
             choice.sourceKey = stream.sourceKey
             choice.bingeGroup = stream.behaviorHints?.bingeGroup

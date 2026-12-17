@@ -14,7 +14,6 @@ struct HomeView: View {
     @State private var pendingFocusToken: String?
     @State private var focusRestoreTarget: String?
     @State private var focusRestoreTask: Task<Void, Never>?
-    @State private var playOrigin: String?
     @State private var backdrop = BackdropModel()
     @Namespace private var zoomNamespace
     @State private var zoomSource = ZoomSource()
@@ -46,7 +45,6 @@ struct HomeView: View {
             .navigationDestination(for: BrandHub.self) { HubCatalogView(hub: $0) }
             .navigationDestination(for: SagaCollection.self) { SagaDetailView(saga: $0) }
         }
-        .restoresFocusAfterPlayback($focused, to: playOrigin)
         .task { await model.loadIfNeeded() }
         // What was watched, liked or disliked changed, or another profile took over: rank again.
         .task(id: library.tasteSignature) {
@@ -82,7 +80,10 @@ struct HomeView: View {
         .onChange(of: path.count) { _, count in
             guard count == 0, let nextToken = pendingFocusToken else { return }
             pendingFocusToken = nil
-            restoreFocusSoon(nextToken)
+            // Watched to the end meanwhile: its card has left « Reprendre la lecture ».
+            let isGone = nextToken.hasPrefix("resume-")
+                && !library.continueWatching(type: model.scope).contains { "resume-\($0.item.id)" == nextToken }
+            restoreFocusSoon(isGone ? "billboard" : nextToken)
         }
         .onChange(of: linkedTitle, initial: true) { _, item in
             guard let item else { return }
@@ -106,7 +107,7 @@ struct HomeView: View {
                             item: billboard,
                             playTitle: library.resumeEntry(forTitle: billboard.id) == nil ? "Lecture" : "Reprendre",
                             isInMyList: library.isInMyList(billboard.id),
-                            onPlay: { play(from: "billboard") { await playback.play(item: billboard) } },
+                            onPlay: { play(billboard, from: "billboard") },
                             onToggleMyList: { library.toggleMyList(billboard) },
                             playFocus: $focused,
                             onFocus: { markFocused("billboard", backdropItem: nil) }
@@ -127,7 +128,7 @@ struct HomeView: View {
         if !resumable.isEmpty {
             ShelfRow("Reprendre la lecture", items: resumable) { entry in
                 Button {
-                    play(from: "resume-\(entry.item.id)") { await playback.play(item: entry.item, video: entry.video) }
+                    play(entry.item, video: entry.video, from: "resume-\(entry.item.id)")
                 } label: {
                     LandscapeCard(
                         imageURL: entry.video?.thumbnailURL ?? entry.item.backgroundURL,
@@ -379,9 +380,15 @@ struct HomeView: View {
         }
     }
 
-    private func play(from origin: String, _ start: @escaping () async -> Void) {
-        playOrigin = origin
-        Task { await start() }
+    /// Plays from the home with the title's page under the player: Menu in the player lands on the title, then Menu
+    /// comes back here, on the card that was pressed (ADR 0099).
+    private func play(_ item: MediaItem, video: VideoItem? = nil, from origin: String) {
+        guard path.isEmpty, !playback.isResolving else { return }
+        pendingFocusToken = origin
+        // No poster to zoom out of: the last one focused belongs to another title.
+        zoomSource.id = ""
+        path.append(item)
+        Task { await playback.play(item: item, video: video) }
     }
 
     private func posterRow(_ title: String, items: [MediaItem]) -> some View {

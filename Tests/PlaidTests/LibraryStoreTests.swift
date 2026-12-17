@@ -203,6 +203,16 @@ struct LibraryStoreTests {
         #expect(makeStore().continueWatching().count == LibraryStore.maxProgressEntries)
     }
 
+    /// A binge or a big import fills the history with finished titles: the film left halfway stays resumable.
+    @Test func finishedTitlesNeverPushOutTheOnesInProgress() {
+        let store = makeStore()
+        store.updateProgress(item: movie("halfway"), video: nil, position: 1200, duration: 6000)
+        for index in 0..<(LibraryStore.maxProgressEntries + 5) { store.markSeen(movie("m\(index)")) }
+        #expect(store.resumePosition(for: "halfway") == 1200)
+        #expect(store.allProgress.count == LibraryStore.maxProgressEntries)
+        #expect(store.isWatched("m204"))
+    }
+
     @Test func resumeButtonTitles() {
         let entry = PlaybackProgress(item: show("tt1"), video: episode(2, 3), position: 600, duration: 2400, updatedAt: .now)
         #expect(entry.resumeButtonTitle == "Reprendre S2:É3")
@@ -210,6 +220,26 @@ struct LibraryStoreTests {
         let queued = PlaybackProgress(item: show("tt1"), video: episode(2, 4), position: 0, duration: 0, updatedAt: .now)
         #expect(queued.resumeButtonTitle == "Lecture S2:É4")
         #expect(queued.remainingLabel == nil)
+    }
+
+    @Test func thePlayButtonNamesTheEpisodeItPlays() {
+        let store = makeStore()
+        let episodes = [episode(1, 1), episode(1, 2), episode(0, 1)]
+        #expect(store.playButtonTitle(resume: nil, nextUp: store.nextUp(in: episodes)) == "Lecture")
+        store.updateProgress(item: show("tt1"), video: episodes[0], position: 2400, duration: 2400)
+        #expect(store.playButtonTitle(resume: nil, nextUp: store.nextUp(in: episodes)) == "Lecture S1:É2")
+        store.updateProgress(item: show("tt1"), video: episodes[1], position: 600, duration: 2400)
+        #expect(store.playButtonTitle(resume: nil, nextUp: store.nextUp(in: episodes)) == "Reprendre S1:É2")
+        // Everything seen: from the first episode again, never into the specials.
+        store.updateProgress(item: show("tt1"), video: episodes[1], position: 2400, duration: 2400)
+        #expect(store.nextUp(in: episodes) == nil)
+    }
+
+    @Test func anEpisodeNotOutYetIsNeverNext() {
+        let store = makeStore()
+        store.updateProgress(item: show("tt1"), video: episode(1, 1), position: 2400, duration: 2400)
+        let announced = VideoItem(id: "tt1:1:2", season: 1, number: 2, released: "2999-01-01")
+        #expect(store.nextUp(in: [episode(1, 1), announced]) == nil)
     }
 }
 

@@ -165,3 +165,76 @@ final class PlayerButtonsTests: XCTestCase {
         print("RELIABILITY-MISS|\(check)|\(text)")
     }
 }
+
+/// Leaving a title resumed from the home lands on its page, then on the card that was pressed (ADR 0099). Needs
+/// `python3 scripts/resume-test-server.py <silent 300 s .mkv>` and the network (the home's rows come from TMDB).
+/// Signs the app in for good: uninstall it and run `xcrun simctl keychain <udid> reset` before `PlayerButtonsTests`,
+/// or the refused token closes their player.
+final class ResumeReturnTests: XCTestCase {
+    private let app = XCUIApplication(bundleIdentifier: "com.h6245.plaid")
+    private let remote = XCUIRemote.shared
+
+    override func setUp() {
+        continueAfterFailure = false
+        app.launchArguments = ["-plaid.apiBaseURL", "http://localhost:8765", "-plaidDebugToken", "t",
+                               "-plaidDebugEmail", "test@example.com"]
+        app.launchEnvironment = ["PLAID_DEBUG_MEDIA_OPTIONS": ":no-audio"]
+        app.launch()
+    }
+
+    override func tearDown() { app.terminate() }
+
+    func testBackFromAResumedSeriesShowsItsPageThenTheHome() {
+        resumeThenLeave(card: "Breaking Bad", playTitle: "Reprendre S1:É2")
+    }
+
+    func testBackFromAResumedFilmShowsItsPageThenTheHome() {
+        resumeThenLeave(card: "Interstellar", playTitle: "Reprendre")
+    }
+
+    private func resumeThenLeave(card: String, playTitle: String) {
+        // A first sign-in asks who is watching.
+        if waitForFocus(timeout: 12, { $0.contains("Test") }) { remote.press(.select) }
+        XCTAssertTrue(app.staticTexts["Reprendre la lecture"].waitForExistence(timeout: 40), "no resume row")
+        for _ in 0..<6 where !focusedLabel().contains(card) {
+            // The last title played comes first: the other one is on its right.
+            let onResumeRow = focusedLabel().contains("Breaking Bad") || focusedLabel().contains("Interstellar")
+            remote.press(onResumeRow ? .right : .down)
+            usleep(700_000)
+        }
+        XCTAssertTrue(focusedLabel().contains(card), "focus on \(focusedLabel())")
+        let pressed = focusedLabel()
+        remote.press(.select)
+        XCTAssertTrue(waitForFocus(timeout: 40) { $0 == "Pause" }, "player did not open: \(focusedLabel())")
+        sleep(7) // the controls are hidden: one Menu closes the player
+        attach("player")
+        remote.press(.menu)
+        XCTAssertTrue(waitForFocus(timeout: 8) { $0 == playTitle }, "after the player: \(focusedLabel())")
+        attach("title page")
+        remote.press(.menu)
+        XCTAssertTrue(waitForFocus(timeout: 8) { $0.contains(card) && $0 != playTitle }, "after the page: \(focusedLabel())")
+        attach("home")
+        print("RELIABILITY|resume-return-\(card)|1/1|\(pressed)")
+    }
+
+    private func attach(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    private func focusedLabel() -> String {
+        let element = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        return element.exists ? element.label : "-"
+    }
+
+    private func waitForFocus(timeout: TimeInterval, _ matches: (String) -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        repeat {
+            if matches(focusedLabel()) { return true }
+            usleep(300_000)
+        } while Date() < end
+        return false
+    }
+}

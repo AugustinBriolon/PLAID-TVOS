@@ -29,12 +29,7 @@ struct TopShelfSection: Equatable {
     }
 
     static func make(progress: [PlaybackProgress], myList: [MediaItem]) -> [TopShelfSection] {
-        // Latest unfinished entry per title, newest first: the same rule as the in-app row.
-        let resumable = Dictionary(grouping: progress, by: \.item.id)
-            .compactMap { $0.value.max { $0.updatedAt < $1.updatedAt } }
-            .filter { !$0.isFinished }
-            .sorted { $0.updatedAt > $1.updatedAt }
-            .prefix(limit)
+        let resumable = progress.resumable.prefix(limit)
         let resumingIDs = Set(resumable.map(\.item.id))
 
         let resumeEntries = resumable.map { entry in

@@ -348,6 +348,12 @@ public extension Array where Element == VideoItem {
         return next < ordered.endIndex ? ordered[next] : nil
     }
 
+    /// `saved` (from the progress) as this list has it now: same id, else renumbered since (ADR 0048).
+    /// Unknown here, it is kept as it was saved.
+    func current(_ saved: VideoItem) -> VideoItem {
+        first { $0.id == saved.id } ?? first { $0.formerID == saved.id } ?? saved
+    }
+
     /// First regular episode, or the first special when the show only has specials.
     var firstEpisode: VideoItem? {
         inWatchOrder.first { $0.season != 0 } ?? inWatchOrder.first

@@ -11,6 +11,8 @@ struct StubService: MediaProviding {
     var outage: CatalogOutage?
     var searchResults: [MediaType: [MediaItem]] = [:]
     var details: [String: MediaDetail] = [:]
+    /// Title pages fail their first calls.
+    var detailsOutage: CatalogOutage?
     var streams: [String: [StreamItem]] = [:]
     var streamDelay: Duration?
     var trailerKeys: [String: String] = [:]
@@ -64,7 +66,7 @@ struct StubService: MediaProviding {
     }
 
     func fetchDetails(type: MediaType, id: String) async throws -> MediaDetail {
-        guard let detail = details[id] else { throw StubError() }
+        guard let detail = details[id], detailsOutage?.fails(id) != true else { throw StubError() }
         return detail
     }
 

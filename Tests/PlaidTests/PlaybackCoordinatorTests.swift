@@ -155,6 +155,101 @@ struct PlaybackCoordinatorTests {
         #expect(coordinator.session?.candidates.first?.url == "https://e2")
     }
 
+    /// A household that has seen everything up to S1:É1 and left « Reprendre la lecture » empty: « Lecture » goes on.
+    @Test func lectureGoesOnAfterTheLastEpisodeSeenInsteadOfTheFirst() async {
+        let coordinator = makeCoordinator(seriesService(episodes: 3))
+        library.updateProgress(item: show("tt1"), video: episode(1, 1), position: 2400, duration: 2400)
+        library.updateProgress(item: show("tt1"), video: episode(1, 2), position: 2400, duration: 2400)
+        #expect(library.resumeEntry(forTitle: "tt1") == nil)
+        await coordinator.play(item: show("tt1"))
+        #expect(coordinator.session?.video?.id == "tt1:1:3")
+    }
+
+    /// The same series saved under another title id (an entry from before ADR 0026): its episodes are the same.
+    @Test func aSeriesSavedUnderItsOtherIDStillResumes() async {
+        var service = seriesService(episodes: 2)
+        service.details["tmdb:7"] = service.details["tt1"]
+        library.updateProgress(item: show("tt1"), video: episode(1, 2), position: 600, duration: 2400)
+        let coordinator = makeCoordinator(service)
+        await coordinator.play(item: show("tmdb:7"))
+        #expect(coordinator.session?.video?.id == "tt1:1:2")
+        #expect(coordinator.session?.resumePosition == 600)
+    }
+
+    /// Watching an earlier episode again to its end must not drop the series from « Reprendre la lecture ».
+    @Test func finishingAnEpisodeAgainKeepsTheOneInProgress() async {
+        let coordinator = makeCoordinator(seriesService(episodes: 3))
+        library.updateProgress(item: show("tt1"), video: episode(1, 2), position: 2400, duration: 2400)
+        library.updateProgress(item: show("tt1"), video: episode(1, 3), position: 900, duration: 2400)
+        await coordinator.play(item: show("tt1"), video: episode(1, 1))
+        coordinator.recordProgress(position: 2400, duration: 2400)
+        let entry = library.resumeEntry(forTitle: "tt1")
+        #expect(entry?.video?.id == "tt1:1:3")
+        #expect(entry?.position == 900)
+    }
+
+    /// The episode list did not load when the player opened: the next episode is still queued at the end.
+    @Test func theNextEpisodeIsQueuedEvenWhenTheListFailedAtFirst() async {
+        var service = seriesService(episodes: 2)
+        service.detailsOutage = CatalogOutage(failures: 1)
+        let coordinator = makeCoordinator(service)
+        await coordinator.play(item: show("tt1"), video: episode(1, 1))
+        #expect(coordinator.session?.episodes.isEmpty == true)
+        coordinator.recordProgress(position: 2400, duration: 2400)
+        for _ in 0..<50 where library.resumeEntry(forTitle: "tt1") == nil { try? await Task.sleep(for: .milliseconds(20)) }
+        #expect(library.resumeEntry(forTitle: "tt1")?.video?.id == "tt1:1:2")
+    }
+
+    /// An entry saved under the episode's former numbering (ADR 0048) resumes at its second, with a next episode.
+    @Test func aRenumberedEpisodeResumesAtItsSecond() async {
+        var service = StubService()
+        let renamed = VideoItem(id: "tt1:2:1", season: 2, number: 1, formerID: "tt1:1:14")
+        service.details["tt1"] = MediaDetail(id: "tt1", name: "Série", type: .series, videos: [renamed, episode(2, 2)])
+        service.streams["tt1:2:1"] = [stream("[RD+]", url: "https://s2e1")]
+        library.updateProgress(item: show("tt1"), video: episode(1, 14), position: 700, duration: 1400)
+        let entry = library.resumeEntry(forTitle: "tt1")
+        let coordinator = makeCoordinator(service)
+        await coordinator.play(item: show("tt1"), video: entry?.video)
+        #expect(coordinator.session?.video?.id == "tt1:2:1")
+        #expect(coordinator.session?.resumePosition == 700)
+        #expect(coordinator.session?.nextEpisode?.id == "tt1:2:2")
+    }
+
+    /// A source that cannot seek plays from 0:00 whatever was asked: the place in the film must survive it.
+    @Test func aSourceThatIgnoresTheResumePositionDoesNotEraseIt() async {
+        var service = StubService()
+        service.streams["tt9"] = [stream("[RD+]", url: "https://norange")]
+        library.updateProgress(item: movie("tt9"), video: nil, position: 3000, duration: 6000)
+        let coordinator = makeCoordinator(service)
+        await coordinator.play(item: movie("tt9"))
+        coordinator.rememberSource(stream("[RD+]", url: "https://norange"))
+        coordinator.recordProgress(position: 1, duration: 6000)
+        coordinator.recordProgress(position: 600, duration: 6000)
+        #expect(library.resumePosition(for: "tt9") == 3000)
+        coordinator.recordProgress(position: 3010, duration: 6000)
+        #expect(library.resumePosition(for: "tt9") == 3010)
+    }
+
+    @Test func recommencerStillMovesTheResumePointBack() async {
+        var service = StubService()
+        service.streams["tt9"] = [stream("[RD+]", url: "https://ok")]
+        library.updateProgress(item: movie("tt9"), video: nil, position: 3000, duration: 6000)
+        let coordinator = makeCoordinator(service)
+        await coordinator.play(item: movie("tt9"))
+        coordinator.rememberSource(stream("[RD+]", url: "https://ok"))
+        coordinator.recordProgress(position: 3010, duration: 6000)
+        coordinator.recordProgress(position: 45, duration: 6000)
+        #expect(library.resumePosition(for: "tt9") == 45)
+    }
+
+    private func seriesService(episodes count: Int) -> StubService {
+        var service = StubService()
+        let episodes = (1...count).map { episode(1, $0) }
+        service.details["tt1"] = MediaDetail(id: "tt1", name: "Série", type: .series, videos: episodes)
+        for item in episodes { service.streams[item.id] = [stream("[RD+]", url: "https://\(item.episodeNumber)")] }
+        return service
+    }
+
     /// Resuming another episode starts like the last one watched: its release group, its audio and subtitles.
     @Test func aResumedEpisodeTakesTheLastEpisodesChoice() async {
         let series = show("tt1")

@@ -185,6 +185,15 @@ final class DetailViewModel {
     }
 }
 
+extension LibraryStore {
+    /// The main button of a title page: « Reprendre S1:É3 », « Lecture S1:É4 » when that episode comes next, « Lecture ».
+    func playButtonTitle(resume: PlaybackProgress?, nextUp: VideoItem?) -> String {
+        if let resume { return resume.resumeButtonTitle }
+        guard let nextUp else { return "Lecture" }
+        return "\(resumePosition(for: nextUp.id) == nil ? "Lecture" : "Reprendre") \(nextUp.code)"
+    }
+}
+
 extension PlaybackProgress {
     /// Primary button title on the detail page: "Reprendre S1:É3", "Lecture S1:É4"…
     var resumeButtonTitle: String {

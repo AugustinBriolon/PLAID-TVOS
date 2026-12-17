@@ -35,3 +35,14 @@ public struct PlaybackProgress: Codable, Hashable, Identifiable, Sendable {
         return max(Int((duration - position) / 60), 1)
     }
 }
+
+extension Sequence where Element == PlaybackProgress {
+    /// « Reprendre la lecture »: the latest entry of each title when it is unfinished, newest first. One rule for the
+    /// app's row and the Top Shelf.
+    var resumable: [PlaybackProgress] {
+        Dictionary(grouping: self, by: \.item.id)
+            .compactMap { $0.value.max { $0.updatedAt < $1.updatedAt } }
+            .filter { !$0.isFinished }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+}

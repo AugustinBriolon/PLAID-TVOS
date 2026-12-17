@@ -13,6 +13,7 @@ struct MobileHomeView: View {
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openTitle) private var openTitle
 
     init(scope: MediaType?) {
         _model = State(initialValue: HomeViewModel(scope: scope))
@@ -27,6 +28,9 @@ struct MobileHomeView: View {
                     MobileBillboardSkeleton()
                 }
                 MobileContinueShelf(entries: library.continueWatching(type: model.scope)) { entry in
+                    guard !playback.isResolving else { return }
+                    // Under the player: closing it lands on the title, not on the home (ADR 0099).
+                    openTitle?(entry.item)
                     Task { await playback.play(item: entry.item, video: entry.video) }
                 } onRemove: { entry in
                     library.removeFromContinueWatching(titleID: entry.item.id)

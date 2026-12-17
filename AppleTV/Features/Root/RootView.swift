@@ -421,18 +421,25 @@ struct RootView: View {
         switch TopShelfLink(url: url) {
         case .resume(let id):
             guard let entry = library.progress(for: id) else { return }
+            showPage(of: entry.item)
             Task { await playback.play(item: entry.item, video: entry.video) }
         case .play(let id):
             guard let item = library.item(withID: id) else { return }
+            showPage(of: item)
             Task { await playback.play(item: item) }
         case .details(let id):
             guard let item = library.item(withID: id) else { return }
-            playback.close()
-            if selected != .home { select(.home) }
-            router.homePath = NavigationPath([item])
+            showPage(of: item)
         case nil:
             break
         }
+    }
+
+    /// A title on top of Accueil. Played from the Top Shelf, it waits under the player (ADR 0099).
+    private func showPage(of item: MediaItem) {
+        playback.close()
+        if selected != .home { select(.home) }
+        router.homePath = NavigationPath([item])
     }
 
     private func select(_ tab: AppTab) {

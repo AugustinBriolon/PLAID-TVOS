@@ -37,12 +37,15 @@ struct DetailView: View {
         library.resumeEntry(forTitle: model.summary.id, aliases: model.idAliases)
     }
 
+    /// The episode « Lecture » plays: the one to resume, else the one after the last seen. Nil: the first.
+    private var nextUp: VideoItem? { resume?.video ?? library.nextUp(in: model.episodes) }
+
     /// What « Choisir une source » in « Plus » picks for: the film, or the series' episode to resume (else its first).
     private var sourcePickerTarget: SourcePickerTarget? {
         guard model.item.type == .series else {
             return SourcePickerTarget(video: nil, videoID: model.summary.id, title: model.summary.name)
         }
-        guard let episode = resume?.video ?? model.detail?.videos?.firstEpisode else { return nil }
+        guard let episode = nextUp ?? model.detail?.videos?.firstEpisode else { return nil }
         return SourcePickerTarget(video: episode, videoID: episode.id, title: "\(model.summary.name) · \(episode.code)")
     }
 
@@ -117,7 +120,10 @@ struct DetailView: View {
         }
         .task(id: "\(model.state == .loaded)-\(extensions.activeURLs.joined(separator: ","))") {
             guard model.state == .loaded else { return }
-            await model.checkAvailability(extensions: extensions.activeURLs, targetVideoID: resume?.video?.id, device: .current,
+            // Opened under the player by « Reprendre la lecture »: the player asks the extensions first.
+            await playback.waitUntilIdle()
+            guard !Task.isCancelled else { return }
+            await model.checkAvailability(extensions: extensions.activeURLs, targetVideoID: nextUp?.id, device: .current,
                                           audioLanguage: preferences.preferredAudioLanguage)
         }
         .restoresFocusAfterPlayback($focused, to: playOrigin)
@@ -228,9 +234,9 @@ struct DetailView: View {
         HStack(spacing: Theme.Spacing.m) {
             // No source found: the trailer takes the primary place and nothing offers to play.
             if model.availability.offersPlayback {
-                Button(resume?.resumeButtonTitle ?? "Lecture", systemImage: "play.fill") {
+                Button(library.playButtonTitle(resume: resume, nextUp: nextUp), systemImage: "play.fill") {
                     playOrigin = "play"
-                    Task { await playback.play(item: model.summary, video: resume?.video, episodes: model.detail?.videos) }
+                    Task { await playback.play(item: model.summary, video: nextUp, episodes: model.detail?.videos) }
                 }
                 .buttonStyle(PillButtonStyle(kind: .primary))
                 .focused($focused, equals: "play")
