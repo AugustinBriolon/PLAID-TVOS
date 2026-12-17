@@ -91,6 +91,14 @@ button and when leaving the app, plays, pauses, and returns to the player.
 > demo account, play a « Plaid Démo » film (Creative Commons) and go to the Home screen. Trailers are never played
 > in Plaid and never go to the window.
 
+## Going back from a resumed title (iPhone/iPad and Apple TV)
+
+Why: 2.3.1, a changed behaviour described for the reviewer (ADR 0099). Nothing new leaves the device.
+
+> Resuming: a title started from « Reprendre la lecture » now opens over its own page, so leaving the player shows
+> that page, and going back again returns to the home. On a series, « Lecture » names and plays the next episode to
+> watch. On Apple TV the player's controls hide after 5 seconds without a press.
+
 ## Not for the notes
 
 - Episode numbering for series that TMDB splits differently now comes through our server (ADR 0079); nothing changes

@@ -62,3 +62,22 @@ mention the language-first source choice and the series resume (2.3.1).
 Before upload: the Apple TV Menu test on the owner's device (memory « Menu burst device check »), the demo account
 path (`node scripts/check-review-account.mjs`), deploy the Worker for the privacy policy line, then TestFlight to the
 external group.
+
+## App Review gate for the 2026-12-17 changes (guidelines last updated 2026-10-16, read 2026-12-17)
+
+Apple TV 1.6 and iPhone 1.5 builds from main 36b335b (ADR 0099).
+
+| Change | Guideline | Verdict | Why |
+|---|---|---|---|
+| Going back from a resumed title shows its page (both apps) | 2.1, 2.5.9 | Pass | Ordinary navigation; Menu still reaches Accueil, then leaves the app. |
+| Where a series resumes, history kept for titles in progress | 5.1.1 | Pass | Same progress rows as before, on the device and in the account; no new kind of data. |
+| Player controls hide after 5 s | 2.1, 2.4.3 | Pass | Any press brings them back; they stay while paused and with VoiceOver on a button. |
+| Changed behaviour to describe | 2.3.1(a) | Risk, fixed | Paragraph in `next-version-review-notes.md`. |
+
+No new permission, background mode, network host, purchase or data kind.
+
+What's New lines:
+
+- Quitter une lecture reprise ramène sur la fiche du film ou de la série.
+- Les séries reprennent toujours au bon épisode.
+- Sur Apple TV, les commandes du lecteur disparaissent après 5 secondes.
