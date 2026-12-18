@@ -396,6 +396,22 @@ Accepted.
     test uses bytes from Python's zlib), VobSub (not read), and an MP4 film's own subtitle tracks (not read).
   - Cost: Vision runs on the phone for each picture line, a line every few seconds.
 
+- **Amendment 2026-12-18: the cast starts playing, Control Center follows it, the app stays usable.** From a tester's
+  two reports (Chromecast 2nd generation, CrKey 1.56):
+  - That receiver answers a LOAD with `autoplay` on by PAUSED: the viewer had to press play. The sender now sends PLAY
+    once when the first status after a LOAD says PAUSED while the viewer wants to play. The simulator's
+    `chromecast-2` profile reproduces it (`scripts/cast-sim/check.sh chromecast-2 film.mkv`).
+  - Control Center drew « pause » for the whole cast and sent pause twice in a row: iOS takes the button from the
+    app's sound, and the keep-alive loop never stops. A pause while the cast is paused is now taken as play. The
+    button's glyph can still read « pause » while the TV is paused: stopping the loop would let iOS suspend the app
+    and drop the TV's link.
+  - Now Playing follows the engine itself (Observation), not the player's view, so the lock screen keeps up in the
+    background and with the player reduced.
+  - During a cast or AirPlay video the player can be reduced (chevron): it stays alive, out of sight, and a mini
+    player above the tab bar shows the title, the TV and play/pause; a tap opens the player again. It comes back by
+    itself when the film returns to the phone. The player is an overlay of the tab view rather than a full-screen
+    cover for that. Freeze exception on the owner's go (ADR 0095).
+
 ## Consequences
 
 - Apple TV: only while Plaid is open there. Chromecast: the phone does the conversion, on the same Wi-Fi, and keeps
