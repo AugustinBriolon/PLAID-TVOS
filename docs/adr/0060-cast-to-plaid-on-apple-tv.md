@@ -414,7 +414,11 @@ Accepted.
   - 2026-12-18, owner's ask: the player reduces the same way when the film plays on the iPhone, as a music app's bar:
     the sound goes on while the viewer browses, the poster and the episode show in the bar, and leaving the app while
     reduced opens no Picture in Picture window (`PictureInPicture.startsByItself`). It opens by itself again only
-    when a film comes back from a TV. Freeze exception on the owner's go (ADR 0095).
+    when a film comes back from a TV.
+  - The bar is the tab bar's own accessory (`tabViewBottomAccessory`, iOS 26.1+), in Liquid Glass, folded into the
+    tab bar's row on scroll; a capsule above the tabs before 26.1. The player grows out of it and shrinks back with a
+    zoom transition, and a swipe down reduces it. A one-time tip on the « réduire » button says how it differs from
+    Picture in Picture (the bar: the film goes on while browsing Plaid; PiP: the picture over other apps). Freeze exception on the owner's go (ADR 0095).
 
 ## Consequences
 

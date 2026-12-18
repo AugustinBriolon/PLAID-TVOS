@@ -1,4 +1,5 @@
 import SwiftUI
+import TipKit
 
 /// iPhone and iPad entry point: same stores and services as the Apple TV app, touch views of its own.
 @main
@@ -19,6 +20,7 @@ struct PlaidMobileApp: App {
     init() {
         URLCache.shared = URLCache(memoryCapacity: 50 * 1024 * 1024, diskCapacity: 300 * 1024 * 1024)
         CrashReporter.shared.start()
+        try? Tips.configure()
         Task { await PendingCastReports.shared.resend { try await AuthService.shared.send($0, platform: "ios") } }
         let profiles = ProfileStore()
         let library = LibraryStore(profileID: profiles.activeID)

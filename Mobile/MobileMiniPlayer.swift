@@ -1,31 +1,38 @@
 import SwiftUI
+import TipKit
 
-/// The film playing while the viewer browses the app, as a music app's bar: above the tab bar, the poster, the title,
-/// the TV it plays on (or the episode), play/pause. A tap anywhere else opens the player again.
+/// The film playing while the viewer browses the app, as a music app's bar: the poster, the title, where it plays,
+/// play/pause. A tap anywhere else opens the player again, which grows out of this bar (`zoomID`).
+/// From iOS 26.1 it sits in the tab bar's own accessory slot, in Liquid Glass (`MobileRootView`); before, on a capsule
+/// of its own above the tab bar.
 struct MobileMiniPlayer: View {
+    static let zoomID = "nowPlaying"
+
     let controller: PlayerController
+    /// The tab bar is folded on scroll (iOS 26): the bar shares its row, room for the title only.
+    var isInline = false
     let expand: () -> Void
 
     private var detail: String? {
         let engine = controller.engine
         if let castName = engine.castName { return "Sur \(castName)" }
         if engine.isOnAirPlayVideo { return "Sur la TV en AirPlay" }
-        return controller.session?.subtitle
+        return controller.session?.subtitle ?? "Sur cet iPhone"
     }
 
     var body: some View {
         let engine = controller.engine
         HStack(spacing: Theme.Spacing.s) {
-            RemoteImage(url: controller.session?.item.posterURL, maxPixel: 150)
-                .frame(width: 32, height: 48)
+            RemoteImage(url: controller.session?.item.posterURL, maxPixel: 120)
+                .frame(width: 30, height: 30)
                 .clipShape(.rect(cornerRadius: Theme.Radius.badge))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
                 Text(controller.session?.item.name ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
-                if let detail {
+                if !isInline, let detail {
                     Text(detail)
                         .font(.caption)
-                        .foregroundStyle(Theme.Palette.textSecondary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }
@@ -43,15 +50,21 @@ struct MobileMiniPlayer: View {
             .disabled(engine.phase == .opening)
             .accessibilityLabel(engine.phase == .playing ? "Pause" : "Lecture")
         }
-        .foregroundStyle(Theme.Palette.textPrimary)
-        .padding(.horizontal, Theme.Spacing.xs)
-        .padding(.vertical, Theme.Spacing.xs)
-        .background(.regularMaterial, in: .rect(cornerRadius: Theme.Radius.card))
-        .contentShape(.rect(cornerRadius: Theme.Radius.card))
+        .padding(.leading, Theme.Spacing.s)
+        .padding(.trailing, Theme.Spacing.xxs)
+        .contentShape(Rectangle())
         .onTapGesture(perform: expand)
         .accessibilityElement(children: .contain)
+        .accessibilityLabel("Lecture en cours")
         .accessibilityAction(named: "Ouvrir le lecteur", expand)
-        .padding(.horizontal, Theme.Spacing.s)
-        .padding(.bottom, Theme.Spacing.xs)
+    }
+}
+
+/// Said once, on the player's « réduire » button: what the bar is, against Picture in Picture, which keeps the picture
+/// over other apps.
+struct ReducePlayerTip: Tip {
+    var title: Text { Text("Réduire le lecteur") }
+    var message: Text? {
+        Text("Le film continue en bas de l'écran pendant que vous parcourez Plaid. L'image dans l'image, elle, garde la vidéo par-dessus les autres apps.")
     }
 }

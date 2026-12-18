@@ -15,6 +15,8 @@ struct MobileRootView: View {
     @State private var searchRequest = 0
     /// The film open on this iPhone, which outlives the player's screen while it is reduced during a cast.
     @State private var player = MobilePlayerHost()
+    /// The player grows out of the « lecture en cours » bar and shrinks back into it.
+    @Namespace private var nowPlayingZoom
 
     /// Choosing Recherche raises the search request, so the keyboard opens (a re-tap too, where the platform sends it).
     private var tabSelection: Binding<AppTab> {
@@ -40,10 +42,13 @@ struct MobileRootView: View {
         // film plays on in `player`.
         .fullScreenCover(isPresented: Binding(
             get: { (playback.session != nil || playback.isResolving) && !player.isMinimized },
-            set: { if !$0, !player.isMinimized { playback.close() } }
+            // Swiped down: reduced into the bar, as a music app's player; closed only before a film is open.
+            set: { if !$0, !player.isMinimized { player.controller == nil ? playback.close() : (player.isMinimized = true) } }
         )) {
             MobilePlayerView(host: player)
+                .navigationTransition(.zoom(sourceID: MobileMiniPlayer.zoomID, in: nowPlayingZoom))
         }
+        .modifier(NowPlayingAccessory(player: player, zoom: nowPlayingZoom))
         // Here rather than in the player's screen: the next episode loads while the player is reduced too.
         .task(id: playback.session?.id) {
             if let session = playback.session { player.load(session, playback: playback) }
@@ -55,7 +60,6 @@ struct MobileRootView: View {
         .onChange(of: player.controller?.engine.playsElsewhere) { wasElsewhere, elsewhere in
             if wasElsewhere == true, elsewhere != true { player.isMinimized = false }
         }
-        .animation(.easeOut(duration: 0.25), value: player.isMinimized)
         // First launch, signed out: the sign-in page, which "Plus tard" dismisses for good (as on the Apple TV).
         .fullScreenCover(isPresented: Binding(get: { auth.showsWelcome }, set: { if !$0 { syncEngine.continueWithoutAccount() } })) {
             MobileSignInView(dismissTitle: "Plus tard") { syncEngine.continueWithoutAccount() }
@@ -154,13 +158,56 @@ struct MobileRootView: View {
     private func tab(_ destination: AppTab, @ViewBuilder content: @escaping () -> some View) -> some TabContent<AppTab> {
         Tab(destination.title, systemImage: destination.symbol, value: destination) {
             MobileStack(content: content)
-                .safeAreaInset(edge: .bottom) {
-                    if player.isMinimized, let controller = player.controller {
-                        MobileMiniPlayer(controller: controller) { player.isMinimized = false }
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                .safeAreaInset(edge: .bottom) { nowPlayingCapsule }
+        }
+    }
+
+    /// Before iOS 26.1, without the tab bar's accessory slot: the bar on a capsule of its own above the tabs.
+    @ViewBuilder private var nowPlayingCapsule: some View {
+        if #unavailable(iOS 26.1) {
+            if player.isMinimized, let controller = player.controller {
+                MobileMiniPlayer(controller: controller) { player.isMinimized = false }
+                    .padding(.vertical, Theme.Spacing.xxs)
+                    .background(.regularMaterial, in: .capsule)
+                    .matchedTransitionSource(id: MobileMiniPlayer.zoomID, in: nowPlayingZoom)
+                    .padding(.horizontal, Theme.Spacing.m)
+                    .padding(.bottom, Theme.Spacing.xs)
+            }
+        }
+    }
+}
+
+/// iOS 26.1 and later: the bar in the tab bar's own accessory slot, in Liquid Glass, folded into the tab bar's row
+/// when the page scrolls down, as in the Music app.
+private struct NowPlayingAccessory: ViewModifier {
+    let player: MobilePlayerHost
+    let zoom: Namespace.ID
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.1, *) {
+            content
+                .tabViewBottomAccessory(isEnabled: player.isMinimized && player.controller != nil) {
+                    if let controller = player.controller {
+                        NowPlayingBar(controller: controller, zoom: zoom) { player.isMinimized = false }
                     }
                 }
+                .tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            content
         }
+    }
+}
+
+@available(iOS 26.1, *)
+private struct NowPlayingBar: View {
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    let controller: PlayerController
+    let zoom: Namespace.ID
+    let expand: () -> Void
+
+    var body: some View {
+        MobileMiniPlayer(controller: controller, isInline: placement == .inline, expand: expand)
+            .matchedTransitionSource(id: MobileMiniPlayer.zoomID, in: zoom)
     }
 }
 

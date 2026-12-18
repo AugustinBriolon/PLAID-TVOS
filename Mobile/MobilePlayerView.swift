@@ -1,5 +1,6 @@
 import AVKit
 import SwiftUI
+import TipKit
 
 /// Touch player over the Apple TV app's `PlayerController` (candidate fallback, resume, default tracks, next episode).
 /// Controls follow the same UX as the TV player: tap empty space to hide, auto-hide after idle playback.
@@ -296,6 +297,7 @@ struct MobilePlayerView: View {
             .accessibilityLabel("Fermer")
 
             Button {
+                ReducePlayerTip().invalidate(reason: .actionPerformed)
                 host.isMinimized = true
             } label: {
                 Image(systemName: "chevron.down")
@@ -305,6 +307,8 @@ struct MobilePlayerView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Réduire le lecteur")
+            .accessibilityHint("Le film continue pendant que vous parcourez l'app")
+            .popoverTip(ReducePlayerTip())
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(controller.session?.item.name ?? "").font(.headline).lineLimit(1)
