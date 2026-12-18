@@ -270,6 +270,10 @@ struct MobilePlayerView: View {
         let engine = controller.engine
         return VStack(spacing: 0) {
             topBar(controller)
+            // In the page, not a popover: a popover took the viewer's first tap on the player.
+            TipView(ReducePlayerTip(), arrowEdge: .top)
+                .frame(maxWidth: 360)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0).allowsHitTesting(false)
             transport(engine)
             Spacer(minLength: 0).allowsHitTesting(false)
@@ -307,7 +311,6 @@ struct MobilePlayerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Réduire le lecteur")
             .accessibilityHint("Le film continue pendant que vous parcourez l'app")
-            .popoverTip(ReducePlayerTip())
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(controller.session?.item.name ?? "").font(.headline).lineLimit(1)

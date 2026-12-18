@@ -184,9 +184,10 @@ final class NowPlaying {
         add(commands.playCommand) { _ in engine.play() }
         // During a cast the keep-alive sound plays on, and iOS draws Control Center's button from the app's sound,
         // not from the rate: it shows « pause » and sends pause even when the TV is paused (two pauses in a row in a
-        // tester's report, 2026-12-18). A pause while paused is the viewer asking to play.
+        // tester's report, 2026-12-18). A pause while paused is the viewer asking to play. Not with headphones on the
+        // phone: taking AirPods off sends a pause too, and would start the paused film again on the TV.
         add(commands.pauseCommand) { _ in
-            engine.isCasting && engine.phase == .paused ? engine.play() : engine.pause()
+            engine.isCasting && engine.phase == .paused && !Self.listensOnHeadphones ? engine.play() : engine.pause()
         }
         add(commands.togglePlayPauseCommand) { _ in engine.togglePlayPause() }
         add(commands.skipForwardCommand) { _ in engine.seek(to: engine.currentTime + 10) }
@@ -195,6 +196,11 @@ final class NowPlaying {
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return }
             engine.seek(to: event.positionTime)
         }
+    }
+
+    private static var listensOnHeadphones: Bool {
+        let headphones: Set<AVAudioSession.Port> = [.bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .headphones]
+        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { headphones.contains($0.portType) }
     }
 
     private func add(_ command: MPRemoteCommand, _ action: @escaping @MainActor (MPRemoteCommandEvent) -> Void) {

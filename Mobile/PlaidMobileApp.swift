@@ -20,6 +20,10 @@ struct PlaidMobileApp: App {
     init() {
         URLCache.shared = URLCache(memoryCapacity: 50 * 1024 * 1024, diskCapacity: 300 * 1024 * 1024)
         CrashReporter.shared.start()
+        #if DEBUG
+        // `PLAID_DEBUG_RESET_TIPS=1`: the tips already seen on this device show again.
+        if ProcessInfo.processInfo.environment["PLAID_DEBUG_RESET_TIPS"] != nil { try? Tips.resetDatastore() }
+        #endif
         try? Tips.configure()
         Task { await PendingCastReports.shared.resend { try await AuthService.shared.send($0, platform: "ios") } }
         let profiles = ProfileStore()
