@@ -13,6 +13,8 @@ struct MobileRootView: View {
     @State private var selectedTab: AppTab = .home
     /// Raised each time the Recherche tab is chosen: the search field takes focus and the keyboard opens.
     @State private var searchRequest = 0
+    /// The player reduced while the film plays on a TV (`MobilePlayerView.minimized`).
+    @State private var minimizedPlayer: PlayerController?
 
     /// Choosing Recherche raises the search request, so the keyboard opens (a re-tap too, where the platform sends it).
     private var tabSelection: Binding<AppTab> {
@@ -34,12 +36,18 @@ struct MobileRootView: View {
             tab(.myList) { MobileMyListView() }
             tab(.search) { MobileSearchView(focusRequest: searchRequest) }
         }
-        // The player opens at once and searches for a source inside itself.
-        .fullScreenCover(isPresented: Binding(
-            get: { playback.session != nil || playback.isResolving },
-            set: { if !$0 { playback.close() } }
-        )) {
-            MobilePlayerView()
+        // The player opens at once and searches for a source inside itself. An overlay rather than a full-screen
+        // cover: reduced during a cast, it stays alive under the tabs the viewer browses.
+        .overlay {
+            if playback.session != nil || playback.isResolving {
+                MobilePlayerView(minimized: $minimizedPlayer)
+                    .transition(.move(edge: .bottom))
+            }
+        }
+        .animation(.easeOut(duration: 0.3), value: playback.session != nil || playback.isResolving)
+        .animation(.easeOut(duration: 0.25), value: minimizedPlayer == nil)
+        .onChange(of: playback.session == nil && !playback.isResolving) { _, closed in
+            if closed { minimizedPlayer = nil }
         }
         // First launch, signed out: the sign-in page, which "Plus tard" dismisses for good (as on the Apple TV).
         .fullScreenCover(isPresented: Binding(get: { auth.showsWelcome }, set: { if !$0 { syncEngine.continueWithoutAccount() } })) {
@@ -137,7 +145,15 @@ struct MobileRootView: View {
     }
 
     private func tab(_ destination: AppTab, @ViewBuilder content: @escaping () -> some View) -> some TabContent<AppTab> {
-        Tab(destination.title, systemImage: destination.symbol, value: destination) { MobileStack(content: content) }
+        Tab(destination.title, systemImage: destination.symbol, value: destination) {
+            MobileStack(content: content)
+                .safeAreaInset(edge: .bottom) {
+                    if let minimizedPlayer {
+                        MobileMiniPlayer(controller: minimizedPlayer) { self.minimizedPlayer = nil }
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+        }
     }
 }
 

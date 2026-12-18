@@ -6,6 +6,9 @@ import SwiftUI
 struct MobilePlayerView: View {
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Set while the film plays on a TV and the viewer browses the app: the player stays alive, out of sight, and
+    /// `MobileMiniPlayer` stands for it above the tab bar.
+    @Binding var minimized: PlayerController?
     @State private var controller: PlayerController?
     @State private var externalDisplay = ExternalDisplay.shared
     @State private var nowPlaying: NowPlaying?
@@ -76,8 +79,15 @@ struct MobilePlayerView: View {
         .animation(Theme.Motion.fade, value: controller?.showsSkipOpening)
         .animation(Theme.Motion.fade, value: controller?.restartUndoPosition == nil)
         .animation(.easeOut(duration: 0.2), value: controller == nil)
-        .persistentSystemOverlays(.hidden)
-        .statusBarHidden(controlsVisible == false)
+        .persistentSystemOverlays(minimized == nil ? .hidden : .automatic)
+        .statusBarHidden(minimized == nil && controlsVisible == false)
+        .opacity(minimized == nil ? 1 : 0)
+        .allowsHitTesting(minimized == nil)
+        .accessibilityHidden(minimized != nil)
+        // Back on this iPhone (« Lire sur », or the TV lost): the film is here again, so is the player.
+        .onChange(of: controller?.engine.playsElsewhere) { _, elsewhere in
+            if elsewhere != true { minimized = nil }
+        }
         .sheet(isPresented: $showsCast, onDismiss: interact) {
             if let controller { MobileCastSheet(controller: controller) }
         }
@@ -112,6 +122,12 @@ struct MobilePlayerView: View {
             externalDisplay.refreshSoundRoute()
             sendPicture(to: externalDisplay.soundName)
             interact()
+            #if DEBUG
+            // `PLAID_DEBUG_MINI_PLAYER=Plaid Sim`: casts to that Chromecast once it is found, then reduces the player.
+            if let name = ProcessInfo.processInfo.environment["PLAID_DEBUG_MINI_PLAYER"] {
+                await castThenMinimize(controller, to: name)
+            }
+            #endif
         }
         .task(id: lastInteraction) {
             do { try await Task.sleep(for: Self.autoHideDelay) } catch { return }
@@ -120,11 +136,8 @@ struct MobilePlayerView: View {
                 withAnimation(.easeOut(duration: 0.2)) { controlsVisible = false }
             }
         }
-        // iOS runs the lock screen's clock from the rate: a refresh on each change and every 5 s keeps it right.
-        .onChange(of: controller?.engine.phase) { nowPlaying?.update() }
         .onChange(of: airPlayOpen) { _, open in if !open { interact() } }
         .onChange(of: externalDisplay.soundName) { _, name in sendPicture(to: name) }
-        .onChange(of: Int((controller?.engine.currentTime ?? 0) / 5)) { nowPlaying?.update() }
         // No sleep in front of a film watched here. A Chromecast reads the film from this iPhone: a phone locked
         // by hand keeps serving it through `CastKeepAlive`.
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
@@ -138,6 +151,25 @@ struct MobilePlayerView: View {
             controller?.close()
         }
     }
+
+    #if DEBUG
+    private func castThenMinimize(_ controller: PlayerController, to name: String) async {
+        let finder = ChromecastFinder.shared
+        finder.start()
+        for _ in 0..<60 {
+            try? await Task.sleep(for: .seconds(1))
+            if controller.engine.duration > 0, let device = finder.devices.first(where: { $0.name.hasPrefix(name) }),
+               finder.service(for: device) != nil {
+                controller.engine.cast(to: device)
+                break
+            }
+        }
+        for _ in 0..<60 where controller.engine.phase != .playing || !controller.engine.playsElsewhere {
+            try? await Task.sleep(for: .seconds(1))
+        }
+        minimized = controller
+    }
+    #endif
 
     /// The sound went to an AirPlay screen: the picture follows (« Vidéo en AirPlay »), unless that screen cannot, or
     /// may not, show this source while another source of the film surely plays there; then the viewer picks.
@@ -192,7 +224,7 @@ struct MobilePlayerView: View {
                     Label("Lecture sur \(castName)", systemImage: "tv")
                         .font(.title3.weight(.semibold))
                     if controller.engine.isCasting {
-                        Text("Gardez Plaid ouvert : l'iPhone envoie le film à la TV.")
+                        Text("Parcourez l'app ou quittez-la : l'iPhone envoie le film à la TV. Ne forcez pas sa fermeture.")
                             .font(.caption)
                     }
                 }
@@ -269,6 +301,19 @@ struct MobilePlayerView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Fermer")
+
+            if controller.engine.playsElsewhere {
+                Button {
+                    minimized = controller
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Réduire le lecteur")
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(controller.session?.item.name ?? "").font(.headline).lineLimit(1)
