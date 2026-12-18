@@ -418,7 +418,14 @@ Accepted.
   - The bar is the tab bar's own accessory (`tabViewBottomAccessory`, iOS 26.1+), in Liquid Glass, folded into the
     tab bar's row on scroll; a capsule above the tabs before 26.1. The player grows out of it and shrinks back with a
     zoom transition, and a swipe down reduces it. A one-time tip on the « réduire » button says how it differs from
-    Picture in Picture (the bar: the film goes on while browsing Plaid; PiP: the picture over other apps). Freeze exception on the owner's go (ADR 0095).
+    Picture in Picture (the bar: the film goes on while browsing Plaid; PiP: the picture over other apps).
+  - Review of the reduced player, same day. A film started from a page while another was reduced left the first one
+    playing and saved its position under the new title: `PlaybackCoordinator.onClose` now ends the reduced film
+    while its session is still set. A profile change closes it first, in the profile that started it. Reduced on the
+    phone, the picture is decoded for 3 minutes more, then turned off as in the background. Now Playing is refreshed on
+    a change of state or of 5 s step, not on every clock update. The tab bar folds on scroll only while the bar is
+    there. Checked by `UITests/MobileSources/MiniPlayerTests.swift` on a simulator (film on the phone, next episode
+    while reduced, cast to `scripts/cast-sim`). Freeze exception on the owner's go (ADR 0095).
 
 ## Consequences
 
