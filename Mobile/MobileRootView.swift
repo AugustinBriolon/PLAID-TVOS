@@ -51,9 +51,9 @@ struct MobileRootView: View {
         .onChange(of: playback.session == nil && !playback.isResolving) { _, closed in
             if closed { player.end() }
         }
-        // Back on this iPhone (« Lire sur », or the TV lost): the film is here again, so is the player.
-        .onChange(of: player.controller?.engine.playsElsewhere) { _, elsewhere in
-            if elsewhere != true { player.isMinimized = false }
+        // Back on this iPhone from a TV (« Lire sur », or the TV lost): the picture is here again, so is the player.
+        .onChange(of: player.controller?.engine.playsElsewhere) { wasElsewhere, elsewhere in
+            if wasElsewhere == true, elsewhere != true { player.isMinimized = false }
         }
         .animation(.easeOut(duration: 0.25), value: player.isMinimized)
         // First launch, signed out: the sign-in page, which "Plus tard" dismisses for good (as on the Apple TV).

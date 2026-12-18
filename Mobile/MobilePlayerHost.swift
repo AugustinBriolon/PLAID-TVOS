@@ -1,7 +1,7 @@
 import Observation
 
-/// The film open on the iPhone, kept apart from the player's screen: reduced while the film plays on a TV, the screen
-/// closes and the film plays on, with `MobileMiniPlayer` standing for it above the tab bar.
+/// The film open on the iPhone, kept apart from the player's screen: reduced, the screen closes and the film plays on
+/// (on the TV, or its sound here), with `MobileMiniPlayer` standing for it above the tab bar.
 @MainActor
 @Observable
 final class MobilePlayerHost {
@@ -10,7 +10,9 @@ final class MobilePlayerHost {
     @ObservationIgnored private var nowPlaying: NowPlaying?
     /// The session the controller loaded: the screen opened again does not load it twice.
     private(set) var loadedSessionID: PlaybackSession.ID?
-    var isMinimized = false
+    var isMinimized = false {
+        didSet { pictureInPicture?.startsByItself = !isMinimized }
+    }
 
     func load(_ session: PlaybackSession, playback: PlaybackCoordinator) {
         guard session.id != loadedSessionID else { return }

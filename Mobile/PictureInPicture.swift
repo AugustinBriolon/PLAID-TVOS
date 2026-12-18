@@ -16,6 +16,9 @@ final class PictureInPicture: NSObject {
     /// The viewer tapped « back to the app » in the window, rather than closing it.
     private var restores = false
 
+    /// Off while the player is reduced to the mini player: leaving the app then keeps the sound only, as a music app does.
+    var startsByItself = true
+
     static var isSupported: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
 
     init?(engine: VLCPlayerEngine) {
@@ -58,7 +61,7 @@ final class PictureInPicture: NSObject {
         CMTimebaseSetTime(timebase, time: CMTime(seconds: engine.currentTime, preferredTimescale: 600))
         CMTimebaseSetRate(timebase, rate: playing ? 1 : 0)
         // Leaving the app opens the window only for a film that is on this screen.
-        let automatic = engine.offersPictureInPicture
+        let automatic = engine.offersPictureInPicture && startsByItself
         if controller.canStartPictureInPictureAutomaticallyFromInline != automatic {
             controller.canStartPictureInPictureAutomaticallyFromInline = automatic
         }

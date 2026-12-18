@@ -111,7 +111,8 @@ struct MobilePlayerView: View {
             interact()
             #if DEBUG
             // `PLAID_DEBUG_MINI_PLAYER=Plaid Sim`: casts to that Chromecast once it is found, then reduces the player.
-            if let name = ProcessInfo.processInfo.environment["PLAID_DEBUG_MINI_PLAYER"] {
+            if let name = ProcessInfo.processInfo.environment["PLAID_DEBUG_MINI_PLAYER"], !Self.debugReduced {
+                Self.debugReduced = true
                 await castThenMinimize(controller, to: name)
             }
             #endif
@@ -135,10 +136,13 @@ struct MobilePlayerView: View {
     }
 
     #if DEBUG
+    private static var debugReduced = false
+
+    /// `local`: no cast; the player opens again 12 s after it was reduced.
     private func castThenMinimize(_ controller: PlayerController, to name: String) async {
         let finder = ChromecastFinder.shared
-        finder.start()
-        for _ in 0..<60 {
+        if name != "local" { finder.start() }
+        for _ in 0..<60 where name != "local" {
             try? await Task.sleep(for: .seconds(1))
             if controller.engine.duration > 0, let device = finder.devices.first(where: { $0.name.hasPrefix(name) }),
                finder.service(for: device) != nil {
@@ -146,8 +150,15 @@ struct MobilePlayerView: View {
                 break
             }
         }
-        for _ in 0..<60 where controller.engine.phase != .playing || !controller.engine.playsElsewhere {
+        for _ in 0..<60 where controller.engine.phase != .playing || (name != "local" && !controller.engine.playsElsewhere) {
             try? await Task.sleep(for: .seconds(1))
+        }
+        if name == "local" {
+            try? await Task.sleep(for: .seconds(4))
+            Task { [host] in
+                try? await Task.sleep(for: .seconds(12))
+                host.isMinimized = false
+            }
         }
         host.isMinimized = true
     }
@@ -284,18 +295,16 @@ struct MobilePlayerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Fermer")
 
-            if controller.engine.playsElsewhere {
-                Button {
-                    host.isMinimized = true
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.body.weight(.semibold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Réduire le lecteur")
+            Button {
+                host.isMinimized = true
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Réduire le lecteur")
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(controller.session?.item.name ?? "").font(.headline).lineLimit(1)

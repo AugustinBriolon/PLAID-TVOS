@@ -410,7 +410,11 @@ Accepted.
   - During a cast or AirPlay video the player can be reduced (chevron): it stays alive, out of sight, and a mini
     player above the tab bar shows the title, the TV and play/pause; a tap opens the player again. It comes back by
     itself when the film returns to the phone. The film lives in `MobilePlayerHost`, not in the player's screen:
-    reducing closes the full-screen cover and the film plays on, and the next episode loads while reduced. Freeze exception on the owner's go (ADR 0095).
+    reducing closes the full-screen cover and the film plays on, and the next episode loads while reduced.
+  - 2026-12-18, owner's ask: the player reduces the same way when the film plays on the iPhone, as a music app's bar:
+    the sound goes on while the viewer browses, the poster and the episode show in the bar, and leaving the app while
+    reduced opens no Picture in Picture window (`PictureInPicture.startsByItself`). It opens by itself again only
+    when a film comes back from a TV. Freeze exception on the owner's go (ADR 0095).
 
 ## Consequences
 

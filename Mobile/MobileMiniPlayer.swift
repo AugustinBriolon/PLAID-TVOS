@@ -1,23 +1,33 @@
 import SwiftUI
 
-/// The film playing on a TV while the viewer browses the app: above the tab bar, the title, the TV, play/pause.
-/// A tap anywhere else opens the player again.
+/// The film playing while the viewer browses the app, as a music app's bar: above the tab bar, the poster, the title,
+/// the TV it plays on (or the episode), play/pause. A tap anywhere else opens the player again.
 struct MobileMiniPlayer: View {
     let controller: PlayerController
     let expand: () -> Void
 
+    private var detail: String? {
+        let engine = controller.engine
+        if let castName = engine.castName { return "Sur \(castName)" }
+        if engine.isOnAirPlayVideo { return "Sur la TV en AirPlay" }
+        return controller.session?.subtitle
+    }
+
     var body: some View {
         let engine = controller.engine
         HStack(spacing: Theme.Spacing.s) {
-            CastGlyph(isActive: true)
-                .frame(width: 22, height: 22)
+            RemoteImage(url: controller.session?.item.posterURL, maxPixel: 150)
+                .frame(width: 32, height: 48)
+                .clipShape(.rect(cornerRadius: Theme.Radius.badge))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(controller.session?.item.name ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text("Sur \(engine.castName ?? "la TV")")
-                    .font(.caption)
-                    .foregroundStyle(Theme.Palette.textSecondary)
-                    .lineLimit(1)
+                if let detail {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 0)
             Button {
@@ -34,9 +44,8 @@ struct MobileMiniPlayer: View {
             .accessibilityLabel(engine.phase == .playing ? "Pause" : "Lecture")
         }
         .foregroundStyle(Theme.Palette.textPrimary)
-        .padding(.leading, Theme.Spacing.m)
-        .padding(.trailing, Theme.Spacing.xs)
-        .padding(.vertical, Theme.Spacing.xxs)
+        .padding(.horizontal, Theme.Spacing.xs)
+        .padding(.vertical, Theme.Spacing.xs)
         .background(.regularMaterial, in: .rect(cornerRadius: Theme.Radius.card))
         .contentShape(.rect(cornerRadius: Theme.Radius.card))
         .onTapGesture(perform: expand)
