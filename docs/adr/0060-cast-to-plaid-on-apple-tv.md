@@ -425,7 +425,14 @@ Accepted.
     phone, the picture is decoded for 3 minutes more, then turned off as in the background. Now Playing is refreshed on
     a change of state or of 5 s step, not on every clock update. The tab bar folds on scroll only while the bar is
     there. Checked by `UITests/MobileSources/MiniPlayerTests.swift` on a simulator (film on the phone, next episode
-    while reduced, cast to `scripts/cast-sim`). Freeze exception on the owner's go (ADR 0095).
+    while reduced, cast to `scripts/cast-sim`).
+  - 2026-12-19: a title started while another plays reduced asks first (« Remplacer la lecture en cours ? »,
+    `PlaybackCoordinator.confirmReplacing`); the same film asked again opens its player. The tip is a `TipView` in the
+    player's page: as a popover it took the viewer's first tap. A pause from Control Center while the cast is paused
+    plays, except with headphones on the phone: taking AirPods off sends a pause too. Still open: the glyph reads
+    « pause » while a cast is paused, because iOS takes it from the app's sound (`playbackState` is macOS only) and
+    the keep-alive loop plays. Stopping the loop while paused needs a check on a real iPhone that the app is not
+    suspended and that the loop starts again in the background. Freeze exception on the owner's go (ADR 0095).
 
 ## Consequences
 

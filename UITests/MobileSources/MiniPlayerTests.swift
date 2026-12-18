@@ -62,6 +62,40 @@ final class MiniPlayerTests: XCTestCase {
         XCTAssertFalse(barPause.exists)
     }
 
+    func testAnotherFilmAsksBeforeItReplacesTheReducedOne() {
+        app.launchEnvironment = ["PLAID_DEBUG_PLAY_URL": "documents:cast-check.mkv", "PLAID_DEBUG_PLAY_SECOND": "25,45"]
+        app.launch()
+        reduceWithTheButton()
+        let alert = app.alerts["Remplacer la lecture en cours ?"].firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 30), "no question before another film replaced the reduced one")
+        alert.buttons["Annuler"].tap()
+        sleep(2)
+        XCTAssertTrue(app.staticTexts["Film de test"].firstMatch.exists, "the reduced film went away after « Annuler »")
+        XCTAssertTrue(barPause.exists, "the reduced film stopped after « Annuler »")
+        XCTAssertFalse(close.exists)
+
+        XCTAssertTrue(alert.waitForExistence(timeout: 30), "no second question")
+        alert.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Lire'")).firstMatch.tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 10), "the other film's player did not open")
+        XCTAssertTrue(app.staticTexts["Autre film"].firstMatch.waitForExistence(timeout: 10), "the player does not show the other film")
+    }
+
+    /// The tip sits in the page: it must show, and must not take the tap meant for the player.
+    func testTheTipShowsAndLeavesThePlayerUsable() {
+        app.launchEnvironment = ["PLAID_DEBUG_PLAY_URL": "documents:cast-check.mkv", "PLAID_DEBUG_RESET_TIPS": "1"]
+        app.launch()
+        XCTAssertTrue(reduce.waitForExistence(timeout: 30))
+        showControls()
+        let tip = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'par-dessus les autres apps'")).firstMatch
+        XCTAssertTrue(tip.waitForExistence(timeout: 10), "the tip on the reduce button does not show")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
+        // One tap, with the tip up: the player reduces at once.
+        reduce.tap()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5), "the tap went to the tip, not to the button")
+    }
+
     func testTheNextEpisodeStartsWhileReduced() throws {
         guard let film = ProcessInfo.processInfo.environment["PLAID_TEST_FILM"] else { throw XCTSkip("PLAID_TEST_FILM not set") }
         // The test film lasts 180 s: started near its end, the next episode follows by itself.
