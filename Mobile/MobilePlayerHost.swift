@@ -11,7 +11,10 @@ final class MobilePlayerHost {
     /// The session the controller loaded: the screen opened again does not load it twice.
     private(set) var loadedSessionID: PlaybackSession.ID?
     var isMinimized = false {
-        didSet { pictureInPicture?.startsByItself = !isMinimized }
+        didSet {
+            pictureInPicture?.startsByItself = !isMinimized
+            nowPlaying?.isReduced = isMinimized
+        }
     }
 
     func load(_ session: PlaybackSession, playback: PlaybackCoordinator) {
@@ -32,6 +35,7 @@ final class MobilePlayerHost {
         pictureInPicture?.end()
         pictureInPicture = nil
         ExternalDisplay.shared.video = nil
+        // Before `close()`, which comes back here through `PlaybackCoordinator.onClose`.
         self.controller = nil
         loadedSessionID = nil
         isMinimized = false

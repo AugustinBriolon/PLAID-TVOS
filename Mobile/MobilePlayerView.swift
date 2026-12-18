@@ -132,7 +132,6 @@ struct MobilePlayerView: View {
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
-            if !host.isMinimized { host.end() }
         }
     }
 

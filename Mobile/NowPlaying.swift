@@ -84,8 +84,19 @@ final class NowPlaying {
     /// The video on the AirPlay screen keeps playing in the background whatever the time, and so does a Chromecast's:
     /// its picture is libVLC's video track.
     private func backgroundChanged(_ inBackground: Bool) {
+        self.inBackground = inBackground
+        pictureNeedChanged()
+    }
+
+    private var inBackground = false
+    /// The player is reduced to the bar above the tabs: nobody sees the picture, as in the background.
+    var isReduced = false {
+        didSet { if isReduced != oldValue { pictureNeedChanged() } }
+    }
+
+    private func pictureNeedChanged() {
         videoOff?.cancel()
-        guard inBackground, !ExternalDisplay.shared.isActive, !controller.engine.isCasting else {
+        guard inBackground || isReduced, !ExternalDisplay.shared.isActive, !controller.engine.isCasting else {
             return controller.engine.setVideoHidden(false)
         }
         videoOff = Task { [weak self] in
@@ -104,14 +115,22 @@ final class NowPlaying {
         guard !hasEnded else { return }
         let engine = controller.engine
         withObservationTracking {
-            _ = (engine.phase, Int(engine.currentTime / 5))
+            _ = (engine.phase, engine.currentTime)
         } onChange: { [weak self] in
             Task { @MainActor in
-                self?.update()
-                self?.followEngine()
+                guard let self else { return }
+                // The clock moves several times a second: iOS is told on a change of state or of 5 s step only.
+                let shown = "\(engine.phase) \(Int(engine.currentTime / 5))"
+                if shown != self.lastShown {
+                    self.lastShown = shown
+                    self.update()
+                }
+                self.followEngine()
             }
         }
     }
+
+    private var lastShown = ""
 
     func update() {
         guard !hasEnded else { return }

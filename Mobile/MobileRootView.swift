@@ -53,12 +53,16 @@ struct MobileRootView: View {
         .task(id: playback.session?.id) {
             if let session = playback.session { player.load(session, playback: playback) }
         }
+        // A film that failed or ended by itself; one closed by the viewer, or replaced by another, ends in `onClose`,
+        // before its session goes, so its position is saved under its own title.
         .onChange(of: playback.session == nil && !playback.isResolving) { _, closed in
             if closed { player.end() }
         }
+        .onAppear { playback.onClose = { player.end() } }
         // Back on this iPhone from a TV (« Lire sur », or the TV lost): the picture is here again, so is the player.
+        // Not between two episodes, when AirPlay video stops for a moment.
         .onChange(of: player.controller?.engine.playsElsewhere) { wasElsewhere, elsewhere in
-            if wasElsewhere == true, elsewhere != true { player.isMinimized = false }
+            if wasElsewhere == true, elsewhere != true, player.controller?.isAdvancing != true { player.isMinimized = false }
         }
         // First launch, signed out: the sign-in page, which "Plus tard" dismisses for good (as on the Apple TV).
         .fullScreenCover(isPresented: Binding(get: { auth.showsWelcome }, set: { if !$0 { syncEngine.continueWithoutAccount() } })) {
@@ -131,6 +135,8 @@ struct MobileRootView: View {
             await LetterboxdSync.refreshIfDue(profileID: profiles.activeID, library: library)
         }
         .onChange(of: profiles.activeID) { _, id in
+            // A film reduced to the bar belongs to the profile that started it: its position is saved there first.
+            playback.close()
             library.switchProfile(to: id)
             extensions.switchProfile(to: id)
             syncEngine.triggerPushDebounced()
@@ -191,7 +197,8 @@ private struct NowPlayingAccessory: ViewModifier {
                         NowPlayingBar(controller: controller, zoom: zoom) { player.isMinimized = false }
                     }
                 }
-                .tabBarMinimizeBehavior(.onScrollDown)
+                // Folded on scroll only while the bar is there, as in the Music app: the tab bar alone stays put.
+                .tabBarMinimizeBehavior(player.isMinimized ? .onScrollDown : .automatic)
         } else {
             content
         }

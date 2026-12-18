@@ -303,4 +303,18 @@ struct PlaybackCoordinatorTests {
         await coordinator.play(item: movie("tt9"), preferred: stream("Manual", url: "https://manual"))
         #expect(coordinator.session?.candidates.map(\.url) == ["https://manual"])
     }
+
+    /// The iPhone's reduced player saves its position in `onClose`: the session it belongs to must still be there, also
+    /// when another title replaces it.
+    @Test func closingTellsThePlayerWhileItsSessionIsStillSet() async {
+        let coordinator = makeCoordinator(StubService())
+        var closed: [String?] = []
+        coordinator.onClose = { closed.append(coordinator.session?.item.id) }
+        await coordinator.play(item: movie("tt9"), preferred: stream("A", url: "https://a"))
+        await coordinator.play(item: movie("tt10"), preferred: stream("B", url: "https://b"))
+        #expect(closed == ["tt9"])
+        #expect(coordinator.session?.item.id == "tt10")
+        coordinator.close()
+        #expect(closed == ["tt9", "tt10"])
+    }
 }

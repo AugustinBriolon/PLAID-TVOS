@@ -47,7 +47,7 @@ struct MobileMiniPlayer: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(engine.phase == .opening)
+            .disabled(engine.phase != .playing && engine.phase != .paused)
             .accessibilityLabel(engine.phase == .playing ? "Pause" : "Lecture")
         }
         .padding(.leading, Theme.Spacing.s)
@@ -63,6 +63,8 @@ struct MobileMiniPlayer: View {
 /// Said once, on the player's « réduire » button: what the bar is, against Picture in Picture, which keeps the picture
 /// over other apps.
 struct ReducePlayerTip: Tip {
+    /// Over a film: a few times at most, then never again.
+    var options: [any TipOption] { [Tips.MaxDisplayCount(3)] }
     var title: Text { Text("Réduire le lecteur") }
     var message: Text? {
         Text("Le film continue en bas de l'écran pendant que vous parcourez Plaid. L'image dans l'image, elle, garde la vidéo par-dessus les autres apps.")

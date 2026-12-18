@@ -392,7 +392,13 @@ final class PlaybackCoordinator {
         fail(failure.message)
     }
 
+    /// Called by `close()` while the session is still set: the iPhone's player, which outlives its screen when reduced,
+    /// saves the position and stops there. Without it a film started from a page kept the reduced one playing, and
+    /// its position was then saved under the new title.
+    @ObservationIgnored var onClose: (() -> Void)?
+
     func close() {
+        onClose?()
         session = nil
         resolveToken += 1
         resolvingItem = nil
