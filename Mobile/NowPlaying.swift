@@ -1,5 +1,6 @@
 import AVFoundation
 import MediaPlayer
+import Observation
 import UIKit
 
 /// Lock screen, Control Center and AirPlay (ADR 0060): tells iOS what Plaid plays, takes its play/pause/±10 s/scrub
@@ -19,6 +20,7 @@ final class NowPlaying {
         try? session.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
         try? session.setActive(true)
         registerCommands()
+        followEngine()
         let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -94,7 +96,25 @@ final class NowPlaying {
         }
     }
 
+    private var hasEnded = false
+
+    /// iOS runs the lock screen's clock from the rate: a refresh on each change and every 5 s keeps it right. Followed
+    /// here rather than from the player's view, whose updates wait while the app is in the background or minimized.
+    private func followEngine() {
+        guard !hasEnded else { return }
+        let engine = controller.engine
+        withObservationTracking {
+            _ = (engine.phase, Int(engine.currentTime / 5))
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.update()
+                self?.followEngine()
+            }
+        }
+    }
+
     func update() {
+        guard !hasEnded else { return }
         let engine = controller.engine
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: controller.session?.item.name ?? "Plaid",
@@ -126,6 +146,7 @@ final class NowPlaying {
     }
 
     func end() {
+        hasEnded = true
         for (command, target) in commandTargets { command.removeTarget(target) }
         commandTargets = []
         observers.forEach(NotificationCenter.default.removeObserver)
@@ -142,7 +163,12 @@ final class NowPlaying {
         commands.skipForwardCommand.preferredIntervals = [10]
         commands.skipBackwardCommand.preferredIntervals = [10]
         add(commands.playCommand) { _ in engine.play() }
-        add(commands.pauseCommand) { _ in engine.pause() }
+        // During a cast the keep-alive sound plays on, and iOS draws Control Center's button from the app's sound,
+        // not from the rate: it shows « pause » and sends pause even when the TV is paused (two pauses in a row in a
+        // tester's report, 2026-12-18). A pause while paused is the viewer asking to play.
+        add(commands.pauseCommand) { _ in
+            engine.isCasting && engine.phase == .paused ? engine.play() : engine.pause()
+        }
         add(commands.togglePlayPauseCommand) { _ in engine.togglePlayPause() }
         add(commands.skipForwardCommand) { _ in engine.seek(to: engine.currentTime + 10) }
         add(commands.skipBackwardCommand) { _ in engine.seek(to: engine.currentTime - 10) }

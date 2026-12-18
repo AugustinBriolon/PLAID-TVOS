@@ -55,6 +55,8 @@ final class ChromecastPlayback: RemoteVideoPlayback {
     private var commandAt = Date.distantPast
     /// The TV played since this stream's LOAD. A film loaded paused reports 0 s until it plays: the phone showed 0:00.
     private var playedSinceLoad = false
+    /// PLAY sent once after this stream's LOAD: an older Chromecast loads the film paused whatever `autoplay` says.
+    private var nudgedSinceLoad = false
     private var heldPosition = 0.0
     private var wantsToPlay = true
     private var attempt = 0
@@ -330,6 +332,7 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         pendingLoad = nil
         status = nil
         playedSinceLoad = false
+        nudgedSinceLoad = false
         loadedAt = Date()
         requestID += 1
         loadRequestID = requestID
@@ -355,6 +358,16 @@ final class ChromecastPlayback: RemoteVideoPlayback {
         case "PLAYING", "PAUSED":
             hasPlayed = true
             if new.playerState == "PLAYING" { playedSinceLoad = true }
+            // A 2nd-generation Chromecast (CrKey 1.56, 2026-12-18) answered a LOAD with autoplay on by PAUSED: the
+            // viewer had to press play. The statuses it sends meanwhile still say PAUSED: `commandAt` covers them.
+            if new.playerState == "PAUSED", wantsToPlay, !playedSinceLoad, !nudgedSinceLoad {
+                nudgedSinceLoad = true
+                commandAt = Date()
+                note("loaded paused despite autoplay: PLAY sent")
+                sendMedia(["type": "PLAY"])
+                onChange?()
+                return
+            }
             // Sent before the viewer's last tap: the button flipped back and forth, and the viewer tapped again.
             if Date().timeIntervalSince(commandAt) < Self.commandSettling, (new.playerState == "PLAYING") != wantsToPlay {
                 onChange?()

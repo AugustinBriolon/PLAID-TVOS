@@ -30,6 +30,8 @@ const PROFILES = {
   // Its AAC decoder takes stereo only: a 5.1 stream plays half a second, then the player stops on an error (a tester's
   // « Sarah », 2026-12-07). Headless Chrome decodes 5.1, so the simulator stops it the same way.
   'chromecast-3': { model: 'Chromecast', video: { h264: 1080, vp8: 1080 }, audio: COMMON_AUDIO, maxAudioChannels: 2 },
+  // A 2nd generation (CrKey 1.56, a tester's « Sarah », 2026-12-18): it answers a LOAD with autoplay on by PAUSED.
+  'chromecast-2': { model: 'Chromecast', video: { h264: 1080, vp8: 1080 }, audio: COMMON_AUDIO, maxAudioChannels: 2, loadsPaused: true },
   // A TV whose model says nothing of its sound, with a stereo-only decoder: the app's retry in stereo is what plays.
   'stereo-tv': { model: 'Stereo TV', video: { h264: 1080 }, audio: COMMON_AUDIO, maxAudioChannels: 2 },
   'chromecast-ultra': { model: 'Chromecast Ultra', video: { h264: 1080, vp8: 2160, hevc: 2160, vp9: 2160 }, audio: [...COMMON_AUDIO, 'ac-3', 'ec-3'] },
@@ -177,7 +179,7 @@ async function onLoad(p) {
   log('load', { kind: hls ? 'whole-film playlist' : 'single file (libVLC)', contentType: m.contentType, streamType: m.streamType, at: p.currentTime || 0, title: m.metadata?.title });
   probe(url, hls);
   media.loading = true;
-  const result = await evaluate(`sim.load(${JSON.stringify(url)}, ${Number(p.currentTime || 0)}, ${p.autoplay !== false}, ${hls})`);
+  const result = await evaluate(`sim.load(${JSON.stringify(url)}, ${Number(p.currentTime || 0)}, ${p.autoplay !== false && !profile.loadsPaused}, ${hls})`);
   media.loading = false;
   checks.load = result.ok;
   if (!result.ok) {
