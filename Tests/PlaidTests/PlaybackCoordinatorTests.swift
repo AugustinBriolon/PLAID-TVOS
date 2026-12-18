@@ -317,4 +317,33 @@ struct PlaybackCoordinatorTests {
         coordinator.close()
         #expect(closed == ["tt9", "tt10"])
     }
+
+    /// The iPhone asks before a title replaces a film reduced to its bar: a refusal changes nothing.
+    @Test func aRefusedReplacementKeepsTheFilmPlaying() async {
+        let coordinator = makeCoordinator(StubService())
+        var asked: [String] = []
+        var answer = false
+        coordinator.confirmReplacing = { item in
+            asked.append(item.id)
+            return answer
+        }
+        var closed = 0
+        coordinator.onClose = { closed += 1 }
+        await coordinator.play(item: movie("tt9"), preferred: stream("A", url: "https://a"))
+        #expect(asked.isEmpty) // nothing playing: nothing to ask
+
+        await coordinator.play(item: movie("tt10"), preferred: stream("B", url: "https://b"))
+        #expect(asked == ["tt10"])
+        #expect(coordinator.session?.item.id == "tt9")
+        #expect(closed == 0)
+
+        answer = true
+        await coordinator.play(item: movie("tt10"), preferred: stream("B", url: "https://b"))
+        #expect(coordinator.session?.item.id == "tt10")
+        #expect(closed == 1)
+
+        // The next episode of the series playing is not a replacement.
+        await coordinator.playNextEpisode()
+        #expect(asked == ["tt10", "tt10"])
+    }
 }

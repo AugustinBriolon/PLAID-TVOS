@@ -91,6 +91,9 @@ final class PlaybackCoordinator {
     func play(item: MediaItem, video: VideoItem? = nil, episodes: [VideoItem]? = nil, preferred: StreamItem? = nil,
               startAt: Double? = nil, keepsPlayer: Bool = false) async {
         guard !isResolving else { return }
+        if session != nil, !keepsPlayer, let confirmReplacing {
+            guard await confirmReplacing(item), !isResolving else { return }
+        }
         lastPlay = (item, video, episodes, preferred)
         // Drop any prior session first so a new PlayerView cannot overlap a live VLC instance.
         if session != nil, !keepsPlayer { close() }
@@ -164,7 +167,10 @@ final class PlaybackCoordinator {
 
     /// Plays what another screen handed over: its source, its second, its audio and subtitles.
     func play(_ cast: CastRequest) async {
-        if session != nil { close() }
+        if session != nil {
+            if let confirmReplacing, !(await confirmReplacing(cast.item)) { return }
+            close()
+        }
         castID = cast.id
         let videoID = cast.video?.id ?? cast.item.id
         library.rememberPlayback(for: videoID) { choice in
@@ -233,6 +239,15 @@ final class PlaybackCoordinator {
         subtitleMode: SubtitlePreferenceMode
     ) {
         guard !isResolving else { return }
+        if session != nil, let confirmReplacing {
+            Task {
+                guard await confirmReplacing(item), !isResolving else { return }
+                close()
+                playDownload(item: item, video: video, fileURL: fileURL, episodes: episodes, audioLanguage: audioLanguage,
+                             subtitleLanguage: subtitleLanguage, subtitleMode: subtitleMode)
+            }
+            return
+        }
         if session != nil { close() }
         let local = StreamItem(name: item.name, title: "Téléchargement", url: fileURL.absoluteString)
         let resume = library.resumePosition(for: video?.id ?? item.id)
@@ -396,6 +411,9 @@ final class PlaybackCoordinator {
     /// saves the position and stops there. Without it a film started from a page kept the reduced one playing, and
     /// its position was then saved under the new title.
     @ObservationIgnored var onClose: (() -> Void)?
+    /// Asked before a title replaces the one playing; false keeps the one playing. The iPhone asks the viewer when the
+    /// player is reduced to its bar: a tap on « Lecture » elsewhere would end that film without a word.
+    @ObservationIgnored var confirmReplacing: ((MediaItem) async -> Bool)?
 
     func close() {
         onClose?()

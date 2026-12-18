@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 
 /// The film open on the iPhone, kept apart from the player's screen: reduced, the screen closes and the film plays on
@@ -15,6 +16,32 @@ final class MobilePlayerHost {
             pictureInPicture?.startsByItself = !isMinimized
             nowPlaying?.isReduced = isMinimized
         }
+    }
+
+    /// A title asked to play while this film is reduced: the viewer says whether it takes its place.
+    struct Replacement: Identifiable {
+        let id = UUID()
+        let playing: String
+        let next: String
+        fileprivate let answer: CheckedContinuation<Bool, Never>
+    }
+
+    private(set) var replacement: Replacement?
+
+    /// True at once when no reduced film is at stake; the same film asked again opens its player instead.
+    func confirmReplacing(with item: MediaItem) async -> Bool {
+        guard isMinimized, let playing = controller?.session?.item else { return true }
+        if playing.id == item.id, playing.type == .movie {
+            isMinimized = false
+            return false
+        }
+        answerReplacement(false)
+        return await withCheckedContinuation { replacement = Replacement(playing: playing.name, next: item.name, answer: $0) }
+    }
+
+    func answerReplacement(_ replaces: Bool) {
+        replacement?.answer.resume(returning: replaces)
+        replacement = nil
     }
 
     func load(_ session: PlaybackSession, playback: PlaybackCoordinator) {
@@ -37,6 +64,7 @@ final class MobilePlayerHost {
         ExternalDisplay.shared.video = nil
         // Before `close()`, which comes back here through `PlaybackCoordinator.onClose`.
         self.controller = nil
+        answerReplacement(false)
         loadedSessionID = nil
         isMinimized = false
         controller.close()

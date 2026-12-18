@@ -58,7 +58,11 @@ struct MobileRootView: View {
         .onChange(of: playback.session == nil && !playback.isResolving) { _, closed in
             if closed { player.end() }
         }
-        .onAppear { playback.onClose = { player.end() } }
+        .onAppear {
+            playback.onClose = { player.end() }
+            playback.confirmReplacing = { await player.confirmReplacing(with: $0) }
+        }
+        .modifier(ReplacementQuestion(player: player))
         // Back on this iPhone from a TV (« Lire sur », or the TV lost): the picture is here again, so is the player.
         // Not between two episodes, when AirPlay video stops for a moment.
         .onChange(of: player.controller?.engine.playsElsewhere) { wasElsewhere, elsewhere in
@@ -94,6 +98,15 @@ struct MobileRootView: View {
             auth.dismissWelcome()
             let item = MediaItem(id: PlaybackCoordinator.testLinkItemID, name: "Film de test", type: .movie)
             Task { await playback.play(item: item, preferred: StreamItem(name: "Test", url: link)) }
+            // `PLAID_DEBUG_PLAY_SECOND=25,45`: another film asked to play at those seconds, as a « Lecture » tapped
+            // on a page while the first one is reduced (`MiniPlayerTests`).
+            for delay in (ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAY_SECOND"] ?? "").split(separator: ",").compactMap({ Double($0) }) {
+                Task {
+                    try? await Task.sleep(for: .seconds(delay))
+                    let other = MediaItem(id: "debug:other", name: "Autre film", type: .movie)
+                    await playback.play(item: other, preferred: StreamItem(name: "Test", url: link))
+                }
+            }
         }
         #endif
         #if DEBUG
@@ -179,6 +192,23 @@ struct MobileRootView: View {
                     .padding(.horizontal, Theme.Spacing.m)
                     .padding(.bottom, Theme.Spacing.xs)
             }
+        }
+    }
+}
+
+/// Asked when a title is started while another plays reduced to its bar (`MobilePlayerHost.confirmReplacing`).
+private struct ReplacementQuestion: ViewModifier {
+    let player: MobilePlayerHost
+
+    func body(content: Content) -> some View {
+        content.alert("Remplacer la lecture en cours ?", isPresented: Binding(
+            get: { player.replacement != nil },
+            set: { if !$0 { player.answerReplacement(false) } }
+        ), presenting: player.replacement) { replacement in
+            Button("Lire « \(replacement.next) »") { player.answerReplacement(true) }
+            Button("Annuler", role: .cancel) { player.answerReplacement(false) }
+        } message: { replacement in
+            Text("« \(replacement.playing) » est en cours de lecture et s'arrêtera. Sa position est enregistrée.")
         }
     }
 }
