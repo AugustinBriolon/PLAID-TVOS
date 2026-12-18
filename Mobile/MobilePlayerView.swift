@@ -6,13 +6,11 @@ import SwiftUI
 struct MobilePlayerView: View {
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Set while the film plays on a TV and the viewer browses the app: the player stays alive, out of sight, and
-    /// `MobileMiniPlayer` stands for it above the tab bar.
-    @Binding var minimized: PlayerController?
-    @State private var controller: PlayerController?
+    /// Holds the film: reduced during a cast, this screen closes and the film plays on.
+    let host: MobilePlayerHost
+    private var controller: PlayerController? { host.controller }
+    private var pictureInPicture: PictureInPicture? { host.pictureInPicture }
     @State private var externalDisplay = ExternalDisplay.shared
-    @State private var nowPlaying: NowPlaying?
-    @State private var pictureInPicture: PictureInPicture?
     @State private var showsCast = false
     @State private var showsTracks = false
     /// The system AirPlay menu is open: the controls must stay, or its button leaves and the menu closes with it.
@@ -79,15 +77,8 @@ struct MobilePlayerView: View {
         .animation(Theme.Motion.fade, value: controller?.showsSkipOpening)
         .animation(Theme.Motion.fade, value: controller?.restartUndoPosition == nil)
         .animation(.easeOut(duration: 0.2), value: controller == nil)
-        .persistentSystemOverlays(minimized == nil ? .hidden : .automatic)
-        .statusBarHidden(minimized == nil && controlsVisible == false)
-        .opacity(minimized == nil ? 1 : 0)
-        .allowsHitTesting(minimized == nil)
-        .accessibilityHidden(minimized != nil)
-        // Back on this iPhone (« Lire sur », or the TV lost): the film is here again, so is the player.
-        .onChange(of: controller?.engine.playsElsewhere) { _, elsewhere in
-            if elsewhere != true { minimized = nil }
-        }
+        .persistentSystemOverlays(.hidden)
+        .statusBarHidden(controlsVisible == false)
         .sheet(isPresented: $showsCast, onDismiss: interact) {
             if let controller { MobileCastSheet(controller: controller) }
         }
@@ -111,14 +102,10 @@ struct MobilePlayerView: View {
                 controller?.engine.airPlayVideoTarget = question.name
             })
         }
-        .task(id: playback.session?.id) {
-            guard let session = playback.session else { return }
-            let controller = controller ?? PlayerController(playback: playback)
-            self.controller = controller
+        // The host loads each session (`MobileRootView`); this screen, opened again after a reduction, only shows it.
+        .task(id: host.loadedSessionID) {
+            guard let controller else { return }
             externalDisplay.video = controller.engine.videoView
-            if nowPlaying == nil { nowPlaying = NowPlaying(controller: controller) }
-            if pictureInPicture == nil { pictureInPicture = PictureInPicture(engine: controller.engine) }
-            controller.load(session)
             externalDisplay.refreshSoundRoute()
             sendPicture(to: externalDisplay.soundName)
             interact()
@@ -143,12 +130,7 @@ struct MobilePlayerView: View {
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
-            nowPlaying?.end()
-            nowPlaying = nil
-            pictureInPicture?.end()
-            pictureInPicture = nil
-            externalDisplay.video = nil
-            controller?.close()
+            if !host.isMinimized { host.end() }
         }
     }
 
@@ -167,7 +149,7 @@ struct MobilePlayerView: View {
         for _ in 0..<60 where controller.engine.phase != .playing || !controller.engine.playsElsewhere {
             try? await Task.sleep(for: .seconds(1))
         }
-        minimized = controller
+        host.isMinimized = true
     }
     #endif
 
@@ -304,7 +286,7 @@ struct MobilePlayerView: View {
 
             if controller.engine.playsElsewhere {
                 Button {
-                    minimized = controller
+                    host.isMinimized = true
                 } label: {
                     Image(systemName: "chevron.down")
                         .font(.body.weight(.semibold))

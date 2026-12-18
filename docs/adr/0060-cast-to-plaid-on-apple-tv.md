@@ -409,8 +409,8 @@ Accepted.
     background and with the player reduced.
   - During a cast or AirPlay video the player can be reduced (chevron): it stays alive, out of sight, and a mini
     player above the tab bar shows the title, the TV and play/pause; a tap opens the player again. It comes back by
-    itself when the film returns to the phone. The player is an overlay of the tab view rather than a full-screen
-    cover for that. Freeze exception on the owner's go (ADR 0095).
+    itself when the film returns to the phone. The film lives in `MobilePlayerHost`, not in the player's screen:
+    reducing closes the full-screen cover and the film plays on, and the next episode loads while reduced. Freeze exception on the owner's go (ADR 0095).
 
 ## Consequences
 

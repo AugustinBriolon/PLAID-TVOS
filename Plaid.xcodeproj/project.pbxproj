@@ -434,6 +434,7 @@
 		F29726E1E7A3A7D53F703C7A /* PlaidApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E83A4B6DB81DE0BED366F627 /* PlaidApp.swift */; };
 		F2B0A390561497C2BA1D0AD7 /* AppTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DD40783C3A26291E4ABBBB9 /* AppTab.swift */; };
 		F2DE905D7CDF80E86F0AE562 /* AddonManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F16BBBAAB0E9644F2CB672E /* AddonManifest.swift */; };
+		F2F48110F902C019F80BCEDF /* MobilePlayerHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE296C87B92711088D1179C1 /* MobilePlayerHost.swift */; };
 		F36A65EDE8BDDECDE6F2F566 /* CalendarEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B113CA8A406567DD182BB48 /* CalendarEntry.swift */; };
 		F437316112569054E8105C78 /* HomeFailureRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E2AC19062516B426BFE22DA /* HomeFailureRecovery.swift */; };
 		F4C24761F45618CDE6B37F71 /* EpisodeAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 267CE76CABC9190CF90454A6 /* EpisodeAlerts.swift */; };
@@ -793,6 +794,7 @@
 		EDEA076C6FE13A715FB552AA /* MobileReleaseCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileReleaseCalendar.swift; sourceTree = "<group>"; };
 		EE18B7AD79C92BD21319A5DE /* ReleaseStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseStore.swift; sourceTree = "<group>"; };
 		EE23F9ED215924C2172BC531 /* DesignTokenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokenTests.swift; sourceTree = "<group>"; };
+		EE296C87B92711088D1179C1 /* MobilePlayerHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobilePlayerHost.swift; sourceTree = "<group>"; };
 		EEAFCDE6320A2ED96F7BB197 /* ReleaseCalendarModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseCalendarModel.swift; sourceTree = "<group>"; };
 		EF33E1FD23441CE959548B39 /* MobilePersonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobilePersonView.swift; sourceTree = "<group>"; };
 		F026DECD4A57E6B137D36E5C /* SearchResultsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchResultsTests.swift; sourceTree = "<group>"; };
@@ -1279,6 +1281,7 @@
 				B7B08498386A82F6A7B952AE /* MobileLetterboxdView.swift */,
 				578805041D2783A0313DD1A3 /* MobilePairTVView.swift */,
 				EF33E1FD23441CE959548B39 /* MobilePersonView.swift */,
+				EE296C87B92711088D1179C1 /* MobilePlayerHost.swift */,
 				C18DA324508A3F54151A2257 /* MobilePlayerView.swift */,
 				42141107838CEB6A5B179A15 /* MobileProfileEditorView.swift */,
 				EB92A27D0BCEC751E4E222DF /* MobileProfilesView.swift */,
@@ -2039,6 +2042,7 @@
 				DD9EDEA53F2435A7C7411E6E /* MobileMiniPlayer.swift in Sources */,
 				74F15E342428EBE4B1909F3F /* MobilePairTVView.swift in Sources */,
 				7E07416D225F46D59929CFF0 /* MobilePersonView.swift in Sources */,
+				F2F48110F902C019F80BCEDF /* MobilePlayerHost.swift in Sources */,
 				BD0CCA4A65A3958CD6C32A4F /* MobilePlayerView.swift in Sources */,
 				C856B3E92EAC36F145CE2020 /* MobileProfileEditorView.swift in Sources */,
 				4A52EC5C57C21D89CEB3E231 /* MobileProfilesView.swift in Sources */,

@@ -13,8 +13,8 @@ struct MobileRootView: View {
     @State private var selectedTab: AppTab = .home
     /// Raised each time the Recherche tab is chosen: the search field takes focus and the keyboard opens.
     @State private var searchRequest = 0
-    /// The player reduced while the film plays on a TV (`MobilePlayerView.minimized`).
-    @State private var minimizedPlayer: PlayerController?
+    /// The film open on this iPhone, which outlives the player's screen while it is reduced during a cast.
+    @State private var player = MobilePlayerHost()
 
     /// Choosing Recherche raises the search request, so the keyboard opens (a re-tap too, where the platform sends it).
     private var tabSelection: Binding<AppTab> {
@@ -36,19 +36,26 @@ struct MobileRootView: View {
             tab(.myList) { MobileMyListView() }
             tab(.search) { MobileSearchView(focusRequest: searchRequest) }
         }
-        // The player opens at once and searches for a source inside itself. An overlay rather than a full-screen
-        // cover: reduced during a cast, it stays alive under the tabs the viewer browses.
-        .overlay {
-            if playback.session != nil || playback.isResolving {
-                MobilePlayerView(minimized: $minimizedPlayer)
-                    .transition(.move(edge: .bottom))
-            }
+        // The player opens at once and searches for a source inside itself. Reduced during a cast, it closes and the
+        // film plays on in `player`.
+        .fullScreenCover(isPresented: Binding(
+            get: { (playback.session != nil || playback.isResolving) && !player.isMinimized },
+            set: { if !$0, !player.isMinimized { playback.close() } }
+        )) {
+            MobilePlayerView(host: player)
         }
-        .animation(.easeOut(duration: 0.3), value: playback.session != nil || playback.isResolving)
-        .animation(.easeOut(duration: 0.25), value: minimizedPlayer == nil)
+        // Here rather than in the player's screen: the next episode loads while the player is reduced too.
+        .task(id: playback.session?.id) {
+            if let session = playback.session { player.load(session, playback: playback) }
+        }
         .onChange(of: playback.session == nil && !playback.isResolving) { _, closed in
-            if closed { minimizedPlayer = nil }
+            if closed { player.end() }
         }
+        // Back on this iPhone (« Lire sur », or the TV lost): the film is here again, so is the player.
+        .onChange(of: player.controller?.engine.playsElsewhere) { _, elsewhere in
+            if elsewhere != true { player.isMinimized = false }
+        }
+        .animation(.easeOut(duration: 0.25), value: player.isMinimized)
         // First launch, signed out: the sign-in page, which "Plus tard" dismisses for good (as on the Apple TV).
         .fullScreenCover(isPresented: Binding(get: { auth.showsWelcome }, set: { if !$0 { syncEngine.continueWithoutAccount() } })) {
             MobileSignInView(dismissTitle: "Plus tard") { syncEngine.continueWithoutAccount() }
@@ -148,8 +155,8 @@ struct MobileRootView: View {
         Tab(destination.title, systemImage: destination.symbol, value: destination) {
             MobileStack(content: content)
                 .safeAreaInset(edge: .bottom) {
-                    if let minimizedPlayer {
-                        MobileMiniPlayer(controller: minimizedPlayer) { self.minimizedPlayer = nil }
+                    if player.isMinimized, let controller = player.controller {
+                        MobileMiniPlayer(controller: controller) { player.isMinimized = false }
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
