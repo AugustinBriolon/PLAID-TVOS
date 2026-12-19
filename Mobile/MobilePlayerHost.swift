@@ -141,9 +141,10 @@ final class MobilePlayerHost {
 
     func untilStill() async {
         guard isMoving else { return }
-        // A film never waits more than a second, should an animation never report its end.
+        // Should an animation never report its end. Not sooner: just after launch an opening took more than a
+        // second, and the film started mid-way froze the half-open player for 3.6 s (2026-12-19).
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: .seconds(4))
             self?.isMoving = false
         }
         await withCheckedContinuation { stillWaiters.append($0) }

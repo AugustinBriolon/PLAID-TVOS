@@ -32,8 +32,7 @@ struct MobileHomeView: View {
                     guard !playback.isResolving else { return }
                     // Under the player: closing it lands on the title, not on the home (ADR 0099). Once the player covers
                     // the screen, so it grows out of the card alone.
-                    // Closed, the page zooms back into the card the film came out of.
-                    let open: () -> Void = { openTitle?(entry.item, from: entry.cardSourceID) }
+                    let open: () -> Void = { openTitle?(entry.item) }
                     if let player { player.openUnderPlayer(open) } else { open() }
                     Task { await playback.play(item: entry.item, video: entry.video) }
                 } onRemove: { entry in
@@ -187,8 +186,6 @@ private struct MobileBillboard: View {
 extension PlaybackProgress {
     /// The picture of its « Reprendre la lecture » card, which the player grows out of.
     var artworkURL: URL? { video?.thumbnailURL ?? item.backgroundURL ?? item.posterURL }
-    /// Its card's id for `matchedTransitionSource`: the title page opened under the player closes into the card.
-    var cardSourceID: String { "continue|\(item.id)" }
 }
 
 /// Horizontal « Reprendre la lecture »: same data as the Apple TV row, synced via `LibraryStore`.
@@ -227,16 +224,6 @@ struct MobileContinueShelf: View {
     }
 }
 
-/// Marks a view the title pages zoom back into, when the stack has a namespace for them.
-private struct TransitionSource: ViewModifier {
-    let id: String
-    @Environment(\.posterNamespace) private var posters
-
-    func body(content: Content) -> some View {
-        if let posters { content.matchedTransitionSource(id: id, in: posters) } else { content }
-    }
-}
-
 /// A continue-watching card that tells the player where it is, so the player grows out of it.
 private struct ContinueCardButton: View {
     let entry: PlaybackProgress
@@ -254,7 +241,6 @@ private struct ContinueCardButton: View {
             MobileContinueCard(entry: entry, wide: wide)
         }
         .buttonStyle(.plain)
-        .modifier(TransitionSource(id: entry.cardSourceID))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame.rect = $0 }
     }
 

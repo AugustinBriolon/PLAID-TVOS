@@ -3,7 +3,8 @@ import SwiftUI
 /// A cast or crew member opened from a given place: the source id lets the page zoom out of that very portrait.
 struct PersonRoute: Hashable {
     let member: CastMember
-    let sourceID: String
+    /// Nil when no portrait on screen stands for the person: the page slides in (`ZoomFromSource`).
+    let sourceID: String?
 }
 
 /// A portrait and its caption that open the person's page; the page grows out of the round portrait only,

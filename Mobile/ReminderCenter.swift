@@ -56,7 +56,7 @@ final class ReminderCenter {
         guard let id = userInfo["titleID"] as? String, id.range(of: #"^tmdb:\d{1,9}$"#, options: .regularExpression) != nil else { return nil }
         let type = (userInfo["type"] as? String).flatMap(MediaType.init(rawValue:)) ?? .series
         let item = MediaItem(id: id, name: userInfo["titleName"] as? String ?? "", type: type)
-        return PosterRoute(item: item, sourceID: "alert|\(id)", season: userInfo["season"] as? Int)
+        return PosterRoute(item: item, sourceID: nil, season: userInfo["season"] as? Int)
     }
 }
 

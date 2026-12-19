@@ -164,3 +164,11 @@ leaves the tab bar while the player still covers the screen; a leaving player le
 
 Left: 70–110 ms between the tap and the first moving frame, at both ends, where the frame stands still (no jump). The
 simulator's frame pacing is not the device's: not measured on an iPhone.
+
+Amended the same day: a page zooms out of its source only when the source is on screen (`ZoomFromSource`). Pages
+opened from code (a menu, a reminder, « Voir tout », the player) had a source id with no view behind it; iOS then shrank
+the page under them into a rounded card, a dark band behind the Dynamic Island (owner's recording). They slide in now,
+and the title page under the player no longer closes into the resume card, whose picture emptied during the zoom. The
+film's start waits up to 4 s, not 1 s, for the opening to end: just after launch the opening took longer, and the film
+started mid-way froze the half-open player. Multi-second stalls seen in the simulator that afternoon came with
+`kernel_task` at 262 % CPU (the Mac throttling), not from the app: its main thread was idle in a Time Profiler trace.

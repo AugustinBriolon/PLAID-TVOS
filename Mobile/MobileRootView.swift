@@ -358,10 +358,11 @@ private struct NowPlayingBar: View {
     }
 }
 
-/// A poster opened from a given place: the source id lets the title page zoom out of that very poster.
+/// A poster opened from a given place: the source id lets the title page zoom out of that very poster. Nil when no
+/// poster on screen stands for it (a menu, a reminder, the player): the page slides in (`ZoomFromSource`).
 struct PosterRoute: Hashable {
     let item: MediaItem
-    let sourceID: String
+    let sourceID: String?
     /// Set by a saga card that stands for one season.
     var season: Int? = nil
 }
@@ -373,10 +374,9 @@ extension EnvironmentValues {
 /// Navigation stack whose title and person pages grow out of the tapped poster or portrait.
 /// Opens a title page from code, e.g. a context menu, where no link can be tapped.
 struct OpenTitleAction {
-    let open: (MediaItem, Int?, String?) -> Void
-    /// `season`: the season the title page opens on (an episode chosen in the calendar). `sourceID`: a view marked
-    /// with `matchedTransitionSource` the page zooms back into when it closes.
-    func callAsFunction(_ item: MediaItem, season: Int? = nil, from sourceID: String? = nil) { open(item, season, sourceID) }
+    let open: (MediaItem, Int?) -> Void
+    /// `season`: the season the title page opens on (an episode chosen in the calendar).
+    func callAsFunction(_ item: MediaItem, season: Int? = nil) { open(item, season) }
 }
 
 extension EnvironmentValues {
@@ -394,7 +394,7 @@ struct MobileStack<Content: View>: View {
                 .background(Theme.Palette.canvas)
                 .navigationDestination(for: PosterRoute.self) { route in
                     MobileDetailView(item: route.item, season: route.season)
-                        .navigationTransition(.zoom(sourceID: route.sourceID, in: posters))
+                        .modifier(ZoomFromSource(sourceID: route.sourceID, namespace: posters))
                 }
                 .navigationDestination(for: BrandHub.self) { MobileHubCatalogView(hub: $0) }
                 .navigationDestination(for: PeopleSearchRoute.self) { MobilePeopleSearchView(query: $0.query) }
@@ -402,13 +402,29 @@ struct MobileStack<Content: View>: View {
                 .navigationDestination(for: SagaCollection.self) { MobileSagaView(saga: $0) }
                 .navigationDestination(for: PersonRoute.self) { route in
                     MobilePersonView(member: route.member)
-                        .navigationTransition(.zoom(sourceID: route.sourceID, in: posters))
+                        .modifier(ZoomFromSource(sourceID: route.sourceID, namespace: posters))
                 }
         }
         .environment(\.posterNamespace, posters)
-        .environment(\.openTitle, OpenTitleAction { item, season, sourceID in
-            path.append(PosterRoute(item: item, sourceID: sourceID ?? "menu|\(item.id)", season: season))
+        .environment(\.openTitle, OpenTitleAction { item, season in
+            path.append(PosterRoute(item: item, sourceID: nil, season: season))
         })
+    }
+}
+
+/// A page zooms out of its source only when the source is on screen. Zoomed out of nothing, iOS shrank the page
+/// under it into a rounded card, with a dark band behind the Dynamic Island (owner's recording, 2026-12-19): a page
+/// opened from code slides in instead.
+private struct ZoomFromSource: ViewModifier {
+    let sourceID: String?
+    let namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        if let sourceID {
+            content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+        } else {
+            content
+        }
     }
 }
 
@@ -609,7 +625,7 @@ struct MobileSearchView: View {
         case .spotlight:
             if let spotlight = model.results.spotlight {
                 if let person = spotlight.person {
-                    titles(spotlight.title, spotlight.works, seeAll: PersonRoute(member: person, sourceID: "seeall|\(person.id)"))
+                    titles(spotlight.title, spotlight.works, seeAll: PersonRoute(member: person, sourceID: nil))
                 } else if let studio = spotlight.studio {
                     titles("Films \(spotlight.title)", spotlight.works, seeAll: studio)
                 }
