@@ -37,7 +37,8 @@ final class PictureInPicture: NSObject {
         let layer = engine.frameSink.displayLayer
         layer.controlTimebase = timebase
         let playback = PlaybackDelegate()
-        controller = AVPictureInPictureController(contentSource: .init(sampleBufferDisplayLayer: layer, playbackDelegate: playback))
+        source = .init(sampleBufferDisplayLayer: layer, playbackDelegate: playback)
+        controller = AVPictureInPictureController(contentSource: source)
         super.init()
         playback.owner = self
         self.playback = playback
@@ -56,6 +57,8 @@ final class PictureInPicture: NSObject {
     }
 
     private var resignObserver: NSObjectProtocol?
+    /// What the window shows; taken off the controller while the film plays elsewhere (`sync`).
+    private let source: AVPictureInPictureController.ContentSource
 
     /// The content source keeps its delegate weakly.
     private var playback: PlaybackDelegate?
@@ -78,9 +81,18 @@ final class PictureInPicture: NSObject {
         CMTimebaseSetRate(timebase, rate: playing ? 1 : 0)
         // Leaving the app opens the window only for a film watched on this screen: not reduced to the bar, and not
         // while AirPlay takes the sound or the picture (an Apple TV, 2026-12-19: the window opened by itself there).
-        let automatic = engine.offersPictureInPicture && startsByItself && !Self.airPlayIsOn
+        let possible = engine.offersPictureInPicture && !Self.airPlayIsOn
+        let automatic = possible && startsByItself
         if controller.canStartPictureInPictureAutomaticallyFromInline != automatic {
             controller.canStartPictureInPictureAutomaticallyFromInline = automatic
+        }
+        // Turned off, the automatic start still opened the window over an AirPlay film on the owner's iPhone
+        // (2026-12-19): with no content while the film plays elsewhere, iOS has nothing to put in a window.
+        if !possible, controller.contentSource != nil, !controller.isPictureInPictureActive {
+            controller.contentSource = nil
+            CastDiagnostics.shared.note("picture in picture off: the film plays elsewhere")
+        } else if possible, controller.contentSource == nil {
+            controller.contentSource = source
         }
         if playing != wasPlaying {
             wasPlaying = playing

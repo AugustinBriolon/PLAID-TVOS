@@ -354,7 +354,9 @@ struct MobilePlayerView: View {
             .accessibilityLabel("Lire sur")
             .accessibilityValue(controller.engine.isCasting ? "Lecture sur \(controller.engine.castName ?? "un autre appareil")" : "")
 
-            if let pictureInPicture, controller.engine.offersPictureInPicture, !externalDisplay.isActive {
+            // Not while AirPlay takes the sound: the window has no content then (`PictureInPicture.sync`).
+            if let pictureInPicture, controller.engine.offersPictureInPicture, !externalDisplay.isActive,
+               externalDisplay.soundName == nil {
                 Button { pictureInPicture.start() } label: {
                     Image(systemName: "pip.enter")
                         .font(.body.weight(.semibold))
