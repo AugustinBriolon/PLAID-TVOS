@@ -60,8 +60,10 @@ final class PictureInPicture: NSObject {
         let playing = engine.phase == .playing
         CMTimebaseSetTime(timebase, time: CMTime(seconds: engine.currentTime, preferredTimescale: 600))
         CMTimebaseSetRate(timebase, rate: playing ? 1 : 0)
-        // Leaving the app opens the window only for a film that is on this screen.
-        let automatic = engine.offersPictureInPicture && startsByItself
+        // Leaving the app opens the window only for a film watched on this screen: not reduced to the bar, and not
+        // while AirPlay takes the sound or the picture (an Apple TV, 2026-12-19: the window opened by itself there).
+        let display = ExternalDisplay.shared
+        let automatic = engine.offersPictureInPicture && startsByItself && display.soundName == nil && !display.isActive
         if controller.canStartPictureInPictureAutomaticallyFromInline != automatic {
             controller.canStartPictureInPictureAutomaticallyFromInline = automatic
         }

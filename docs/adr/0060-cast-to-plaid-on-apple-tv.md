@@ -437,7 +437,12 @@ Accepted.
     while the player is open too, under it. Shown only once reduced, the bar did not exist when the zoom transition
     looked for it: a screen recording of the simulator showed the player growing out of the middle of the screen and
     shrinking back there. With the bar always there, the player grows out of it, shrinks back into it, and a swipe
-    down follows the finger into it. Freeze exception on the owner's go (ADR 0095).
+    down follows the finger into it.
+  - Same day, after the owner saw the first reduction still go to the middle: iOS takes the screen under a full-screen
+    cover away while the cover is up, so the zoom could not count on the bar. The player is now laid over the tabs
+    (`ExpandingPlayer`): it grows out of the bar's frame, shrinks back into it, follows a swipe down, and is never
+    clipped once whole. With Reduce Motion it fades instead. The bar exists from « Lecture » on, and the player rises
+    a frame after it. Picture in Picture no longer starts by itself while AirPlay takes the sound or the picture. Freeze exception on the owner's go (ADR 0095).
 
 ## Consequences
 

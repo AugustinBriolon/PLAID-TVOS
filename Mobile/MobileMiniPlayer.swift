@@ -2,18 +2,19 @@ import SwiftUI
 import TipKit
 
 /// The film playing while the viewer browses the app, as a music app's bar: the poster, the title, where it plays,
-/// play/pause. A tap anywhere else opens the player again, which grows out of this bar (`zoomID`).
+/// play/pause. A tap anywhere else opens the player again, which grows out of this bar (`ExpandingPlayer`).
 /// From iOS 26.1 it sits in the tab bar's own accessory slot, in Liquid Glass (`MobileRootView`); before, on a capsule
 /// of its own above the tab bar.
 struct MobileMiniPlayer: View {
-    static let zoomID = "nowPlaying"
-
-    let controller: PlayerController
+    /// Nil while the film's sources are looked up: the bar shows its title and waits.
+    let controller: PlayerController?
+    var resolvingTitle: String? = nil
     /// The tab bar is folded on scroll (iOS 26): the bar shares its row, room for the title only.
     var isInline = false
     let expand: () -> Void
 
     private var detail: String? {
+        guard let controller else { return "Recherche d'une source…" }
         let engine = controller.engine
         if let castName = engine.castName { return "Sur \(castName)" }
         if engine.isOnAirPlayVideo { return "Sur la TV en AirPlay" }
@@ -21,14 +22,13 @@ struct MobileMiniPlayer: View {
     }
 
     var body: some View {
-        let engine = controller.engine
         HStack(spacing: Theme.Spacing.s) {
-            RemoteImage(url: controller.session?.item.posterURL, maxPixel: 120)
+            RemoteImage(url: controller?.session?.item.posterURL, maxPixel: 120)
                 .frame(width: 30, height: 30)
                 .clipShape(.rect(cornerRadius: Theme.Radius.badge))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                Text(controller.session?.item.name ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(controller?.session?.item.name ?? resolvingTitle ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
                 if !isInline, let detail {
                     Text(detail)
                         .font(.caption)
@@ -37,18 +37,22 @@ struct MobileMiniPlayer: View {
                 }
             }
             Spacer(minLength: 0)
-            Button {
-                engine.togglePlayPause()
-            } label: {
-                Image(systemName: engine.phase == .playing ? "pause.fill" : "play.fill")
-                    .font(.title3)
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+            if let engine = controller?.engine {
+                Button {
+                    engine.togglePlayPause()
+                } label: {
+                    Image(systemName: engine.phase == .playing ? "pause.fill" : "play.fill")
+                        .font(.title3)
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(engine.phase != .playing && engine.phase != .paused)
+                .accessibilityLabel(engine.phase == .playing ? "Pause" : "Lecture")
+            } else {
+                ProgressView().frame(width: 44, height: 44)
             }
-            .buttonStyle(.plain)
-            .disabled(engine.phase != .playing && engine.phase != .paused)
-            .accessibilityLabel(engine.phase == .playing ? "Pause" : "Lecture")
         }
         .padding(.leading, Theme.Spacing.s)
         .padding(.trailing, Theme.Spacing.xxs)

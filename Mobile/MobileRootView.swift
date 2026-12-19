@@ -15,8 +15,16 @@ struct MobileRootView: View {
     @State private var searchRequest = 0
     /// The film open on this iPhone, which outlives the player's screen while it is reduced during a cast.
     @State private var player = MobilePlayerHost()
-    /// The player grows out of the « lecture en cours » bar and shrinks back into it.
-    @Namespace private var nowPlayingZoom
+
+    /// The film the bar stands for, from « Lecture » to the player's close, with no gap: between the source found and
+    /// the player loading it, a bar that went and came back was a new one, and the first reduction lost it.
+    private var barTitle: String? {
+        guard playback.session != nil || playback.isResolving || player.controller != nil else { return nil }
+        return player.controller?.session?.item.name ?? playback.session?.item.name ?? playback.resolvingItem?.name ?? ""
+    }
+
+    /// A film is asked for or open, and not reduced.
+    private var wantsPlayer: Bool { (playback.session != nil || playback.isResolving) && !player.isMinimized }
 
     /// Choosing Recherche raises the search request, so the keyboard opens (a re-tap too, where the platform sends it).
     private var tabSelection: Binding<AppTab> {
@@ -38,17 +46,7 @@ struct MobileRootView: View {
             tab(.myList) { MobileMyListView() }
             tab(.search) { MobileSearchView(focusRequest: searchRequest) }
         }
-        // The player opens at once and searches for a source inside itself. Reduced during a cast, it closes and the
-        // film plays on in `player`.
-        .fullScreenCover(isPresented: Binding(
-            get: { (playback.session != nil || playback.isResolving) && !player.isMinimized },
-            // Swiped down: reduced into the bar, as a music app's player; closed only before a film is open.
-            set: { if !$0, !player.isMinimized { player.controller == nil ? playback.close() : (player.isMinimized = true) } }
-        )) {
-            MobilePlayerView(host: player)
-                .navigationTransition(.zoom(sourceID: MobileMiniPlayer.zoomID, in: nowPlayingZoom))
-        }
-        .modifier(NowPlayingAccessory(player: player, zoom: nowPlayingZoom))
+        .modifier(NowPlayingPresentation(player: player, filmTitle: barTitle, wantsPlayer: wantsPlayer))
         // Here rather than in the player's screen: the next episode loads while the player is reduced too.
         .task(id: playback.session?.id) {
             if let session = playback.session { player.load(session, playback: playback) }
@@ -184,11 +182,11 @@ struct MobileRootView: View {
     /// Before iOS 26.1, without the tab bar's accessory slot: the bar on a capsule of its own above the tabs.
     @ViewBuilder private var nowPlayingCapsule: some View {
         if #unavailable(iOS 26.1) {
-            if let controller = player.controller {
-                MobileMiniPlayer(controller: controller) { player.isMinimized = false }
+            if let barTitle {
+                MobileMiniPlayer(controller: player.controller, resolvingTitle: barTitle) { player.isMinimized = false }
                     .padding(.vertical, Theme.Spacing.xxs)
                     .background(.regularMaterial, in: .capsule)
-                    .matchedTransitionSource(id: MobileMiniPlayer.zoomID, in: nowPlayingZoom)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { player.barFrame = $0 }
                     .padding(.horizontal, Theme.Spacing.m)
                     .padding(.bottom, Theme.Spacing.xs)
             }
@@ -213,24 +211,79 @@ private struct ReplacementQuestion: ViewModifier {
     }
 }
 
+/// The player over the tabs, growing out of the bar and shrinking back into it (`ExpandingPlayer`), and the bar itself.
+private struct NowPlayingPresentation: ViewModifier {
+    @Environment(PlaybackCoordinator.self) private var playback
+    let player: MobilePlayerHost
+    let filmTitle: String?
+    /// A film is asked for or open, and not reduced.
+    let wantsPlayer: Bool
+    /// The player is over the tabs, from its first frame out of the bar to its last frame into it.
+    @State private var showsPlayer = false
+    /// 0: in the bar; 1: the whole screen.
+    @State private var expansion: CGFloat = 0
+
+    /// `wantsPlayer` now, not when the task or the animation began: both read it after a moment.
+    private var isWanted: Bool { (playback.session != nil || playback.isResolving) && !player.isMinimized }
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityHidden(showsPlayer && expansion > 0.99)
+            .overlay {
+                if showsPlayer {
+                    ExpandingPlayer(expansion: $expansion, barFrame: player.barFrame, onSwipeDown: swipedDown) {
+                        MobilePlayerView(host: player)
+                    }
+                }
+            }
+            .modifier(NowPlayingAccessory(player: player, filmTitle: filmTitle))
+            .onChange(of: wantsPlayer) { _, wants in wants ? open() : shrink() }
+    }
+
+    /// The bar comes first, the player a frame later out of it.
+    private func open() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            guard isWanted else { return }
+            if !showsPlayer {
+                expansion = 0
+                showsPlayer = true
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+            withAnimation(ExpandingPlayer<EmptyView>.spring) { expansion = 1 }
+        }
+    }
+
+    /// Reduced or closed: the player shrinks into the bar and leaves the screen once there.
+    private func shrink() {
+        withAnimation(ExpandingPlayer<EmptyView>.spring) { expansion = 0 } completion: {
+            if !isWanted { showsPlayer = false }
+        }
+    }
+
+    /// Reduced into the bar, as a music app's player; closed only before a film is open.
+    private func swipedDown() {
+        player.controller == nil ? playback.close() : (player.isMinimized = true)
+    }
+}
+
 /// iOS 26.1 and later: the bar in the tab bar's own accessory slot, in Liquid Glass, folded into the tab bar's row
 /// when the page scrolls down, as in the Music app.
 private struct NowPlayingAccessory: ViewModifier {
     let player: MobilePlayerHost
-    let zoom: Namespace.ID
+    /// The film's title, from « Lecture » on: nil when no film is asked for or open.
+    let filmTitle: String?
 
     func body(content: Content) -> some View {
         if #available(iOS 26.1, *) {
             content
                 // There under the open player too, as in the Music app: the player grows out of it and shrinks back
-                // into it. Shown only once reduced, the bar did not exist yet and the zoom went to the middle.
-                .tabViewBottomAccessory(isEnabled: player.controller != nil) {
-                    if let controller = player.controller {
-                        NowPlayingBar(controller: controller, zoom: zoom) { player.isMinimized = false }
-                    }
+                // into it.
+                .tabViewBottomAccessory(isEnabled: filmTitle != nil) {
+                    NowPlayingBar(player: player, resolvingTitle: filmTitle) { player.isMinimized = false }
                 }
                 // Folded on scroll only while the bar is there, as in the Music app: the tab bar alone stays put.
-                .tabBarMinimizeBehavior(player.controller != nil ? .onScrollDown : .automatic)
+                .tabBarMinimizeBehavior(filmTitle != nil ? .onScrollDown : .automatic)
         } else {
             content
         }
@@ -240,13 +293,14 @@ private struct NowPlayingAccessory: ViewModifier {
 @available(iOS 26.1, *)
 private struct NowPlayingBar: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
-    let controller: PlayerController
-    let zoom: Namespace.ID
+    let player: MobilePlayerHost
+    let resolvingTitle: String?
     let expand: () -> Void
 
     var body: some View {
-        MobileMiniPlayer(controller: controller, isInline: placement == .inline, expand: expand)
-            .matchedTransitionSource(id: MobileMiniPlayer.zoomID, in: zoom)
+        MobileMiniPlayer(controller: player.controller, resolvingTitle: resolvingTitle, isInline: placement == .inline, expand: expand)
+            // Where the player grows out of and shrinks back into (`ExpandingPlayer`).
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { player.barFrame = $0 }
     }
 }
 

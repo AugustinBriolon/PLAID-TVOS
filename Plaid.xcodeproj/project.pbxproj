@@ -243,6 +243,7 @@
 		7E07416D225F46D59929CFF0 /* MobilePersonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF33E1FD23441CE959548B39 /* MobilePersonView.swift */; };
 		7E54DC5E53149F1278228403 /* MobileDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E99B580084C730DDFA0E072 /* MobileDetailView.swift */; };
 		7E5BA5388CF95B5F4E0C21F9 /* WatchProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AFE5993D079F906002E8964 /* WatchProviderTests.swift */; };
+		7F385E7C779BC1819A94F2AB /* ExpandingPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9369EECAEC301F2822CBE64 /* ExpandingPlayer.swift */; };
 		7F608CDCE9FFED2741285837 /* SystemCaptionStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83ED8C3D83B5866028CDF007 /* SystemCaptionStyle.swift */; };
 		7FDE91FBCC66243B47CB0065 /* SubtitleMargin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E020448DFF07E118E1A782C /* SubtitleMargin.swift */; };
 		8028E0590BF8204ECE79EFA7 /* CastDeviceLabels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E821344023F762087E64C58 /* CastDeviceLabels.swift */; };
@@ -724,6 +725,7 @@
 		A70324B47B425CDA1E9BE4E7 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		A775C33931D58B9FD3FFC9C8 /* MatroskaCues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MatroskaCues.swift; sourceTree = "<group>"; };
 		A84745752B4BD5CF91A3CDFA /* DiscoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoveryTests.swift; sourceTree = "<group>"; };
+		A9369EECAEC301F2822CBE64 /* ExpandingPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpandingPlayer.swift; sourceTree = "<group>"; };
 		A96FFF138B5289A16755AD61 /* SilentSound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SilentSound.swift; sourceTree = "<group>"; };
 		A9EC85E04BCC155A5B86755B /* H264PictureOrder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = H264PictureOrder.swift; sourceTree = "<group>"; };
 		AA11AC0589DEF9F7C88403DD /* SubtitleStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleStyle.swift; sourceTree = "<group>"; };
@@ -1287,6 +1289,7 @@
 			children = (
 				2CD66A909B42F126632CA4CB /* AppUpdatePrompt.swift */,
 				10698361767BC744EA4055E4 /* CrashReporter.swift */,
+				A9369EECAEC301F2822CBE64 /* ExpandingPlayer.swift */,
 				53BE4A15A0CED2FB1A6DFA0D /* FoldLayout.swift */,
 				3E99B580084C730DDFA0E072 /* MobileDetailView.swift */,
 				5772953C85EB45370E658C91 /* MobileDiscoveryViews.swift */,
@@ -2016,6 +2019,7 @@
 				FAF88151CDBB0E43892C79D9 /* EntitlementStore.swift in Sources */,
 				177004137E42D76E5C7F0B17 /* EpisodeAlerts.swift in Sources */,
 				656F0020BD859A4C5F908642 /* EpisodeNumbering.swift in Sources */,
+				7F385E7C779BC1819A94F2AB /* ExpandingPlayer.swift in Sources */,
 				BEC4FCD9FE385D4A58FD7DC5 /* ExtensionStore.swift in Sources */,
 				256F51F80258522EDF608164 /* ExternalDisplay.swift in Sources */,
 				E528F784F377856E1765F3C8 /* FeedbackButtons.swift in Sources */,

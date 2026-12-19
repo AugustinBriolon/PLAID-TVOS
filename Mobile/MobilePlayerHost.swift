@@ -11,6 +11,8 @@ final class MobilePlayerHost {
     @ObservationIgnored private var nowPlaying: NowPlaying?
     /// The session the controller loaded: the screen opened again does not load it twice.
     private(set) var loadedSessionID: PlaybackSession.ID?
+    /// Where the bar is on screen: the player grows out of it (`ExpandingPlayer`).
+    var barFrame: CGRect = .zero
     var isMinimized = false {
         didSet {
             pictureInPicture?.startsByItself = !isMinimized
