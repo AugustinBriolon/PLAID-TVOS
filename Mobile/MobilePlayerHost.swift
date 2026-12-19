@@ -54,7 +54,24 @@ final class MobilePlayerHost {
         if pictureInPicture == nil { pictureInPicture = PictureInPicture(engine: controller.engine) }
         loadedSessionID = session.id
         controller.load(session)
+        prefetchIndexOncePlaying(controller)
     }
+
+    /// The film's index, read ahead once the film plays: a TV picked later starts sooner (`MatroskaIndexLoader`).
+    private func prefetchIndexOncePlaying(_ controller: PlayerController) {
+        indexTask?.cancel()
+        indexTask = Task { [weak controller] in
+            for _ in 0..<600 {
+                guard let engine = controller?.engine, !Task.isCancelled else { return }
+                if engine.phase == .playing, engine.duration > 0, let url = engine.currentURL {
+                    return MatroskaIndexLoader.prefetch(url)
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
+
+    @ObservationIgnored private var indexTask: Task<Void, Never>?
 
     /// The film closed, from the player or by itself while reduced: nothing of it stays behind.
     func end() {
@@ -64,6 +81,7 @@ final class MobilePlayerHost {
         pictureInPicture?.end()
         pictureInPicture = nil
         ExternalDisplay.shared.video = nil
+        indexTask?.cancel()
         // Before `close()`, which comes back here through `PlaybackCoordinator.onClose`.
         self.controller = nil
         answerReplacement(false)

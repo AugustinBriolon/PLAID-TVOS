@@ -16,7 +16,20 @@ enum MatroskaIndexLoader {
     static func plan(for source: URL) async -> HLSPlan? { await index(for: source)?.plan }
 
     /// The film's index, or nil when the file is neither Matroska nor MP4, lists no keyframes, or cannot be read in parts.
+    /// Read once per film: the player reads it ahead (`prefetch`), so a TV picked later starts without it.
     static func index(for source: URL) async -> FilmIndex? {
+        await KnownIndexes.shared.index(for: source) { await read(source) }
+    }
+
+    /// Reads the index while the film plays on the phone: AirPlay video and a Chromecast need it first, and it took
+    /// 1.5 s of the 7.7 s before the Frame played (the owner's report, 2026-12-19). A few hundred kilobytes from the
+    /// film's own host, which streams the film anyway.
+    static func prefetch(_ source: URL) {
+        guard source.scheme == "http" || source.scheme == "https" else { return }
+        Task.detached(priority: .utility) { _ = await index(for: source) }
+    }
+
+    private static func read(_ source: URL) async -> FilmIndex? {
         do {
             guard let head = try await head(of: source) else { return try await mp4Index(of: source) }
             guard let duration = head.duration, let position = head.positions[Matroska.cues],
@@ -79,5 +92,26 @@ enum MatroskaIndexLoader {
         // A server that ignores the range would send the whole film.
         guard (response as? HTTPURLResponse)?.statusCode == 206 else { throw URLError(.badServerResponse) }
         return data
+    }
+}
+
+/// The index of the last films read, or being read: asked twice, it is read once.
+private actor KnownIndexes {
+    static let shared = KnownIndexes()
+    private var indexes: [URL: Task<FilmIndex?, Never>] = [:]
+    private var order: [URL] = []
+    /// A film and the next episode or two: the rest is read again if it ever comes back.
+    private static let kept = 3
+
+    func index(for source: URL, read: @escaping @Sendable () async -> FilmIndex?) async -> FilmIndex? {
+        if let known = indexes[source] { return await known.value }
+        let task = Task { await read() }
+        indexes[source] = task
+        order.append(source)
+        if order.count > Self.kept { indexes[order.removeFirst()] = nil }
+        let index = await task.value
+        // A failed read (the link dropped for a moment) is tried again the next time.
+        if index == nil, indexes[source] == task { indexes[source] = nil; order.removeAll { $0 == source } }
+        return index
     }
 }

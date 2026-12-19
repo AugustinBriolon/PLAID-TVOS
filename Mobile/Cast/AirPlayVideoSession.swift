@@ -34,8 +34,11 @@ final class AirPlayVideoSession {
     /// - Parameter subtitles: one subtitle track announced with the film; only a planned film carries it, since its
     ///   lines are on the film's clock.
     /// - Parameter servesFirstSegment: also makes the film's first segment, for a player that reads it wherever it starts.
+    /// - Parameter waitsForFirstSegment: false returns as soon as the conversion runs, for a player that waits for the
+    ///   segments itself (AVPlayer, AirPlay video): handing the TV the stream while the first segment is made took
+    ///   1.9 s off its start. A conversion that then fails shows as the player's own error, or its deadline.
     static func start(source: URL, at seconds: Double, audioTrack: Int32? = nil, audioChannels: Int = 6, plan: HLSPlan? = nil,
-                      subtitles: AirPlaySubtitles? = nil, servesFirstSegment: Bool = false,
+                      subtitles: AirPlaySubtitles? = nil, servesFirstSegment: Bool = false, waitsForFirstSegment: Bool = true,
                       onUserAgent: (@Sendable (String) -> Void)? = nil) async throws -> AirPlayVideoSession {
         let store = try AirPlayVideoStore(plan: plan)
         let root = "/\(UUID().uuidString)/"
@@ -76,6 +79,8 @@ final class AirPlayVideoSession {
         do {
             try session.convert(from: seconds)
             if servesFirstSegment, let plan, plan.index(at: seconds) > 0 { try session.convertFirstSegment() }
+            // Only a whole-film stream: its playlist lists every segment from the start, so the player can ask now.
+            if !waitsForFirstSegment, plan != nil { return session }
             try await withThrowingTaskGroup(of: Void.self) { group in
                 group.addTask { for await _ in ready { return } }
                 group.addTask {

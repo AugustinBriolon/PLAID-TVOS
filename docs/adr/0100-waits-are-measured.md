@@ -122,3 +122,20 @@ themselves are not slower.
 
 - A title page or a list opened again within 10 minutes may show TMDB's answer of up to 10 minutes ago.
 - Rerun `scripts/perf/measure.sh` before and after any change that claims to be faster.
+
+## AirPlay video start (2026-12-19)
+
+The owner's report of an AirPlay start to a Samsung The Frame: 7.7 s from the TV picked to its picture. 1.5 s read
+the film's index, 1.9 s made the first segment before the TV was told, 0.7 s was AirPlay handing over, 3.6 s was the
+TV loading its first two segments.
+
+- The film's index is read while the film plays on the phone (`MatroskaIndexLoader.prefetch`) and kept for the last
+  three films, so a TV picked later, or a Chromecast, starts without it.
+- AirPlay video hands the TV its whole-film stream as soon as the conversion runs (`waitsForFirstSegment: false`): the
+  phone's server already holds a request until its segment exists. A conversion that fails then shows as the
+  player's error, up to 25 s later instead of 20.
+
+Measured with `scripts/perf/airplay.sh` (the simulator's own player stands for the TV, the film 150 ms away through
+`scripts/perf/remote-film.py`, sent 5 s after it plays), 5 runs each: median 1361 ms, worst 6631 ms before; median
+1073 ms, worst 1421 ms after. Not measured on the Frame. What stays is the TV's own loading (3.6 s in the report) and
+AirPlay's hand-over (0.7 s), which the app does not control: 100 times faster is out of reach there.

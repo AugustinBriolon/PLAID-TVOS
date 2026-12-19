@@ -112,6 +112,12 @@ struct MobilePlayerView: View {
             interact()
             #if DEBUG
             // `PLAID_DEBUG_MINI_PLAYER=Plaid Sim`: casts to that Chromecast once it is found, then reduces the player.
+            // `PLAID_DEBUG_AIRPLAY_AFTER=5`: the film goes to AirPlay video that many seconds after it plays, as a TV
+            // picked in the AirPlay menu; prints how long until the TV's player plays it (scripts/perf).
+            if let delay = ProcessInfo.processInfo.environment["PLAID_DEBUG_AIRPLAY_AFTER"].flatMap(Double.init), !Self.debugReduced {
+                Self.debugReduced = true
+                await timeAirPlay(controller, after: delay)
+            }
             if let name = ProcessInfo.processInfo.environment["PLAID_DEBUG_MINI_PLAYER"], !Self.debugReduced {
                 Self.debugReduced = true
                 await castThenMinimize(controller, to: name)
@@ -137,6 +143,20 @@ struct MobilePlayerView: View {
 
     #if DEBUG
     private static var debugReduced = false
+
+    private func timeAirPlay(_ controller: PlayerController, after delay: Double) async {
+        let engine = controller.engine
+        for _ in 0..<600 where engine.phase != .playing { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .seconds(delay))
+        let start = ContinuousClock.now
+        engine.airPlayVideoTarget = "Perf TV"
+        for _ in 0..<3000 where !(engine.isOnAirPlayVideo && engine.phase == .playing) {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        let elapsed = ContinuousClock.now - start
+        let ms = Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
+        print("PLAIDPERF|airplay video start|\(String(format: "%.1f", ms))")
+    }
 
     /// `local`: no cast; the player opens again 12 s after it was reduced.
     private func castThenMinimize(_ controller: PlayerController, to name: String) async {
