@@ -19,6 +19,13 @@ final class PictureInPicture: NSObject {
     /// Off while the player is reduced to the mini player: leaving the app then keeps the sound only, as a music app does.
     var startsByItself = true
 
+    /// AirPlay takes the sound or the picture now: read from the live route, not from `ExternalDisplay.soundName`,
+    /// which follows route changes a moment late (the window opened over an AirPlay film, owner, 2026-12-19).
+    @MainActor static var airPlayIsOn: Bool {
+        ExternalDisplay.shared.isActive || UIScreen.screens.count > 1
+            || AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay }
+    }
+
     static var isSupported: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
 
     init?(engine: VLCPlayerEngine) {
@@ -35,6 +42,11 @@ final class PictureInPicture: NSObject {
         playback.owner = self
         self.playback = playback
         controller.delegate = self
+        // Once more as the viewer leaves the app: the clock's last tick may be half a second old.
+        resignObserver = NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification,
+                                                                object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sync() }
+        }
         clock = Task { [weak self] in
             while !Task.isCancelled {
                 self?.sync()
@@ -42,6 +54,8 @@ final class PictureInPicture: NSObject {
             }
         }
     }
+
+    private var resignObserver: NSObjectProtocol?
 
     /// The content source keeps its delegate weakly.
     private var playback: PlaybackDelegate?
@@ -51,6 +65,8 @@ final class PictureInPicture: NSObject {
     /// The player closes: the window goes with it.
     func end() {
         clock?.cancel()
+        resignObserver.map(NotificationCenter.default.removeObserver)
+        resignObserver = nil
         if controller.isPictureInPictureActive { controller.stopPictureInPicture() }
         engine.frameSink.displayLayer.controlTimebase = nil
         engine.isInPictureInPicture = false
@@ -62,8 +78,7 @@ final class PictureInPicture: NSObject {
         CMTimebaseSetRate(timebase, rate: playing ? 1 : 0)
         // Leaving the app opens the window only for a film watched on this screen: not reduced to the bar, and not
         // while AirPlay takes the sound or the picture (an Apple TV, 2026-12-19: the window opened by itself there).
-        let display = ExternalDisplay.shared
-        let automatic = engine.offersPictureInPicture && startsByItself && display.soundName == nil && !display.isActive
+        let automatic = engine.offersPictureInPicture && startsByItself && !Self.airPlayIsOn
         if controller.canStartPictureInPictureAutomaticallyFromInline != automatic {
             controller.canStartPictureInPictureAutomaticallyFromInline = automatic
         }

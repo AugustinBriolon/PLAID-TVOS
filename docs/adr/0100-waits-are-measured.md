@@ -131,9 +131,10 @@ TV loading its first two segments.
 
 - The film's index is read while the film plays on the phone (`MatroskaIndexLoader.prefetch`) and kept for the last
   three films, so a TV picked later, or a Chromecast, starts without it.
-- AirPlay video hands the TV its whole-film stream as soon as the conversion runs (`waitsForFirstSegment: false`): the
-  phone's server already holds a request until its segment exists. A conversion that fails then shows as the
-  player's error, up to 25 s later instead of 20.
+- AirPlay video handed the TV its whole-film stream as soon as the conversion ran (`waitsForFirstSegment: false`):
+  4.1 s to the picture on the Frame instead of 7.7 s, but the owner heard the sound out of step. The sound's shift is
+  read from the audio session's latency as the conversion starts, and the TV taking the stream meanwhile changes it.
+  Reverted the same day: AirPlay video waits for its first segment again; the index read ahead stays.
 
 Measured with `scripts/perf/airplay.sh` (the simulator's own player stands for the TV, the film 150 ms away through
 `scripts/perf/remote-film.py`, sent 5 s after it plays), 5 runs each: median 1361 ms, worst 6631 ms before; median

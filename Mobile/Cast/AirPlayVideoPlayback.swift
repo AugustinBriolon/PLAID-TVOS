@@ -109,8 +109,7 @@ final class AirPlayVideoPlayback: RemoteVideoPlayback {
                 let track = await subtitleTrack()
                 guard mine == attempt else { return }
                 let started = try await AirPlayVideoSession.start(source: source, at: seconds, audioTrack: audioTrack,
-                                                                  plan: index?.plan, subtitles: track,
-                                                                  waitsForFirstSegment: false)
+                                                                  plan: index?.plan, subtitles: track)
                 guard mine == attempt else { return started.stop() }
                 session = started
                 timeBase = started.isWholeFilm ? 0 : seconds

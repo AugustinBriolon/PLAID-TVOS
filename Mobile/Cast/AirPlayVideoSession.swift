@@ -34,9 +34,10 @@ final class AirPlayVideoSession {
     /// - Parameter subtitles: one subtitle track announced with the film; only a planned film carries it, since its
     ///   lines are on the film's clock.
     /// - Parameter servesFirstSegment: also makes the film's first segment, for a player that reads it wherever it starts.
-    /// - Parameter waitsForFirstSegment: false returns as soon as the conversion runs, for a player that waits for the
-    ///   segments itself (AVPlayer, AirPlay video): handing the TV the stream while the first segment is made took
-    ///   1.9 s off its start. A conversion that then fails shows as the player's own error, or its deadline.
+    /// - Parameter waitsForFirstSegment: false returns as soon as the conversion runs. Not used: handed to AirPlay
+    ///   video that early, the TV played the sound out of step (owner, The Frame, 2026-12-19). The sound's shift is
+    ///   read from the audio session's latency as the conversion starts (`AirPlayVideoConverter`), and the TV taking
+    ///   the stream meanwhile changes that latency.
     static func start(source: URL, at seconds: Double, audioTrack: Int32? = nil, audioChannels: Int = 6, plan: HLSPlan? = nil,
                       subtitles: AirPlaySubtitles? = nil, servesFirstSegment: Bool = false, waitsForFirstSegment: Bool = true,
                       onUserAgent: (@Sendable (String) -> Void)? = nil) async throws -> AirPlayVideoSession {
