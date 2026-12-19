@@ -7,6 +7,8 @@ import TipKit
 struct MobilePlayerView: View {
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     /// Holds the film: reduced during a cast, this screen closes and the film plays on.
     let host: MobilePlayerHost
     private var controller: PlayerController? { host.controller }
@@ -306,7 +308,32 @@ struct MobilePlayerView: View {
         .background(Color.black.opacity(0.45).ignoresSafeArea().allowsHitTesting(false))
     }
 
+    /// iPhone upright: six buttons leave the title a few letters, so it takes its own line under them.
+    private var titleBelowButtons: Bool { horizontalSizeClass == .compact && verticalSizeClass == .regular }
+
+    private func titleBlock(_ controller: PlayerController, lines: Int) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(controller.session?.item.name ?? "").font(.headline).lineLimit(lines)
+            if let subtitle = controller.session?.subtitle {
+                Text(subtitle).font(.caption).lineLimit(1)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
     private func topBar(_ controller: PlayerController) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+            buttonRow(controller)
+            if titleBelowButtons {
+                titleBlock(controller, lines: 2)
+                    // Lined up with the close glyph, not with its 44-point touch frame.
+                    .padding(.horizontal, Theme.Spacing.s)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func buttonRow(_ controller: PlayerController) -> some View {
         HStack(spacing: Theme.Spacing.s) {
             Button {
                 controller.close()
@@ -332,13 +359,9 @@ struct MobilePlayerView: View {
             .accessibilityLabel("Réduire le lecteur")
             .accessibilityHint("Le film continue pendant que vous parcourez l'app")
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(controller.session?.item.name ?? "").font(.headline).lineLimit(1)
-                if let subtitle = controller.session?.subtitle {
-                    Text(subtitle).font(.caption).lineLimit(1)
-                }
+            if !titleBelowButtons {
+                titleBlock(controller, lines: 1)
             }
-            .allowsHitTesting(false)
 
             Spacer(minLength: 0).allowsHitTesting(false)
 
