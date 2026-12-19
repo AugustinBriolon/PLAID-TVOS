@@ -184,7 +184,7 @@ struct MobileRootView: View {
     /// Before iOS 26.1, without the tab bar's accessory slot: the bar on a capsule of its own above the tabs.
     @ViewBuilder private var nowPlayingCapsule: some View {
         if #unavailable(iOS 26.1) {
-            if player.isMinimized, let controller = player.controller {
+            if let controller = player.controller {
                 MobileMiniPlayer(controller: controller) { player.isMinimized = false }
                     .padding(.vertical, Theme.Spacing.xxs)
                     .background(.regularMaterial, in: .capsule)
@@ -222,13 +222,15 @@ private struct NowPlayingAccessory: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.1, *) {
             content
-                .tabViewBottomAccessory(isEnabled: player.isMinimized && player.controller != nil) {
+                // There under the open player too, as in the Music app: the player grows out of it and shrinks back
+                // into it. Shown only once reduced, the bar did not exist yet and the zoom went to the middle.
+                .tabViewBottomAccessory(isEnabled: player.controller != nil) {
                     if let controller = player.controller {
                         NowPlayingBar(controller: controller, zoom: zoom) { player.isMinimized = false }
                     }
                 }
                 // Folded on scroll only while the bar is there, as in the Music app: the tab bar alone stays put.
-                .tabBarMinimizeBehavior(player.isMinimized ? .onScrollDown : .automatic)
+                .tabBarMinimizeBehavior(player.controller != nil ? .onScrollDown : .automatic)
         } else {
             content
         }

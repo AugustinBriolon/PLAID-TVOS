@@ -41,12 +41,14 @@ final class MiniPlayerTests: XCTestCase {
         XCTAssertTrue(barPause.waitForExistence(timeout: 10), "the film did not play on after a trip to the home screen")
 
         // A tap opens the player again, further in the film than it was left.
+        mark("tap bar")
         app.staticTexts["Film de test"].firstMatch.tap()
         XCTAssertTrue(close.waitForExistence(timeout: 5), "a tap on the bar did not open the player")
         showControls()
         XCTAssertGreaterThan(clock(), before + 5, "the film did not play while reduced")
 
         // A swipe down reduces it again.
+        mark("swipe down")
         app.swipeDown(velocity: .fast)
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5), "a swipe down did not reduce the player")
         XCTAssertTrue(barPause.waitForExistence(timeout: 5), "no bar after a swipe down")
@@ -170,6 +172,7 @@ final class MiniPlayerTests: XCTestCase {
         XCTAssertTrue(reduce.exists, "the player did not open")
         showControls()
         let second = clock()
+        mark("tap reduce")
         reduce.tap()
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5), "the player did not reduce")
         XCTAssertTrue(app.staticTexts["Film de test"].firstMatch.waitForExistence(timeout: 5)

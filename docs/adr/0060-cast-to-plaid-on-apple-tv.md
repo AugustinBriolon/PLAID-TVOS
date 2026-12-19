@@ -432,7 +432,12 @@ Accepted.
     plays, except with headphones on the phone: taking AirPods off sends a pause too. Still open: the glyph reads
     « pause » while a cast is paused, because iOS takes it from the app's sound (`playbackState` is macOS only) and
     the keep-alive loop plays. Stopping the loop while paused needs a check on a real iPhone that the app is not
-    suspended and that the loop starts again in the background. Freeze exception on the owner's go (ADR 0095).
+    suspended and that the loop starts again in the background.
+  - 2026-12-19, owner's ask (« the same behaviour as Apple Music »): the bar stays in the tab bar's accessory slot
+    while the player is open too, under it. Shown only once reduced, the bar did not exist when the zoom transition
+    looked for it: a screen recording of the simulator showed the player growing out of the middle of the screen and
+    shrinking back there. With the bar always there, the player grows out of it, shrinks back into it, and a swipe
+    down follows the finger into it. Freeze exception on the owner's go (ADR 0095).
 
 ## Consequences
 
