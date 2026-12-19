@@ -23,7 +23,7 @@ struct HomeView: View {
     @Binding private var linkedTitle: MediaItem?
 
     init(scope: MediaType?, path: Binding<NavigationPath> = .constant(NavigationPath()), linkedTitle: Binding<MediaItem?> = .constant(nil)) {
-        _model = State(initialValue: HomeViewModel(scope: scope))
+        _model = State(initialValue: HomeViewModel(scope: scope, snapshots: .standard))
         _path = path
         _linkedTitle = linkedTitle
     }

@@ -16,7 +16,7 @@ struct MobileHomeView: View {
     @Environment(\.openTitle) private var openTitle
 
     init(scope: MediaType?) {
-        _model = State(initialValue: HomeViewModel(scope: scope))
+        _model = State(initialValue: HomeViewModel(scope: scope, snapshots: .standard))
     }
 
     var body: some View {

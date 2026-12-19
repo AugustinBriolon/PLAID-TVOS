@@ -32,6 +32,12 @@ enum PerfTour {
                 let model = HomeViewModel(scope: scope)
                 await time("\(name) \(pass)", until: { model.state != .loading && model.state != .idle }) { await model.load() }
             }
+            // The next launch: the page saved by the load just below shows first.
+            await HomeViewModel(scope: nil, snapshots: perfSnapshots).load()
+            let relaunched = HomeViewModel(scope: nil, snapshots: perfSnapshots)
+            await time("home at the next launch \(pass)", until: { relaunched.state != .loading && relaunched.state != .idle }) {
+                await relaunched.load()
+            }
             for (name, item) in [("film page", film), ("series page", series)] {
                 let model = DetailViewModel(item: item)
                 await time("\(name) \(pass)", until: { model.state != .loading && model.state != .idle }) {
@@ -59,6 +65,9 @@ enum PerfTour {
             }
         }
     }
+
+    private static let perfSnapshots = HomeSnapshotStore(
+        directory: FileManager.default.temporaryDirectory.appendingPathComponent("PerfHomeSnapshots-\(UUID().uuidString)"))
 
     /// Typing a query to its results on screen, the debounce included.
     private static func search(_ query: String) async {

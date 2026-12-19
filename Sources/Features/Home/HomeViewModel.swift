@@ -55,9 +55,13 @@ final class HomeViewModel {
     /// When the first home of this launch was created: the diagnostic says how long after it the catalogs failed.
     private static let launchedAt = Date()
 
+    /// Where the page's last lists are kept; nil (tests, measures) loads from the catalogs only.
+    @ObservationIgnored private let snapshots: HomeSnapshotStore?
+
     init(scope: MediaType?, service: MediaProviding = MediaService(), retryDelays: [Duration] = [.seconds(1), .seconds(3)],
-         appState: @escaping @MainActor () -> String = HomeViewModel.currentAppState) {
+         appState: @escaping @MainActor () -> String = HomeViewModel.currentAppState, snapshots: HomeSnapshotStore? = nil) {
         _ = Self.launchedAt
+        self.snapshots = snapshots
         self.scope = scope
         self.service = service
         self.retryDelays = retryDelays
@@ -98,6 +102,17 @@ final class HomeViewModel {
         state = .loading
         let plan = Self.plan(for: scope)
         let specs = [plan.top] + plan.rows
+        // The page of the last launch first, when it is less than a day old: the viewer browses at once, and the
+        // catalogs' answer replaces it a moment later (ADR 0100).
+        let language = AppPreferences.shared.metadataLanguage
+        let rowTitles = specs.map(\.title)
+        var showsSavedPage = false
+        if let saved = snapshots?.read(scope: scope, language: language, rows: rowTitles) {
+            fill(lists: saved.lists, plan: plan, daily: saved.daily)
+            state = .loaded
+            showsSavedPage = true
+            prefetchArtwork(top10: top10, shelves: shelves)
+        }
         // "Top 10 aujourd'hui" starts with the catalogs instead of after them: one round trip less before the page.
         async let dailyTrending = service.fetchTrending(type: plan.top.type, period: "day",
                                                         language: AppPreferences.shared.metadataLanguage)
@@ -109,6 +124,8 @@ final class HomeViewModel {
 
         let lists = Self.lists(specs: specs, results: results)
         guard lists.contains(where: { !$0.isEmpty }) else {
+            // The saved page stays: better than an error screen or a reduced home.
+            if showsSavedPage { return }
             let reason = diagnostic(results)
             // Another TMDB endpoint before any error screen: a reviewer must never land on one.
             if await loadTrendingFallback(type: plan.top.type) {
@@ -122,8 +139,10 @@ final class HomeViewModel {
             return
         }
         failureCount = 0
-        fill(lists: lists, plan: plan, daily: await dailyTrending)
+        let daily = await dailyTrending
+        fill(lists: lists, plan: plan, daily: daily)
         state = .loaded
+        snapshots?.write(scope: scope, language: language, rows: rowTitles, lists: lists, daily: daily)
         prefetchArtwork(top10: top10, shelves: shelves)
         await loadEnrichedDiscovery()
     }
