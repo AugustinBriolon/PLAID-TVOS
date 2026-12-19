@@ -40,6 +40,10 @@ final class MobilePlayerHost {
         }
     }
 
+    /// The tapped card's picture, shown where the film's picture will be until the film plays: the card grows into
+    /// the player and its picture becomes the film's, with no black screen in between.
+    var poster: URL?
+
     /// The tapped card, once. Good for two seconds only: a play that never opened (no source, a replacement refused)
     /// must not make a later opening from the bar grow out of an old card.
     func takeLaunch() -> PlayerLaunch? {

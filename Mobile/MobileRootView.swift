@@ -253,7 +253,8 @@ private struct NowPlayingPresentation: ViewModifier {
                         if anchor == .below, player.controller == nil {
                             Color.black.ignoresSafeArea()
                         } else {
-                            MobilePlayerView(host: player)
+                            // Out of a card, the buttons come in as the card opens, over its picture.
+                            MobilePlayerView(host: player, chromeOpacity: player.poster != nil ? expansion : 1)
                         }
                     }
                 }
@@ -274,6 +275,7 @@ private struct NowPlayingPresentation: ViewModifier {
             }
             // Also when a film starts while the last one still slides off: that one's black stand-in goes.
             anchor = launch.map(PlayerAnchor.card) ?? .bar
+            player.poster = launch?.artwork
             if !showsPlayer {
                 expansion = 0
                 showsPlayer = true

@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Where the player comes from and goes back to.
-/// The card a film was started from: its frame in global coordinates, and its picture, which the growing player shows
-/// until it is whole, so the card itself seems to open.
+/// The card a film was started from: its frame in global coordinates, and its picture, which the player shows where
+/// the film's picture will be until the film plays (`MobilePlayerHost.poster`), so the card itself seems to open.
 struct PlayerLaunch: Equatable {
     let frame: CGRect
     let artwork: URL?
@@ -37,20 +37,32 @@ struct ExpandingPlayer<Content: View>: View {
     @State private var isDraggingDown = false
 
     var body: some View {
-        // Laid out in the safe area, so the player's buttons stay clear of the status bar; its black background
-        // reaches the screen's edges by itself.
+        // Laid out once, in its final place in the safe area, then only drawn smaller and elsewhere, over a black
+        // the size of the screen. Grown to the safe area, the band behind the Dynamic Island stayed on the page
+        // under it and turned black at the last frame (screen recordings, 2026-12-19).
         GeometryReader { geometry in
-            let screen = CGRect(origin: .zero, size: geometry.size)
+            let insets = geometry.safeAreaInsets
+            let screen = CGRect(x: -insets.leading, y: -insets.top,
+                                width: geometry.size.width + insets.leading + insets.trailing,
+                                height: geometry.size.height + insets.top + insets.bottom)
             content()
-                .frame(width: screen.width, height: screen.height)
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                // The player's own black goes past the safe area only while it touches its edges: not on the way.
+                .background {
+                    Color.black.frame(width: screen.width, height: screen.height)
+                        .position(x: screen.midX, y: screen.midY)
+                }
                 .modifier(Expansion(progress: expansion,
                                     from: reduceMotion ? screen : startRect(in: screen, origin: geometry.frame(in: .global).origin),
                                     to: screen,
                                     fromCorner: launch != nil ? Theme.Radius.badge : 26,
-                                    // Sliding off, it fades the whole way, as a sheet that leaves; into the bar, only
-                                    // at the end, where it becomes it. Out of a card, the card's picture covers it.
-                                    fadeSpan: anchor == .below ? 1 : launch != nil ? 0.001 : 0.25,
-                                    artwork: launch?.artwork))
+                                    // Out of a card, the film's picture, 16:9 in the middle of the player, is as
+                                    // wide as the card at the start: the card's own picture, in the card's place.
+                                    widthAtStart: launch != nil ? min(screen.width, screen.height * 16 / 9) : screen.width,
+                                    // Into the bar, it fades at the end, where it becomes it. Nowhere else: a
+                                    // sheet that slides off does not fade, nor does a card that opens.
+                                    fadeSpan: anchor == .bar ? 0.25 : 0.001,
+                                    size: geometry.size))
                 .simultaneousGesture(swipeDown(height: screen.height))
                 // Going away (its target is the bar or below the screen), it lets touches through to the page it
                 // uncovers: a « Précédent » tapped during the slide hit the leaving player, and the next tap landed
@@ -101,15 +113,18 @@ struct ExpandingPlayer<Content: View>: View {
     static var spring: Animation { .spring(duration: 0.42, bounce: 0) }
 }
 
-/// Places a full-screen view at `progress` between a small frame and the screen: clipped to the frame in between,
-/// its content scaled with the frame's width, faded out over the last part of the way into the bar.
+/// Draws a view laid out over the screen at `progress` between a small frame and the screen: clipped to the frame
+/// in between, scaled toward the frame's width, faded out over the last part of the way into the bar.
 private struct Expansion: ViewModifier, Animatable {
     var progress: CGFloat
     let from: CGRect
     let to: CGRect
     let fromCorner: CGFloat
+    /// The width of the content that fills the small frame's width at the start.
+    let widthAtStart: CGFloat
     let fadeSpan: CGFloat
-    let artwork: URL?
+    /// The view's own size: the safe area, `to` being the whole screen around it.
+    let size: CGSize
 
     var animatableData: CGFloat {
         get { progress }
@@ -123,25 +138,17 @@ private struct Expansion: ViewModifier, Animatable {
         #endif
         let rect = CGRect(x: from.minX + (to.minX - from.minX) * p, y: from.minY + (to.minY - from.minY) * p,
                           width: from.width + (to.width - from.width) * p, height: from.height + (to.height - from.height) * p)
-        let scale = rect.width / max(to.width, 1)
+        let startScale = from.width / max(widthAtStart, 1)
+        let scale = startScale + (1 - startScale) * p
         let corner = fromCorner + (55 - fromCorner) * p
         return content
-            .scaleEffect(scale)
-            .frame(width: rect.width, height: rect.height)
             .opacity(min(1, p / fadeSpan))
-            .overlay {
-                // The card's picture, from the memory cache, so drawn from the first frame; gone once the player is
-                // most of the way.
-                if let artwork, p < 0.95 {
-                    RemoteImage(url: artwork, maxPixel: 800, showsPlaceholder: false)
-                        .frame(width: rect.width, height: rect.height)
-                        .opacity(1 - min(1, max(0, (p - 0.35) / 0.55)))
-                        .allowsHitTesting(false)
-                }
-            }
-            // Whole, the player is not clipped: its black background covers the status bar and the home indicator.
-            .clipShape(CardOrAll(cornerRadius: corner, isWhole: p >= 0.999))
-            .position(x: rect.midX, y: rect.midY)
+            // Whole, the player is not clipped.
+            .clipShape(CardOrAll(card: CGRect(x: to.midX - rect.width / scale / 2, y: to.midY - rect.height / scale / 2,
+                                              width: rect.width / scale, height: rect.height / scale),
+                                 cornerRadius: corner / scale, isWhole: p >= 0.999))
+            .scaleEffect(scale, anchor: UnitPoint(x: to.midX / max(size.width, 1), y: to.midY / max(size.height, 1)))
+            .offset(x: rect.midX - to.midX, y: rect.midY - to.midY)
     }
 }
 
@@ -166,14 +173,15 @@ enum MotionProbe {
 }
 #endif
 
-/// The card's rounded frame on the way, nothing cut once the player is whole.
+/// The card's rounded frame on the way, in the view's own coordinates; nothing cut once the player is whole.
 private struct CardOrAll: Shape {
+    let card: CGRect
     let cornerRadius: CGFloat
     let isWhole: Bool
 
     func path(in rect: CGRect) -> Path {
         isWhole
             ? Path(rect.insetBy(dx: -2000, dy: -2000))
-            : Path(roundedRect: rect, cornerRadius: cornerRadius, style: .continuous)
+            : Path(roundedRect: card, cornerRadius: cornerRadius, style: .continuous)
     }
 }

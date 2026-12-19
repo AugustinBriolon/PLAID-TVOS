@@ -11,6 +11,11 @@ struct MobilePlayerView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     /// Holds the film: reduced during a cast, this screen closes and the film plays on.
     let host: MobilePlayerHost
+    /// Below 1 while the player grows out of a card: the close button and the spinner of the search for a source come
+    /// in with it. The film's own buttons come later, the film being loaded once the player is still.
+    var chromeOpacity: CGFloat = 1
+    /// The film plays: its picture fades in over the card's.
+    @State private var revealsPicture = false
     private var controller: PlayerController? { host.controller }
     private var pictureInPicture: PictureInPicture? { host.pictureInPicture }
     @State private var externalDisplay = ExternalDisplay.shared
@@ -38,6 +43,7 @@ struct MobilePlayerView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+            poster
             if let controller {
                 // iPhone Duo partially folded: the picture on one side of the fold, the controls on the other.
                 // The overlay arrangement draws its primary view on top when unfolded: the controls go first.
@@ -53,6 +59,7 @@ struct MobilePlayerView: View {
             } else {
                 // The source is still being searched: the player is already there, closing it cancels the search.
                 ProgressView().controlSize(.large).tint(.white)
+                    .opacity(chromeOpacity)
                     .transition(.opacity)
                 VStack {
                     HStack(spacing: Theme.Spacing.s) {
@@ -73,6 +80,14 @@ struct MobilePlayerView: View {
                 }
                 .padding()
                 .foregroundStyle(.white)
+                .opacity(chromeOpacity)
+            }
+        }
+        .onChange(of: controller?.engine.phase) { _, phase in
+            guard host.poster != nil, let phase, phase != .idle, phase != .opening else { return }
+            withAnimation(.easeOut(duration: 0.25)) { revealsPicture = true } completion: {
+                host.poster = nil
+                revealsPicture = false
             }
         }
         .animation(.easeOut(duration: 0.2), value: controller?.engine.phase == .opening)
@@ -215,6 +230,23 @@ struct MobilePlayerView: View {
         }
     }
 
+    /// The tapped card's picture, 16:9 where the film's picture comes, until the film plays (`MobilePlayerHost.poster`).
+    /// Under the film's picture, which fades in over it: one view from the search for a source to the first image, a
+    /// second one drawn when the player arrived left a black frame in between (screen recording, 2026-12-19).
+    @ViewBuilder private var poster: some View {
+        if let url = host.poster {
+            Color.clear
+                .overlay {
+                    Color.clear.aspectRatio(16 / 9, contentMode: .fit)
+                        // The card's own size, so it comes from the memory cache at the first frame.
+                        .overlay { RemoteImage(url: url, maxPixel: 800, showsPlaceholder: false) }
+                        .clipped()
+                }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
+    }
+
     /// The video and what sits on it: cast labels, the tap and double-tap zones, the loading spinner.
     private func picture(_ controller: PlayerController) -> some View {
         ZStack {
@@ -222,6 +254,9 @@ struct MobilePlayerView: View {
             MobileVideoSurface(video: controller.engine.videoView, isOnTV: externalDisplay.isActive)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
+                // Over the card's picture, which stays under it until the film plays. Never fully transparent:
+                // libVLC does not start a film whose view is hidden (the film stayed on its spinner, 2026-12-19).
+                .opacity(host.poster == nil || revealsPicture ? 1 : 0.01)
             let airPlayScreen = controller.engine.isOnAirPlayVideo ? externalDisplay.soundName : nil
             if let notice = controller.engine.castNotice, !controller.engine.isCasting {
                 Label(notice, systemImage: "exclamationmark.tv")

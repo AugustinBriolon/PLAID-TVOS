@@ -172,3 +172,15 @@ and the title page under the player no longer closes into the resume card, whose
 film's start waits up to 4 s, not 1 s, for the opening to end: just after launch the opening took longer, and the film
 started mid-way froze the half-open player. Multi-second stalls seen in the simulator that afternoon came with
 `kernel_task` at 262 % CPU (the Mac throttling), not from the app: its main thread was idle in a Time Profiler trace.
+
+Amended again that evening, after the owner's recording of that build: the band behind the Dynamic Island still stood
+on the page under the player, then turned black at the last frame; and the card's picture faded out over a black
+player. Cause of the first: the player was laid out in the safe area and its black background went past it by itself
+(`ignoresSafeArea`), which a view does only while it touches the safe area's edge, so only once the player was whole.
+`ExpandingPlayer` now lays the player out once, in its final place, and only draws it smaller and elsewhere (clip,
+scale, offset), over a black the size of the screen: the black reaches under the island from the first frame to the
+last, with no layout per frame. The second: no picture fades any more. The player shows the card's picture, 16:9
+where the film's comes (`MobilePlayerHost.poster`), so the scaled player draws it exactly over the card at the start;
+it stays until the film plays, and the film fades in over it (0.25 s). The slide off the screen does not fade either.
+The film's view is kept at 1 % opacity under the picture, not hidden: libVLC did not start a film in a hidden view.
+Simulator, Mac under load: opening 43 frames, longest 33 ms, no reversal, no frame outside; close longest 67 ms.
