@@ -336,7 +336,7 @@ struct MobilePlayerView: View {
     private func buttonRow(_ controller: PlayerController) -> some View {
         HStack(spacing: Theme.Spacing.s) {
             Button {
-                controller.close()
+                host.leave()
             } label: {
                 Image(systemName: "xmark")
                     .font(.body.weight(.semibold))

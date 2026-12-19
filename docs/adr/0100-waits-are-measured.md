@@ -140,3 +140,27 @@ Measured with `scripts/perf/airplay.sh` (the simulator's own player stands for t
 `scripts/perf/remote-film.py`, sent 5 s after it plays), 5 runs each: median 1361 ms, worst 6631 ms before; median
 1073 ms, worst 1421 ms after. Not measured on the Frame. What stays is the TV's own loading (3.6 s in the report) and
 AirPlay's hand-over (0.7 s), which the app does not control: 100 times faster is out of reach there.
+
+## The player's open and close (2026-12-19)
+
+The owner's recording of « Reprendre la lecture »: the title page was pushed at the tap, faded in over the card, and
+the player grew a second and a half later out of a card no longer on screen. Counted per drawn frame with
+`PLAID_DEBUG_MOTION=1` and `scripts/perf/motion.py`, on a real card in the iPhone 18 Pro simulator
+(`PLAID_DEBUG_ANY_SOURCE=documents:<file>` makes every title play a local file and pass the title page's source check).
+
+| | before | after |
+|---|---|---|
+| Player shown after the tap | ~1.5 s, over the title page | at once, out of the card |
+| Bounces past the whole screen (corners and clip toggling) | 1 per opening, 3–4 frames outside | 0 |
+| Longest frame during the opening's motion | 73–180 ms | 33 ms |
+| Longest frame during the closing's motion | 54–183 ms | 33–42 ms |
+| « Lecture en cours » bar left on screen after a close | 0.8 s, then removed | none |
+
+What moved, each measured: the title page opens under the player once it covers the screen, without animation, and
+closes back into the card (`openUnderPlayer`); the spring has no bounce; completions wait for the last frame
+(`.removed`); libVLC starts the film once the player stands still (its picture setup holds the main thread 600 ms),
+at most the opening's 0.42 s later; the X pauses the film and libVLC stops once the player is off the screen; the bar
+leaves the tab bar while the player still covers the screen; a leaving player lets touches through to the page.
+
+Left: 70–110 ms between the tap and the first moving frame, at both ends, where the frame stands still (no jump). The
+simulator's frame pacing is not the device's: not measured on an iPhone.

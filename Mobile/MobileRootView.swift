@@ -19,12 +19,13 @@ struct MobileRootView: View {
     /// The film the bar stands for, from « Lecture » to the player's close, with no gap: between the source found and
     /// the player loading it, a bar that went and came back was a new one, and the first reduction lost it.
     private var barTitle: String? {
-        guard playback.session != nil || playback.isResolving || player.controller != nil else { return nil }
+        guard playback.session != nil || playback.isResolving || player.controller != nil,
+              !player.holdsBar, !player.isLeaving else { return nil }
         return player.controller?.session?.item.name ?? playback.session?.item.name ?? playback.resolvingItem?.name ?? ""
     }
 
     /// A film is asked for or open, and not reduced.
-    private var wantsPlayer: Bool { (playback.session != nil || playback.isResolving) && !player.isMinimized }
+    private var wantsPlayer: Bool { (playback.session != nil || playback.isResolving) && !player.isMinimized && !player.isLeaving }
 
     /// Choosing Recherche raises the search request, so the keyboard opens (a re-tap too, where the platform sends it).
     private var tabSelection: Binding<AppTab> {
@@ -36,6 +37,15 @@ struct MobileRootView: View {
             }
         )
     }
+
+    #if DEBUG
+    /// `documents:name.mp4`: a file copied into the app's Documents folder (`devicectl device copy to`).
+    private static func debugLink(_ link: String) -> String {
+        guard link.hasPrefix("documents:"),
+              let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return link }
+        return documents.appendingPathComponent(String(link.dropFirst("documents:".count))).absoluteString
+    }
+    #endif
 
     var body: some View {
         @Bindable var playback = playback
@@ -49,6 +59,9 @@ struct MobileRootView: View {
         .modifier(NowPlayingPresentation(player: player, filmTitle: barTitle, wantsPlayer: wantsPlayer))
         // Here rather than in the player's screen: the next episode loads while the player is reduced too.
         .task(id: playback.session?.id) {
+            // Once the player stands still: libVLC sets up its picture on the main thread when the film starts, and the
+            // opening froze for 600 ms (`scripts/perf/motion.py`, 2026-12-19). At most the opening's 0.42 s later.
+            await player.untilStill()
             if let session = playback.session { player.load(session, playback: playback) }
         }
         // A film that failed or ended by itself; one closed by the viewer, or replaced by another, ends in `onClose`,
@@ -82,6 +95,9 @@ struct MobileRootView: View {
             // `PLAID_DEBUG_CALENDAR`: skip the sign-in page, so the calendar can be reached on a fresh simulator.
             if ProcessInfo.processInfo.environment["PLAID_DEBUG_CALENDAR"] != nil { auth.dismissWelcome() }
             AirPlayVideoDebug.runIfAsked()
+            if let link = ProcessInfo.processInfo.environment["PLAID_DEBUG_ANY_SOURCE"] {
+                playback.answerEveryLookup(with: Self.debugLink(link))
+            }
             // `PLAID_DEBUG_PLAY_EPISODES` (`PLAID_DEBUG_START_AT`): the test series, like `-plaidDebugPlayEpisodes`.
             if let link = ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAY_EPISODES"] {
                 auth.dismissWelcome()
@@ -90,23 +106,11 @@ struct MobileRootView: View {
                 return
             }
             // A bare link played at launch (`PLAID_DEBUG_PLAY_URL`), like `-plaidDebugPlayURL` on the Apple TV.
-            guard var link = ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAY_URL"] else { return }
-            // `documents:name.mp4`: a file copied into the app's Documents folder (`devicectl device copy to`).
-            if link.hasPrefix("documents:"), let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
-                link = documents.appendingPathComponent(String(link.dropFirst("documents:".count))).absoluteString
-            }
+            guard let asked = ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAY_URL"] else { return }
+            let link = Self.debugLink(asked)
             auth.dismissWelcome()
             let item = MediaItem(id: PlaybackCoordinator.testLinkItemID, name: "Film de test", type: .movie)
-            // `PLAID_DEBUG_FROM_CARD`: as if a « Reprendre la lecture » card were tapped once the home is up, where
-            // the home shows the first card.
-            let fromCard = ProcessInfo.processInfo.environment["PLAID_DEBUG_FROM_CARD"] != nil
-            Task {
-                if fromCard {
-                    try? await Task.sleep(for: .seconds(6))
-                    player.noteLaunch(from: CGRect(x: 16, y: 300, width: 220, height: 124))
-                }
-                await playback.play(item: item, preferred: StreamItem(name: "Test", url: link))
-            }
+            Task { await playback.play(item: item, preferred: StreamItem(name: "Test", url: link)) }
             // `PLAID_DEBUG_PLAY_SECOND=25,45`: another film asked to play at those seconds, as a « Lecture » tapped
             // on a page while the first one is reduced (`MiniPlayerTests`).
             for delay in (ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAY_SECOND"] ?? "").split(separator: ",").compactMap({ Double($0) }) {
@@ -236,7 +240,7 @@ private struct NowPlayingPresentation: ViewModifier {
     @State private var anchor = PlayerAnchor.bar
 
     /// `wantsPlayer` now, not when the task or the animation began: both read it after a moment.
-    private var isWanted: Bool { (playback.session != nil || playback.isResolving) && !player.isMinimized }
+    private var isWanted: Bool { (playback.session != nil || playback.isResolving) && !player.isMinimized && !player.isLeaving }
 
     func body(content: Content) -> some View {
         content
@@ -244,8 +248,13 @@ private struct NowPlayingPresentation: ViewModifier {
             .overlay {
                 if showsPlayer {
                     ExpandingPlayer(expansion: $expansion, anchor: anchor, barFrame: player.barFrame, onSwipeDown: swipedDown) {
-                        // Closed, the film has stopped: its spinner and close button would slide off with it.
-                        if anchor == .below { Color.black.ignoresSafeArea() } else { MobilePlayerView(host: player) }
+                        // Closed with the X, the paused film slides off. Ended by itself or failed, it has stopped: its
+                        // spinner and close button would slide off with it.
+                        if anchor == .below, player.controller == nil {
+                            Color.black.ignoresSafeArea()
+                        } else {
+                            MobilePlayerView(host: player)
+                        }
                     }
                 }
             }
@@ -253,21 +262,30 @@ private struct NowPlayingPresentation: ViewModifier {
             .onChange(of: wantsPlayer) { _, wants in wants ? open() : shrink() }
     }
 
-    /// Out of the tapped card, or out of the bar, which comes first: the player a frame later.
+    /// Out of the tapped card at once, or out of the bar, which comes first: the player a moment later.
     private func open() {
+        player.isMoving = true
         Task {
-            try? await Task.sleep(for: .milliseconds(60))
-            guard isWanted else { return }
+            let launch = player.takeLaunch()
+            if launch == nil { try? await Task.sleep(for: .milliseconds(60)) }
+            guard isWanted else {
+                player.isMoving = false
+                return player.playerCovered()
+            }
             // Also when a film starts while the last one still slides off: that one's black stand-in goes.
-            anchor = player.takeLaunchFrame().map(PlayerAnchor.card) ?? .bar
+            anchor = launch.map(PlayerAnchor.card) ?? .bar
             if !showsPlayer {
                 expansion = 0
                 showsPlayer = true
                 try? await Task.sleep(for: .milliseconds(16))
             }
-            withAnimation(ExpandingPlayer<EmptyView>.spring) { expansion = 1 } completion: {
+            // `.removed`: once the last frame is drawn. Logically complete came at 98.6 %, and the page pushed under
+            // then held the last frames for up to half a second (`scripts/perf/motion.py`, 2026-12-19).
+            withAnimation(ExpandingPlayer<EmptyView>.spring, completionCriteria: .removed) { expansion = 1 } completion: {
                 // Open, a swipe down reduces it: it follows the finger toward the bar from now on.
                 if isWanted { anchor = .bar }
+                player.isMoving = false
+                player.playerCovered()
             }
         }
     }
@@ -276,7 +294,23 @@ private struct NowPlayingPresentation: ViewModifier {
     /// screen once there.
     private func shrink() {
         anchor = player.isMinimized ? .bar : .below
-        withAnimation(ExpandingPlayer<EmptyView>.spring) { expansion = 0 } completion: {
+        player.isMoving = false
+        // Closed with the X, or before the player covered the screen: the bar leaves the tab bar and the title page
+        // opens under the player first, while it still covers the screen. Done during the slide, they froze its
+        // first frames (85 and 147 ms measured).
+        let settlesFirst = player.isLeaving || player.opensPageUnderPlayer
+        player.playerCovered()
+        guard settlesFirst else { return slideOff() }
+        Task {
+            try? await Task.sleep(for: .milliseconds(1))
+            slideOff()
+        }
+    }
+
+    private func slideOff() {
+        withAnimation(ExpandingPlayer<EmptyView>.spring, completionCriteria: .removed) { expansion = 0 } completion: {
+            // Off the screen: the film closed with the X stops now, where its stop holds nothing that moves.
+            player.finishLeaving()
             if !isWanted { showsPlayer = false }
         }
     }
@@ -339,9 +373,10 @@ extension EnvironmentValues {
 /// Navigation stack whose title and person pages grow out of the tapped poster or portrait.
 /// Opens a title page from code, e.g. a context menu, where no link can be tapped.
 struct OpenTitleAction {
-    let open: (MediaItem, Int?) -> Void
-    /// `season`: the season the title page opens on (an episode chosen in the calendar).
-    func callAsFunction(_ item: MediaItem, season: Int? = nil) { open(item, season) }
+    let open: (MediaItem, Int?, String?) -> Void
+    /// `season`: the season the title page opens on (an episode chosen in the calendar). `sourceID`: a view marked
+    /// with `matchedTransitionSource` the page zooms back into when it closes.
+    func callAsFunction(_ item: MediaItem, season: Int? = nil, from sourceID: String? = nil) { open(item, season, sourceID) }
 }
 
 extension EnvironmentValues {
@@ -371,8 +406,8 @@ struct MobileStack<Content: View>: View {
                 }
         }
         .environment(\.posterNamespace, posters)
-        .environment(\.openTitle, OpenTitleAction { item, season in
-            path.append(PosterRoute(item: item, sourceID: "menu|\(item.id)", season: season))
+        .environment(\.openTitle, OpenTitleAction { item, season, sourceID in
+            path.append(PosterRoute(item: item, sourceID: sourceID ?? "menu|\(item.id)", season: season))
         })
     }
 }

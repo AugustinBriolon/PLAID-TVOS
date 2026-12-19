@@ -1,11 +1,18 @@
 import SwiftUI
 
 /// Where the player comes from and goes back to.
+/// The card a film was started from: its frame in global coordinates, and its picture, which the growing player shows
+/// until it is whole, so the card itself seems to open.
+struct PlayerLaunch: Equatable {
+    let frame: CGRect
+    let artwork: URL?
+}
+
 enum PlayerAnchor: Equatable {
     /// The « lecture en cours » bar: reduced, the player shrinks into it, as the Music app's does.
     case bar
-    /// A tapped card, in global coordinates: the player grows out of it.
-    case card(CGRect)
+    /// A tapped card: the player grows out of it.
+    case card(PlayerLaunch)
     /// Below the screen: closed, the player slides down off the page under it, as a sheet does. Not into the bar,
     /// which leaves with the film.
     case below
@@ -39,22 +46,27 @@ struct ExpandingPlayer<Content: View>: View {
                 .modifier(Expansion(progress: expansion,
                                     from: reduceMotion ? screen : startRect(in: screen, origin: geometry.frame(in: .global).origin),
                                     to: screen,
-                                    fromCorner: isCard ? Theme.Radius.card : 26,
-                                    // Sliding off, it fades the whole way, as a sheet that leaves; into the bar or
-                                    // a card, only at the end, where it becomes them.
-                                    fadeSpan: anchor == .below ? 1 : 0.25))
+                                    fromCorner: launch != nil ? Theme.Radius.badge : 26,
+                                    // Sliding off, it fades the whole way, as a sheet that leaves; into the bar, only
+                                    // at the end, where it becomes it. Out of a card, the card's picture covers it.
+                                    fadeSpan: anchor == .below ? 1 : launch != nil ? 0.001 : 0.25,
+                                    artwork: launch?.artwork))
                 .simultaneousGesture(swipeDown(height: screen.height))
+                // Going away (its target is the bar or below the screen), it lets touches through to the page it
+                // uncovers: a « Précédent » tapped during the slide hit the leaving player, and the next tap landed
+                // on another title. A finger dragging it keeps it, the target then being in between.
+                .allowsHitTesting(expansion > 0)
         }
     }
 
-    private var isCard: Bool {
-        if case .card = anchor { true } else { false }
+    private var launch: PlayerLaunch? {
+        if case .card(let launch) = anchor { launch } else { nil }
     }
 
     /// The anchor in this view's coordinates; a bar-sized place above the tab bar before the bar is laid out.
     private func startRect(in screen: CGRect, origin: CGPoint) -> CGRect {
         switch anchor {
-        case .card(let frame): return frame.offsetBy(dx: -origin.x, dy: -origin.y)
+        case .card(let launch): return launch.frame.offsetBy(dx: -origin.x, dy: -origin.y)
         case .below: return screen.offsetBy(dx: 0, dy: screen.height)
         case .bar: break
         }
@@ -84,7 +96,9 @@ struct ExpandingPlayer<Content: View>: View {
             }
     }
 
-    static var spring: Animation { .spring(duration: 0.42, bounce: 0.1) }
+    /// Critically damped: a bounce took the player past the whole screen and back, so its rounded corners and its
+    /// clipping came and went over the last frames (`scripts/perf/motion.py`, 2026-12-19).
+    static var spring: Animation { .spring(duration: 0.42, bounce: 0) }
 }
 
 /// Places a full-screen view at `progress` between a small frame and the screen: clipped to the frame in between,
@@ -95,6 +109,7 @@ private struct Expansion: ViewModifier, Animatable {
     let to: CGRect
     let fromCorner: CGFloat
     let fadeSpan: CGFloat
+    let artwork: URL?
 
     var animatableData: CGFloat {
         get { progress }
@@ -103,6 +118,9 @@ private struct Expansion: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         let p = min(max(progress, 0), 1)
+        #if DEBUG
+        MotionProbe.note(progress)
+        #endif
         let rect = CGRect(x: from.minX + (to.minX - from.minX) * p, y: from.minY + (to.minY - from.minY) * p,
                           width: from.width + (to.width - from.width) * p, height: from.height + (to.height - from.height) * p)
         let scale = rect.width / max(to.width, 1)
@@ -110,12 +128,43 @@ private struct Expansion: ViewModifier, Animatable {
         return content
             .scaleEffect(scale)
             .frame(width: rect.width, height: rect.height)
+            .opacity(min(1, p / fadeSpan))
+            .overlay {
+                // The card's picture, from the memory cache, so drawn from the first frame; gone once the player is
+                // most of the way.
+                if let artwork, p < 0.95 {
+                    RemoteImage(url: artwork, maxPixel: 800, showsPlaceholder: false)
+                        .frame(width: rect.width, height: rect.height)
+                        .opacity(1 - min(1, max(0, (p - 0.35) / 0.55)))
+                        .allowsHitTesting(false)
+                }
+            }
             // Whole, the player is not clipped: its black background covers the status bar and the home indicator.
             .clipShape(CardOrAll(cornerRadius: corner, isWhole: p >= 0.999))
             .position(x: rect.midX, y: rect.midY)
-            .opacity(min(1, p / fadeSpan))
     }
 }
+
+#if DEBUG
+/// `PLAID_DEBUG_MOTION`: logs the player's progress at every drawn frame, so a recording can count reversals and
+/// skipped frames (`scripts/perf/motion.py`).
+enum MotionProbe {
+    private static let isOn = ProcessInfo.processInfo.environment["PLAID_DEBUG_MOTION"] != nil
+
+    static func note(_ progress: CGFloat) {
+        guard isOn else { return }
+        NSLog("plaid-motion %.4f %.5f", CACurrentMediaTime(), progress)
+    }
+
+    /// Work that may hold the main thread, timed against the frames.
+    static func mark<T>(_ label: String, _ work: () -> T) -> T {
+        guard isOn else { return work() }
+        let start = CACurrentMediaTime()
+        defer { NSLog("plaid-mark %.4f %.1fms %@", start, 1000 * (CACurrentMediaTime() - start), label) }
+        return work()
+    }
+}
+#endif
 
 /// The card's rounded frame on the way, nothing cut once the player is whole.
 private struct CardOrAll: Shape {
