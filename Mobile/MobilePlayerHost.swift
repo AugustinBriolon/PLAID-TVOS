@@ -20,6 +20,19 @@ final class MobilePlayerHost {
         }
     }
 
+    /// The card just tapped to play, for the player to grow out of (`takeLaunchFrame`).
+    @ObservationIgnored private var launch: (frame: CGRect, at: Date)?
+
+    func noteLaunch(from frame: CGRect) { launch = (frame, .now) }
+
+    /// The tapped card's frame, once. Good for two seconds only: a play that never opened (no source, a replacement
+    /// refused) must not make a later opening from the bar grow out of an old card.
+    func takeLaunchFrame() -> CGRect? {
+        defer { launch = nil }
+        guard let launch, Date.now.timeIntervalSince(launch.at) < 2, launch.frame.width > 0 else { return nil }
+        return launch.frame
+    }
+
     /// A title asked to play while this film is reduced: the viewer says whether it takes its place.
     struct Replacement: Identifiable {
         let id = UUID()

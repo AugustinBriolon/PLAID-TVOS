@@ -198,10 +198,7 @@ struct MobileContinueShelf: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: Theme.Spacing.s) {
                         ForEach(entries) { entry in
-                            Button { onPlay(entry) } label: {
-                                MobileContinueCard(entry: entry, wide: sizeClass == .regular)
-                            }
-                            .buttonStyle(.plain)
+                            ContinueCardButton(entry: entry, wide: sizeClass == .regular) { onPlay(entry) }
                             .contextMenu {
                                 Button("Voir la fiche", systemImage: "info.circle") { openTitle?(entry.item) }
                                 Button("Retirer", systemImage: "xmark.circle", role: .destructive) {
@@ -216,6 +213,31 @@ struct MobileContinueShelf: View {
                 }
             }
         }
+    }
+}
+
+/// A continue-watching card that tells the player where it is, so the player grows out of it.
+private struct ContinueCardButton: View {
+    let entry: PlaybackProgress
+    let wide: Bool
+    let play: () -> Void
+    @Environment(MobilePlayerHost.self) private var player: MobilePlayerHost?
+    /// Not state: the frame changes with every scrolled point and nothing on screen is drawn from it.
+    @State private var frame = Frame()
+
+    var body: some View {
+        Button {
+            player?.noteLaunch(from: frame.rect)
+            play()
+        } label: {
+            MobileContinueCard(entry: entry, wide: wide)
+        }
+        .buttonStyle(.plain)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame.rect = $0 }
+    }
+
+    private final class Frame {
+        var rect = CGRect.zero
     }
 }
 

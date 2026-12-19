@@ -61,6 +61,8 @@ struct MobileRootView: View {
             playback.confirmReplacing = { await player.confirmReplacing(with: $0) }
         }
         .modifier(ReplacementQuestion(player: player))
+        // A card that starts a film says where it is: the player grows out of it (`ContinueCardButton`).
+        .environment(player)
         // Back on this iPhone from a TV (« Lire sur », or the TV lost): the picture is here again, so is the player.
         // Not between two episodes, when AirPlay video stops for a moment.
         .onChange(of: player.controller?.engine.playsElsewhere) { wasElsewhere, elsewhere in
@@ -95,7 +97,16 @@ struct MobileRootView: View {
             }
             auth.dismissWelcome()
             let item = MediaItem(id: PlaybackCoordinator.testLinkItemID, name: "Film de test", type: .movie)
-            Task { await playback.play(item: item, preferred: StreamItem(name: "Test", url: link)) }
+            // `PLAID_DEBUG_FROM_CARD`: as if a « Reprendre la lecture » card were tapped once the home is up, where
+            // the home shows the first card.
+            let fromCard = ProcessInfo.processInfo.environment["PLAID_DEBUG_FROM_CARD"] != nil
+            Task {
+                if fromCard {
+                    try? await Task.sleep(for: .seconds(6))
+                    player.noteLaunch(from: CGRect(x: 16, y: 300, width: 220, height: 124))
+                }
+                await playback.play(item: item, preferred: StreamItem(name: "Test", url: link))
+            }
             // `PLAID_DEBUG_PLAY_SECOND=25,45`: another film asked to play at those seconds, as a « Lecture » tapped
             // on a page while the first one is reduced (`MiniPlayerTests`).
             for delay in (ProcessInfo.processInfo.environment["PLAID_DEBUG_PLAY_SECOND"] ?? "").split(separator: ",").compactMap({ Double($0) }) {
@@ -220,8 +231,9 @@ private struct NowPlayingPresentation: ViewModifier {
     let wantsPlayer: Bool
     /// The player is over the tabs, from its first frame out of the bar to its last frame into it.
     @State private var showsPlayer = false
-    /// 0: in the bar; 1: the whole screen.
+    /// 0: at its anchor; 1: the whole screen.
     @State private var expansion: CGFloat = 0
+    @State private var anchor = PlayerAnchor.bar
 
     /// `wantsPlayer` now, not when the task or the animation began: both read it after a moment.
     private var isWanted: Bool { (playback.session != nil || playback.isResolving) && !player.isMinimized }
@@ -231,8 +243,9 @@ private struct NowPlayingPresentation: ViewModifier {
             .accessibilityHidden(showsPlayer && expansion > 0.99)
             .overlay {
                 if showsPlayer {
-                    ExpandingPlayer(expansion: $expansion, barFrame: player.barFrame, onSwipeDown: swipedDown) {
-                        MobilePlayerView(host: player)
+                    ExpandingPlayer(expansion: $expansion, anchor: anchor, barFrame: player.barFrame, onSwipeDown: swipedDown) {
+                        // Closed, the film has stopped: its spinner and close button would slide off with it.
+                        if anchor == .below { Color.black.ignoresSafeArea() } else { MobilePlayerView(host: player) }
                     }
                 }
             }
@@ -240,22 +253,29 @@ private struct NowPlayingPresentation: ViewModifier {
             .onChange(of: wantsPlayer) { _, wants in wants ? open() : shrink() }
     }
 
-    /// The bar comes first, the player a frame later out of it.
+    /// Out of the tapped card, or out of the bar, which comes first: the player a frame later.
     private func open() {
         Task {
             try? await Task.sleep(for: .milliseconds(60))
             guard isWanted else { return }
+            // Also when a film starts while the last one still slides off: that one's black stand-in goes.
+            anchor = player.takeLaunchFrame().map(PlayerAnchor.card) ?? .bar
             if !showsPlayer {
                 expansion = 0
                 showsPlayer = true
                 try? await Task.sleep(for: .milliseconds(16))
             }
-            withAnimation(ExpandingPlayer<EmptyView>.spring) { expansion = 1 }
+            withAnimation(ExpandingPlayer<EmptyView>.spring) { expansion = 1 } completion: {
+                // Open, a swipe down reduces it: it follows the finger toward the bar from now on.
+                if isWanted { anchor = .bar }
+            }
         }
     }
 
-    /// Reduced or closed: the player shrinks into the bar and leaves the screen once there.
+    /// Reduced: the player shrinks into the bar. Closed: it slides down off the page it was over. It leaves the
+    /// screen once there.
     private func shrink() {
+        anchor = player.isMinimized ? .bar : .below
         withAnimation(ExpandingPlayer<EmptyView>.spring) { expansion = 0 } completion: {
             if !isWanted { showsPlayer = false }
         }
