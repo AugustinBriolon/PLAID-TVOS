@@ -22,6 +22,9 @@ struct PlaidApp: App {
 
         // Posters and backdrops are re-shown constantly while browsing rows; keep them on disk.
         URLCache.shared = URLCache(memoryCapacity: 50 * 1024 * 1024, diskCapacity: 300 * 1024 * 1024)
+        #if DEBUG
+        PerfTour.runIfAsked()
+        #endif
         let profiles = ProfileStore()
         let library = LibraryStore(profileID: profiles.activeID)
         _profiles = State(initialValue: profiles)

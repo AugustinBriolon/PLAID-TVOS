@@ -21,6 +21,9 @@ struct PlaidMobileApp: App {
         URLCache.shared = URLCache(memoryCapacity: 50 * 1024 * 1024, diskCapacity: 300 * 1024 * 1024)
         CrashReporter.shared.start()
         #if DEBUG
+        PerfTour.runIfAsked()
+        #endif
+        #if DEBUG
         // `PLAID_DEBUG_RESET_TIPS=1`: the tips already seen on this device show again.
         if ProcessInfo.processInfo.environment["PLAID_DEBUG_RESET_TIPS"] != nil { try? Tips.resetDatastore() }
         #endif
