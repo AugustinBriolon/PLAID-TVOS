@@ -85,9 +85,14 @@ final class MiniPlayerTests: XCTestCase {
         app.launchEnvironment = ["PLAID_DEBUG_PLAY_URL": "documents:cast-check.mkv", "PLAID_DEBUG_RESET_TIPS": "1"]
         app.launch()
         XCTAssertTrue(reduce.waitForExistence(timeout: 30))
-        showControls()
         let tip = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'par-dessus les autres apps'")).firstMatch
-        XCTAssertTrue(tip.waitForExistence(timeout: 10), "the tip on the reduce button does not show")
+        // The tip lives with the controls, which hide after 5 s of playback: they are brought back until it is seen.
+        for _ in 0..<4 where !tip.exists {
+            showControls()
+            _ = tip.waitForExistence(timeout: 4)
+        }
+        XCTAssertTrue(tip.exists, "the tip on the reduce button does not show")
+        showControls()
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.lifetime = .keepAlways
         add(shot)

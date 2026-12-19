@@ -26,6 +26,10 @@ libVLC's start-up probe and one calendar test existed.
    home lists with `max-age=0` while the others may be kept for hours: every page waited about 100 ms for them.
 5. **The awards rows are built once per launch**: walking every ceremony took more than half of a home page's time.
 6. **Search waits 250 ms after the last key** instead of 400 ms.
+7. **The home of the last launch shows first** (`HomeSnapshotStore`, the app's caches, less than a day old, same
+   rows and language), and the catalogs' answer replaces it. The owner allowed it on 2026-12-19, knowing that lists
+   up to a day old show for a moment. Measured on the iPhone simulator, 5 launches: a home ready in 7 ms (worst
+   115 ms) at the next launch, against 252 ms before. With no network the saved page stays instead of an error.
 
 ## Measures
 
@@ -102,9 +106,8 @@ themselves are not slower.
 
 ## What stays, and why 100x is out of reach there
 
-- **A first load from the network** (home, pages, search, a first source lookup): the time left is the round trip to
-  TMDB or to the extension. Showing a stored copy first would show lists that may have changed, which this work was
-  not allowed to do.
+- **A first load from the network** (the Films and Séries tabs' first visit after a day, pages, search, a first
+  source lookup): the time left is the round trip to TMDB or to the extension.
 - **A source lookup** waits for the slowest extension (300 ms here by construction, up to 15 s for a real one).
 - **Playback start**: 0.5 s for a local file, the same with libVLC's file buffer at 300 or 100 ms. A network stream
   waits for libVLC's 4 s buffer to fill; that value is traded against stalls and needs a real connection to change.

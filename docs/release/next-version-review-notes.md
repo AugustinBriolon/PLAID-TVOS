@@ -126,3 +126,15 @@ by the web portal, and camera frames are read on the device and never stored or 
 > The app names the Apple TV and the account, and « Approuver » signs the TV in (« Refuser » cancels it). The camera
 > is used only on that screen, only after the tap, to read that QR code: images stay on the device, the address in
 > the QR is never opened, and typing the code works without the camera.
+
+## Reduced player and faster pages (iPhone and iPad; faster pages on Apple TV too)
+
+Why (App Review gate of 2026-12-19, guidelines of 2026-10-16): 2.3.1 asks for new features to be described. 2.5.4:
+the sound of a film goes on in the background, which the `audio` mode is for. 5.1.1: nothing new leaves the device;
+the saved home page is the public catalog, kept in the app's caches.
+
+> The player can be reduced to a bar above the tab bar (the chevron at the top left of the player, or a swipe down):
+> the film goes on, on the device or on the TV it is cast to, while the viewer browses the app; a tap on the bar opens
+> the player again. Starting another title then asks « Remplacer la lecture en cours ? » first. On launch the app
+> shows the home page of the previous launch at once (when less than a day old) and replaces it as soon as the
+> catalog answers.
