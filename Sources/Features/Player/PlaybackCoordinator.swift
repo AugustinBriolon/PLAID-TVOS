@@ -150,6 +150,10 @@ final class PlaybackCoordinator {
     /// The link every episode of the test series plays: lookups answer with it instead of asking the extensions.
     @ObservationIgnored private var testSeriesLink: String?
 
+    /// `PLAID_DEBUG_ANY_SOURCE`: every title plays this link, so a real « Reprendre la lecture » card can be checked
+    /// in a simulator without an extension. Unlike the test series, progress is saved under the real title.
+    func answerEveryLookup(with link: String) { testSeriesLink = link }
+
     /// A three-episode test series on one link, the third not aired yet, to check « Épisode suivant » without an
     /// extension (Debug builds only). Never written to the library: it plays under `testLinkItemID`.
     func playTestSeries(link: String, startAt: Double) async {

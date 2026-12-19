@@ -143,6 +143,13 @@ final class DetailViewModel {
         case .series: targetVideoID ?? episodes.firstEpisode?.id
         }
         guard let checkID else { return }
+        #if DEBUG
+        // `PLAID_DEBUG_ANY_SOURCE`: every title plays the test link (`PlaybackCoordinator.answerEveryLookup`).
+        if ProcessInfo.processInfo.environment["PLAID_DEBUG_ANY_SOURCE"] != nil {
+            availability = .available(playableCount: 1, totalCount: 1)
+            return
+        }
+        #endif
 
         let signature = "\(checkID)|\(extensions.joined(separator: ","))"
         guard checkedSignature != signature else { return }
