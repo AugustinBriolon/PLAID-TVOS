@@ -39,7 +39,7 @@ final class SearchViewModel {
     @ObservationIgnored private let debounce: Duration
     @ObservationIgnored private var searchTask: Task<Void, Never>?
 
-    init(service: MediaProviding = MediaService(), debounce: Duration = .milliseconds(400)) {
+    init(service: MediaProviding = MediaService(), debounce: Duration = .milliseconds(250)) {
         self.service = service
         self.debounce = debounce
     }

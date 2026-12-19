@@ -137,7 +137,12 @@ public struct MediaService: MediaProviding {
     private let session: URLSession
     private let tmdbService: TMDBService
 
+    /// The app's own service shares what it just learnt with every other instance (`RecentLookups`); one built on a
+    /// given session, as tests do, asks for everything itself.
+    private let sharesLookups: Bool
+
     public init(session: URLSession? = nil) {
+        sharesLookups = session == nil
         self.session = session ?? .shared
         self.tmdbService = session.map(TMDBService.init(session:)) ?? TMDBService()
     }
@@ -259,11 +264,25 @@ public struct MediaService: MediaProviding {
     /// Extensions know titles by IMDb id: a `tmdb:` id is resolved first.
     private func canonicalID(_ id: String, type: MediaType) async -> String {
         guard id.hasPrefix("tmdb:"), let tmdbInt = Int(id.dropFirst(5)) else { return id }
+        // A title's IMDb id never changes: asked once per launch, not before each « Lecture ».
+        if sharesLookups, let known = await RecentLookups.shared.imdbID(for: id) { return known }
         let apiKey = await AppPreferences.shared.effectiveTMDBKey
-        return await tmdbService.fetchExternalIMDbID(tmdbID: tmdbInt, type: type, apiKey: apiKey) ?? id
+        guard let imdbID = await tmdbService.fetchExternalIMDbID(tmdbID: tmdbInt, type: type, apiKey: apiKey) else { return id }
+        if sharesLookups { await RecentLookups.shared.remember(imdbID: imdbID, for: id) }
+        return imdbID
     }
 
+    /// The title page asks the extensions whether the title has sources, then « Lecture » asked them all again for
+    /// the same answer: the second one takes the first one's, under way or just done.
     public func lookUpStreams(type: MediaType, id: String, extensionBaseURLs: [String]) async -> StreamLookup {
+        guard sharesLookups else { return await askExtensions(type: type, id: id, extensionBaseURLs: extensionBaseURLs) }
+        let key = "\(type.rawValue)|\(id)|\(extensionBaseURLs.joined(separator: "|"))"
+        return await RecentLookups.shared.lookup(key) {
+            await askExtensions(type: type, id: id, extensionBaseURLs: extensionBaseURLs)
+        }
+    }
+
+    private func askExtensions(type: MediaType, id: String, extensionBaseURLs: [String]) async -> StreamLookup {
         let canonicalID = await canonicalID(id, type: type)
 
         return await withTaskGroup(of: (Int, Result<[StreamItem], Error>).self) { group in
@@ -403,5 +422,32 @@ public struct MediaService: MediaProviding {
             throw MediaServiceError.badStatus(http.statusCode)
         }
         return try JSONDecoder().decode(T.self, from: data)
+    }
+}
+
+/// What one part of the app just asked and another is about to ask again.
+actor RecentLookups {
+    static let shared = RecentLookups()
+
+    private var imdbIDs: [String: String] = [:]
+    private var lookups: [String: (task: Task<StreamLookup, Never>, at: Date)] = [:]
+    /// A lookup older than this is asked again: an extension's links and its list of sources both change.
+    static let lifetime: TimeInterval = 90
+
+    func imdbID(for id: String) -> String? { imdbIDs[id] }
+    func remember(imdbID: String, for id: String) { imdbIDs[id] = imdbID }
+
+    /// The answer to the same lookup asked less than `lifetime` ago, once: the next one asks the extensions again,
+    /// so « Réessayer » never gets the answer that just failed.
+    func lookup(_ key: String, now: Date = Date(), _ ask: @escaping @Sendable () async -> StreamLookup) async -> StreamLookup {
+        if let recent = lookups.removeValue(forKey: key), now.timeIntervalSince(recent.at) < Self.lifetime {
+            return await recent.task.value
+        }
+        let task = Task { await ask() }
+        lookups[key] = (task, now)
+        let answer = await task.value
+        // An answer without a source is not kept: an extension that failed is asked again at once.
+        if answer.streams.isEmpty, lookups[key]?.task == task { lookups[key] = nil }
+        return answer
     }
 }

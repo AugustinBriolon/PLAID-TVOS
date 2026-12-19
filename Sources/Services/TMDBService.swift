@@ -308,8 +308,31 @@ public struct TMDBService: Sendable {
         return components.url
     }
 
+    /// How long an answer TMDB gave is used again without asking. TMDB lets most answers be kept for minutes or hours,
+    /// but sends some home lists with `max-age=0`: each page then waited for a round trip per such list although
+    /// nothing had changed (three lists of the series tab, about 100 ms each time; scripts/perf).
+    static let answerFreshness: TimeInterval = 600
+
+    private static let httpDate: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "GMT")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return formatter
+    }()
+
+    /// The cached answer to this request when TMDB sent it less than `answerFreshness` ago.
+    private func recentAnswer(for url: URL, now: Date = Date()) -> (Data, URLResponse)? {
+        guard let cached = session.configuration.urlCache?.cachedResponse(for: URLRequest(url: url)),
+              let response = cached.response as? HTTPURLResponse, response.statusCode == 200,
+              let sent = response.value(forHTTPHeaderField: "Date").flatMap(Self.httpDate.date(from:)),
+              now.timeIntervalSince(sent) < Self.answerFreshness, now.timeIntervalSince(sent) > -60 else { return nil }
+        return (cached.data, response)
+    }
+
     /// A request that fails to reach TMDB (no answer, not an HTTP error) is sent once more through the alternate host.
     private func request(_ url: URL) async throws -> (Data, URLResponse) {
+        if let recent = recentAnswer(for: url) { return recent }
         do {
             return try await session.data(from: url)
         } catch let error as URLError where error.code != .cancelled {
@@ -1050,19 +1073,25 @@ extension TMDBService {
         ], language: language, apiKey: apiKey)
 
         let imdbID = detail.external_ids?.imdb_id.flatMap { $0.hasPrefix("tt") ? $0 : nil }
+        // The seasons, the IMDb episode list and the platforms do not need each other: asked together, the page waits
+        // for the slowest one instead of their sum.
+        let providersEnabled = await MainActor.run { AppPreferences.shared.showWatchProviders }
+        async let providersAnswer = providersEnabled
+            ? fetchWatchProviders(tmdbID: tmdbID, type: type, region: Self.watchRegion(for: language), apiKey: apiKey)
+            : []
+        // Add-ons number episodes as IMDb does: follow it where TMDB splits the seasons differently (ADR 0048).
+        async let imdbAnswer: [VideoItem]? = type == .series && imdbID != nil
+            ? EpisodeNumbering.imdbEpisodes(imdbID: imdbID ?? "", baseURL: await MainActor.run { AuthService.shared.apiBaseURL },
+                                            session: session)
+            : nil
         var videos = type == .series
             ? await fetchEpisodes(tmdbID: tmdbID, imdbID: imdbID, seasons: detail.seasons?.map(\.season_number) ?? [], language: language, apiKey: apiKey)
             : nil
-        // Add-ons number episodes as IMDb does: follow it where TMDB splits the seasons differently (ADR 0048).
-        if let tmdbEpisodes = videos, let imdbID {
-            let baseURL = await MainActor.run { AuthService.shared.apiBaseURL }
-            let imdb = await EpisodeNumbering.imdbEpisodes(imdbID: imdbID, baseURL: baseURL, session: session)
+        let imdb = await imdbAnswer
+        if let tmdbEpisodes = videos, imdbID != nil {
             videos = EpisodeNumbering.align(tmdb: tmdbEpisodes, imdb: imdb)
         }
-        let providersEnabled = await MainActor.run { AppPreferences.shared.showWatchProviders }
-        let providers = providersEnabled
-            ? await fetchWatchProviders(tmdbID: tmdbID, type: type, region: Self.watchRegion(for: language), apiKey: apiKey)
-            : []
+        let providers = await providersAnswer
         let cast = Self.castMembers(from: detail.credits)
         let runtime = detail.runtime ?? detail.episode_run_time?.first
         let directors = Self.directors(crew: detail.credits?.crew ?? [], creators: detail.created_by ?? [])

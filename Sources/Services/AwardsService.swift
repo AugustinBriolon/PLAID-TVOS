@@ -207,6 +207,21 @@ public final class AwardsService {
 
     /// Liste dédupliquée des œuvres primées (lauréates) prêtes à être affichées dans "Films primés" / "Séries primées".
     public func awardedShowcase(for type: MediaType, limit: Int = 25) -> [AwardedMediaEntry] {
+        // The awards never change while the app runs, and each home page asked for this list again: walking every
+        // ceremony took most of the time a page already in cache needed to show (measured, scripts/perf).
+        let key = "\(type.rawValue)|\(limit)"
+        showcaseLock.lock()
+        defer { showcaseLock.unlock() }
+        if let known = showcases[key] { return known }
+        let showcase = makeShowcase(for: type, limit: limit)
+        if payload != nil { showcases[key] = showcase }
+        return showcase
+    }
+
+    private var showcases: [String: [AwardedMediaEntry]] = [:]
+    private let showcaseLock = NSLock()
+
+    private func makeShowcase(for type: MediaType, limit: Int) -> [AwardedMediaEntry] {
         guard let p = payload else { return [] }
         let ceremonyMap = Dictionary(uniqueKeysWithValues: p.ceremonies.map { ($0.id, $0) })
 
